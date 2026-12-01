@@ -13,10 +13,13 @@ where things stand, decisions, the backlog and what shipped.
 
 ## Where things stand (2026-11-30)
 
-- Not released. No App Store Connect record or bundle ID yet.
-- Stage 0 complete: go on 2026-11-21. Public repo created 2026-11-30.
-- This docs PR (branch `docs/discovery-setup`) sets up the plan, roadmap, Sonnet log and design system.
-- Next: a Press stress test on the design canvas, then shaping the first 1.0 items (Opus, Poem Product).
+- Not released. Bundle ID, App Store Connect record and API key secrets are waiting on Grok.
+- 1.0 app built on `build/app-1.0` (PR #2) under Graham's playbook exception: CI green, 20 unit tests passing,
+  privacy guard passing. Merged to `main`.
+- Next: Grok sets up the App Store Connect record, secrets and an internal TestFlight group; then a push to
+  `testflight` uploads the first build to Graham's phone.
+- Skipped under the exception, to do before release: Fable review, UX audit, first-use audit, Press stress test,
+  VoiceOver for the gutter.
 
 ## Product specifics
 
@@ -53,6 +56,7 @@ Newest first. Refined decisions only, never Graham's own words. The full history
 
 | Date | Decision | Why |
 |---|---|---|
+| 2026-11-30 | Playbook exception: build and put the app on Graham's phone without stopping for the usual gates; reviews and audits happen before release | Graham's call, to get the app into his hands |
 | 2026-11-30 | Repo created: public grahamdeno/lineation | No server, no data about real people; free Actions minutes |
 | 2026-11-30 | Name: Lineation | Clean on the App Store; craft term for line breaks |
 | 2026-11-30 | Release roadmap below approved; three additions to 1.0 | Strengthen the core loop without new infrastructure |
@@ -65,7 +69,8 @@ Newest first. Refined decisions only, never Graham's own words. The full history
 
 - **1.0:** not yet planned. Candidate items are Epics 1 to 4 below.
 - **Purchases approved:** none yet. Lean: one non-consumable unlock at $5.99, Family Sharing on (confirmed at Stage 3).
-- **Go-aheads:** none yet.
+  The app code uses the proposed Product ID `com.grahamdeno.lineation.unlock`; it is not created until Graham approves it.
+- **Go-aheads:** merge and test build under the 2026-11-30 exception.
 
 ## Dated checks
 
