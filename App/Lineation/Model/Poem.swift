@@ -1,0 +1,58 @@
+import Foundation
+import SwiftData
+
+/// One poem. Everything is stored on this iPhone only.
+/// The body keeps the writer's line breaks exactly; a blank line is a stanza break.
+@Model
+final class Poem {
+    var id: UUID = UUID()
+    var title: String = ""
+    var body: String = ""
+    var firstWritten: Date = Date()
+    var updatedAt: Date = Date()
+    var pressedAt: Date?
+    /// Lines cut from the poem, kept in the margin until the writer puts them back.
+    var ghostLines: [String] = []
+    @Relationship(deleteRule: .cascade, inverse: \PoemVersion.poem)
+    var versions: [PoemVersion] = []
+
+    init(title: String = "", body: String = "", firstWritten: Date = .now) {
+        self.id = UUID()
+        self.title = title
+        self.body = body
+        self.firstWritten = firstWritten
+        self.updatedAt = firstWritten
+    }
+
+    var displayTitle: String {
+        let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        return t.isEmpty ? "Untitled" : t
+    }
+
+    var sortedVersions: [PoemVersion] {
+        versions.sorted { $0.savedAt < $1.savedAt }
+    }
+
+    var latestVersion: PoemVersion? {
+        versions.max { $0.savedAt < $1.savedAt }
+    }
+}
+
+/// A saved state of a poem. Saved automatically as the writer works, or kept on purpose.
+@Model
+final class PoemVersion {
+    var id: UUID = UUID()
+    var savedAt: Date = Date()
+    var title: String = ""
+    var body: String = ""
+    var kept: Bool = false
+    var poem: Poem?
+
+    init(title: String, body: String, savedAt: Date = .now, kept: Bool = false) {
+        self.id = UUID()
+        self.title = title
+        self.body = body
+        self.savedAt = savedAt
+        self.kept = kept
+    }
+}

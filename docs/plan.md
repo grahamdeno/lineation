@@ -4,8 +4,8 @@
 
 - **What it is:** an iPhone notebook for writing poems that keeps your line breaks, keeps every version, and presses
   a finished poem into a page worth sharing.
-- **Where things stand:** Stage 0 complete (go on 2026-11-21); repo created 2026-11-30. Next is Stage 1 and 2 work on
-  the first 1.0 items.
+- **Where things stand:** 1.0 built under a playbook exception (2026-11-30); first TestFlight build waits on Grok's
+  App Store Connect setup. See docs/roadmap.md.
 - **Claude project:** "App | Poem". Chats: Poem Product, Poem Build, Poem Review, Poem Grok.
 - **Read next:** Decision log, then Next steps. The full backlog is in docs/roadmap.md.
 
@@ -109,6 +109,7 @@ Newest first. Refined decisions only.
 
 | Date | Decision | Why |
 |---|---|---|
+| 2026-11-30 | Playbook exception: build 1.0 and put it on Graham's phone without the usual gates | Graham's call |
 | 2026-11-30 | Repo created: public grahamdeno/lineation, README and Swift .gitignore, no license | iPhone app with no server and no data about real people; free Actions minutes; all rights reserved |
 | 2026-11-30 | Name: Lineation | No App Store clash; one pending, unrelated 042 filing; the craft term for line breaks |
 | 2026-11-30 | Release roadmap approved, with ghost lines, the versions timeline and stanza cards added to 1.0 | Cheap, on the phone, strengthen the core loop |
