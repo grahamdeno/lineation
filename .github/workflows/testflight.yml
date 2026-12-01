@@ -3,7 +3,7 @@ name: testflight
 # Runs on push to the `testflight` branch, or by hand. Pushing to `testflight` IS an upload:
 # only on Graham's test build go.
 # Needs repo secrets ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8 (the same App Store Connect API key as Pop In and Lovely)
-# and the App Store Connect app record for com.grahamdeno.lineation.
+# and the App Store Connect app record for com.grahamdeno.lineation (Apple ID 6841266394, created 2026-11-30).
 # Never submits for review. That stays manual, and Graham presses it.
 on:
   push:
