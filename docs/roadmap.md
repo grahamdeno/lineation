@@ -1,0 +1,176 @@
+# Lineation roadmap
+
+The running plan for Lineation. It follows Graham's playbook (grahamdeno/playbook, version 1.5.0): the process,
+roles, rules and item format live there and aren't repeated here. This file holds what's specific to Lineation:
+where things stand, decisions, the backlog and what shipped.
+
+**To pick up the work:** read "Where things stand", then "Decision log", then "Release scope", in that order.
+
+## Project and chats
+
+- **Claude project:** "App | Poem" (working name before Lineation was chosen).
+- **Standing chats:** Poem Product (Opus), Poem Build (Sonnet), Poem Review (Fable), Poem Grok.
+
+## Where things stand (2026-11-30)
+
+- Not released. No App Store Connect record or bundle ID yet.
+- Stage 0 complete: go on 2026-11-21. Public repo created 2026-11-30.
+- This docs PR (branch `docs/discovery-setup`) sets up the plan, roadmap, Sonnet log and design system.
+- Next: a Press stress test on the design canvas, then shaping the first 1.0 items (Opus, Poem Product).
+
+## Product specifics
+
+- **Standing rules:** see CLAUDE.md, "Rules that must never be missed".
+- **Core flow (regression list):**
+  1. Create a poem with a title and two stanzas.
+  2. Line numbers and estimated syllable counts update as lines are typed.
+  3. A long line wraps with a hanging indent and keeps its line number.
+  4. Revise a line; a new version is saved; restore the earlier version.
+  5. Cut a line; it appears in the margin; drag it back.
+  6. Press the poem in each style and format; the card keeps every line break and stanza break.
+  7. Share through the share sheet.
+  8. Export the notebook as text; every poem and stanza break is present.
+  9. Quit and reopen; everything is still there.
+- **Edge cases always checked in Shape:** very long lines; deep indents; many stanzas; a poem too long for one Story
+  card; an empty poem; an untitled poem; the largest Dynamic Type size; the smallest supported iPhone; light and dark;
+  VoiceOver reading line numbers and syllable counts; free versus unlocked; hundreds of poems with many versions each.
+- **Uploads and deploys:** see CLAUDE.md, "Uploads and deploys in this repo".
+- **Guard:** `scripts/privacy_guard.py` (arrives with the first code item) enforces no network, accounts, analytics or
+  third-party SDKs.
+- **Device checks:** to be written in `docs/audit/ux-audit.md` when the app exists.
+- **Websites:** none yet. A lineation.tangomike.app page comes at Stage 6.
+- **Compiled-in dates or values:** none yet.
+
+## Steps that can't be undone (this product)
+
+- The unlock's Product ID, once Grok creates it.
+- The storage model for poems and versions once a build reaches testers: any later change needs a migration that
+  Opus reviews and Graham approves.
+
+## Decision log
+
+Newest first. Refined decisions only, never Graham's own words. The full history is in docs/plan.md.
+
+| Date | Decision | Why |
+|---|---|---|
+| 2026-11-30 | Repo created: public grahamdeno/lineation | No server, no data about real people; free Actions minutes |
+| 2026-11-30 | Name: Lineation | Clean on the App Store; craft term for line breaks |
+| 2026-11-30 | Release roadmap below approved; three additions to 1.0 | Strengthen the core loop without new infrastructure |
+| 2026-11-30 | Pricing lean: free core, one-time $5.99 unlock (Letterpress, Night, higher resolution), Family Sharing on | Never charge for writing or getting work back |
+| 2026-11-30 | Text export in 1.0; credit line on free output, free to turn off | Keep 1.0 small; discovery without a paywalled mark |
+| 2026-11-21 | Go, with a small and frozen 1.0 | Fable's Stage 0 review |
+| 2026-11-21 | Concept: Notebook and Press; mockup approved | The affordable, open gap |
+
+## Release scope
+
+- **1.0:** not yet planned. Candidate items are Epics 1 to 4 below.
+- **Purchases approved:** none yet. Lean: one non-consumable unlock at $5.99, Family Sharing on (confirmed at Stage 3).
+- **Go-aheads:** none yet.
+
+## Dated checks
+
+- None yet.
+
+## Backlog
+
+Epics approved 2026-11-30. Stories are shaped (criteria, edge cases, mockups) in Stage 2 before they're Ready.
+
+### 1. Epic: Notebook and editor (1.0)
+**Goal:** a calm place to write a poem where the line breaks belong to the writer.
+
+**Context:** approved mockup screens 1 and 2. Syllable counting accuracy is the open technical question.
+
+- Notebook with All, Drafts and Pressed filters; most recently changed first.
+- Editor with line numbers, visible stanza breaks and hanging indents on wrapped lines.
+- Per-line syllable counts labeled as estimates; per-word correction if cheap.
+- Cut lines move to a side margin (ghost lines) and can be dragged back.
+
+**Out of scope:** rhyme, meter and form help (Epic 6).
+
+**Steps:**
+1. Syllable-count accuracy test (Sonnet).
+2. Shape stories with criteria and edge cases (Opus).
+
+### 2. Epic: Versions (1.0)
+**Goal:** revise without fear of losing a draft.
+
+- Versions save automatically; the writer can also keep a version on purpose.
+- A timeline the writer can scrub from first draft to current.
+- Restore any earlier version or a single earlier line; compare two versions.
+
+**Out of scope:** sync between devices.
+
+### 3. Epic: Press (1.0)
+**Goal:** a typeset page that clearly beats a screenshot.
+
+**Context:** the main difference from other apps. Risk: long poems in the Story frame.
+
+- Letterpress, Night and Plain styles in Story, Square and PDF page formats.
+- Toggles for the writer's name, the first-written date and the credit line.
+- Press a selected line or stanza as its own card.
+- Share through the share sheet only.
+
+**Out of scope:** custom fonts and themes (Epic 6); print ordering (held).
+
+**Steps:**
+1. Press stress test with hard poems on the design canvas (Opus).
+
+### 4. Epic: Export and unlock (1.0)
+**Goal:** writers can always get their poems back, and the app pays for itself fairly.
+
+- Export the whole notebook as plain text.
+- One-time unlock for Letterpress, Night and higher-resolution output; restore purchases; Family Sharing.
+
+**Out of scope:** subscriptions, trials.
+
+### 5. Epic: Privacy guard (1.0, with the first code item)
+**Goal:** the promise that poems stay on the phone is enforced, not just stated.
+
+- `scripts/privacy_guard.py` fails CI on network APIs, analytics, crash reporters or third-party SDKs, with a
+  self-test that proves it catches each.
+
+### 6. Epic: Craft tools (1.1)
+**Goal:** show the structure and sound of a poem as it's written.
+
+- Rhyme scheme letters, with rhyming lines sharing a color.
+- Sound mode for repeated vowel sounds and first consonants.
+- Stressed and unstressed marks, and where a line breaks the meter.
+- Form templates (sonnet, haiku, villanelle, ghazal, pantoum, sestina) with villanelle refrains filled in.
+- Re-breaking a line by drag or pinch.
+- A word strip on long-press with near-synonyms, rhymes and sound-alikes.
+- Breath marks carried into Press output.
+- Custom fonts and themes in the Press, as part of the unlock.
+
+### 7. Epic: Practice and play (1.2)
+**Goal:** reasons to start a poem and to come back.
+
+- Constraint dice; cut-up word tiles; erasure from bundled public-domain texts; found poetry from the writer's own
+  drafts; a commonplace book with epigraphs; form suggestions from a fixed list (not AI); a year-end chapbook.
+
+### 8. Epic: Voice and reading (1.3)
+**Goal:** let a poem be heard and read at the poet's pace.
+
+- Read-aloud check marking pauses and stumbles; a recorded reading pinned to the words; a line-by-line reading mode.
+- Needs microphone and speech recognition permissions.
+
+### 9. Epic: Circles (2.0)
+**Goal:** share drafts with a few chosen people, not the public.
+
+- Workshop circles of 4 to 6 with structured feedback; anonymous first read; margin notes; marking the line that
+  stayed; replying in form; collaborative poems; sealed letters, optionally unlocked by date or place; shared lines
+  linking back to the full poem.
+- Needs a server or iCloud sharing, a security review and moderation.
+
+## Held for a separate decision
+
+- A shared daily one-word prompt with a feed, and a slow feed. Reverses the 2026-11-21 decision against an open
+  community.
+- Ordering a printed broadside or postcard. Needs a print partner, payments and shipping.
+
+## Small follow-ups
+
+- None yet.
+
+## Shipped
+
+- Nothing yet.
