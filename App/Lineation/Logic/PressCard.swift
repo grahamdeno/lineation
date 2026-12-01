@@ -1,0 +1,234 @@
+import UIKit
+
+enum PressStyle: String, CaseIterable, Identifiable {
+    case letterpress, night, plain
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .letterpress: return "Letterpress"
+        case .night: return "Night"
+        case .plain: return "Plain"
+        }
+    }
+    /// Plain is free in every format. Letterpress and Night come with the one-time unlock.
+    var needsUnlock: Bool { self != .plain }
+
+    var ground: UIColor {
+        switch self {
+        case .letterpress: return UIColor(hex: 0xF6F3EC)
+        case .night: return UIColor(hex: 0x1F2430)
+        case .plain: return .white
+        }
+    }
+    var ink: UIColor {
+        switch self {
+        case .night: return UIColor(hex: 0xF6F3EC)
+        default: return UIColor(hex: 0x1F2430)
+        }
+    }
+    var secondary: UIColor {
+        switch self {
+        case .night: return UIColor(hex: 0xA7ADB8)
+        default: return UIColor(hex: 0x5E6472)
+        }
+    }
+    var rule: UIColor {
+        switch self {
+        case .letterpress: return UIColor(hex: 0xB3261E)
+        case .night: return UIColor(hex: 0xE8675C)
+        case .plain: return UIColor(hex: 0x1F2430)
+        }
+    }
+}
+
+enum PressFormat: String, CaseIterable, Identifiable {
+    case story, square, pdfPage
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .story: return "Story"
+        case .square: return "Square"
+        case .pdfPage: return "PDF page"
+        }
+    }
+    /// The card's size in points. Images render at 2x free and 3x unlocked (a full 1080 by 1920 Story).
+    var size: CGSize {
+        switch self {
+        case .story: return CGSize(width: 360, height: 640)
+        case .square: return CGSize(width: 360, height: 360)
+        case .pdfPage: return CGSize(width: 612, height: 792)
+        }
+    }
+    var margins: UIEdgeInsets {
+        switch self {
+        case .story: return UIEdgeInsets(top: 64, left: 36, bottom: 44, right: 36)
+        case .square: return UIEdgeInsets(top: 32, left: 32, bottom: 28, right: 32)
+        case .pdfPage: return UIEdgeInsets(top: 72, left: 72, bottom: 60, right: 72)
+        }
+    }
+    var largestPoemSize: CGFloat {
+        switch self {
+        case .story: return 17
+        case .square: return 15
+        case .pdfPage: return 13
+        }
+    }
+    var isPDF: Bool { self == .pdfPage }
+}
+
+struct PressOptions: Equatable {
+    var showName = true
+    var showDate = true
+    var showCredit = true
+    var name = ""
+}
+
+struct CardContent: Equatable {
+    var title: String
+    /// Lines in order; "" is a stanza break.
+    var lines: [String]
+    var firstWritten: Date
+}
+
+/// Lays out and draws a pressed card. Line breaks are kept exactly; a wrapped line gets a hanging indent.
+enum PressCard {
+    static let smallestPoemSize: CGFloat = 7
+    static let credit = "Pressed with Lineation"
+
+    struct Layout: Equatable {
+        var poemSize: CGFloat
+        var fits: Bool
+    }
+
+    static func dateText(_ date: Date) -> String {
+        let f = DateFormatter()
+        f.dateStyle = .medium
+        f.timeStyle = .none
+        return "First written " + f.string(from: date)
+    }
+
+    static func poemString(_ lines: [String], size: CGFloat, color: UIColor) -> NSAttributedString {
+        let para = NSMutableParagraphStyle()
+        para.headIndent = size * 1.2
+        para.firstLineHeadIndent = 0
+        para.lineHeightMultiple = 1.18
+        para.lineBreakMode = .byWordWrapping
+        let text = lines.map { $0.trimmingCharacters(in: .whitespaces).isEmpty ? " " : $0 }.joined(separator: "\n")
+        return NSAttributedString(string: text, attributes: [
+            .font: Theme.serif(size), .foregroundColor: color, .paragraphStyle: para,
+        ])
+    }
+
+    static func titleString(_ title: String, size: CGFloat, color: UIColor) -> NSAttributedString {
+        let para = NSMutableParagraphStyle()
+        para.lineBreakMode = .byWordWrapping
+        return NSAttributedString(string: title, attributes: [
+            .font: Theme.serif(size, weight: .medium), .foregroundColor: color, .paragraphStyle: para,
+        ])
+    }
+
+    static func height(_ s: NSAttributedString, width: CGFloat) -> CGFloat {
+        guard s.length > 0 else { return 0 }
+        return ceil(s.boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude),
+                                   options: [.usesLineFragmentOrigin, .usesFontLeading], context: nil).height)
+    }
+
+    static func footerLines(_ content: CardContent, options: PressOptions) -> [(String, Bool)] {
+        var out: [(String, Bool)] = []
+        let name = options.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if options.showName, !name.isEmpty { out.append((name, true)) }
+        if options.showDate { out.append((dateText(content.firstWritten), false)) }
+        return out
+    }
+
+    static func footerHeight(_ content: CardContent, options: PressOptions, scale k: CGFloat) -> CGFloat {
+        let lines = footerLines(content, options: options)
+        var h: CGFloat = 0
+        if !lines.isEmpty { h += 14 * k + CGFloat(lines.count) * 17 * k }
+        if options.showCredit { h += 16 * k }
+        return h
+    }
+
+    /// The largest poem size that fits the card, down to the smallest readable size.
+    static func layout(_ content: CardContent, format: PressFormat, options: PressOptions) -> Layout {
+        let size = format.size
+        let m = format.margins
+        let width = size.width - m.left - m.right
+        let k = format == .pdfPage ? 1.0 : size.width / 360
+        let available = size.height - m.top - m.bottom - footerHeight(content, options: options, scale: k)
+        var s = format.largestPoemSize
+        while s >= smallestPoemSize {
+            let title = titleString(content.title, size: s * 1.6, color: .black)
+            let titleH = height(title, width: width)
+            let gap = content.title.isEmpty ? 0 : s * 1.2
+            let poemH = height(poemString(content.lines, size: s, color: .black), width: width)
+            if titleH + gap + poemH <= available { return Layout(poemSize: s, fits: true) }
+            s -= 0.5
+        }
+        return Layout(poemSize: smallestPoemSize, fits: false)
+    }
+
+    /// Draws the card into the current UIKit graphics context, in points.
+    static func draw(_ content: CardContent, style: PressStyle, format: PressFormat, options: PressOptions) {
+        let size = format.size
+        let m = format.margins
+        let width = size.width - m.left - m.right
+        let k = format == .pdfPage ? 1.0 : size.width / 360
+        style.ground.setFill()
+        UIRectFill(CGRect(origin: .zero, size: size))
+
+        let lay = layout(content, format: format, options: options)
+        var y = m.top
+        if !content.title.isEmpty {
+            let t = titleString(content.title, size: lay.poemSize * 1.6, color: style.ink)
+            let h = height(t, width: width)
+            t.draw(with: CGRect(x: m.left, y: y, width: width, height: h + 2),
+                   options: [.usesLineFragmentOrigin, .usesFontLeading], context: nil)
+            y += h + lay.poemSize * 1.2
+        }
+        let poem = poemString(content.lines, size: lay.poemSize, color: style.ink)
+        let footerTop = size.height - m.bottom - footerHeight(content, options: options, scale: k)
+        poem.draw(with: CGRect(x: m.left, y: y, width: width, height: max(0, footerTop - y)),
+                  options: [.usesLineFragmentOrigin, .usesFontLeading, .truncatesLastVisibleLine], context: nil)
+
+        var fy = footerTop
+        let lines = footerLines(content, options: options)
+        if !lines.isEmpty {
+            style.rule.setFill()
+            UIRectFill(CGRect(x: m.left, y: fy, width: width, height: 2 * k))
+            fy += 12 * k
+            for (text, strong) in lines {
+                let attrs: [NSAttributedString.Key: Any] = [
+                    .font: UIFont.systemFont(ofSize: (strong ? 13 : 12) * k, weight: strong ? .semibold : .regular),
+                    .foregroundColor: strong ? style.ink : style.secondary,
+                ]
+                (text as NSString).draw(at: CGPoint(x: m.left, y: fy), withAttributes: attrs)
+                fy += 17 * k
+            }
+        }
+        if options.showCredit {
+            let attrs: [NSAttributedString.Key: Any] = [
+                .font: UIFont.systemFont(ofSize: 10 * k, weight: .regular), .foregroundColor: style.secondary,
+            ]
+            (credit as NSString).draw(at: CGPoint(x: m.left, y: fy + 2 * k), withAttributes: attrs)
+        }
+    }
+
+    static func image(_ content: CardContent, style: PressStyle, format: PressFormat,
+                      options: PressOptions, scale: CGFloat) -> UIImage {
+        let f = UIGraphicsImageRendererFormat()
+        f.scale = scale
+        f.opaque = true
+        return UIGraphicsImageRenderer(size: format.size, format: f).image { _ in
+            draw(content, style: style, format: format, options: options)
+        }
+    }
+
+    static func pdf(_ content: CardContent, style: PressStyle, options: PressOptions) -> Data {
+        let bounds = CGRect(origin: .zero, size: PressFormat.pdfPage.size)
+        return UIGraphicsPDFRenderer(bounds: bounds).pdfData { ctx in
+            ctx.beginPage()
+            draw(content, style: style, format: .pdfPage, options: options)
+        }
+    }
+}

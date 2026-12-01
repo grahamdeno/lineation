@@ -1,0 +1,161 @@
+import XCTest
+@testable import Lineation
+
+final class SyllableTests: XCTestCase {
+    func testSampleLinesMatchTheApprovedMockup() {
+        XCTAssertEqual(Syllables.count(line: "The harbor empties like a held breath,"), 9)
+        XCTAssertEqual(Syllables.count(line: "boats leaning on their own reflections,"), 9)
+        XCTAssertEqual(Syllables.count(line: "gulls rehearsing the same three notes."), 8)
+        XCTAssertEqual(Syllables.count(line: "I came down to the water to be told"), 10)
+        XCTAssertEqual(Syllables.count(line: "nothing, and the water told me"), 8)
+        XCTAssertEqual(Syllables.count(line: "nothing, slowly, the whole way out."), 8)
+    }
+
+    func testCommonEndings() {
+        XCTAssertEqual(Syllables.count(word: "table"), 2)
+        XCTAssertEqual(Syllables.count(word: "wanted"), 2)
+        XCTAssertEqual(Syllables.count(word: "notes"), 1)
+        XCTAssertEqual(Syllables.count(word: "whole"), 1)
+        XCTAssertEqual(Syllables.count(word: "boxes"), 2)
+        XCTAssertEqual(Syllables.count(word: "faces"), 2)
+        XCTAssertEqual(Syllables.count(word: "poem"), 2)
+    }
+
+    func testWritersCorrectionWins() {
+        XCTAssertEqual(Syllables.count(word: "fire", overrides: ["fire": 2]), 2)
+        XCTAssertEqual(Syllables.count(line: "fire fire", overrides: ["fire": 2]), 4)
+    }
+
+    func testPunctuationAndEmptyWords() {
+        XCTAssertEqual(Syllables.count(line: "  --  "), 0)
+        XCTAssertEqual(Syllables.words(in: "well-worn, quiet road"), ["well", "worn", "quiet", "road"])
+    }
+}
+
+final class PoemTextTests: XCTestCase {
+    let body = "\nfirst line\nsecond line\n\n\nthird line\n\n"
+
+    func testLineNumbersSkipStanzaBreaks() {
+        let lines = PoemText.lines(body)
+        XCTAssertEqual(lines.map(\.number), [1, 2, nil, 3])
+        XCTAssertEqual(PoemText.lineCount(body), 3)
+        XCTAssertEqual(PoemText.stanzaCount(body), 2)
+        XCTAssertEqual(PoemText.firstLine(body), "first line")
+    }
+
+    func testLineBreaksAreKeptExactly() {
+        let long = "a line that is much longer than any card is wide, and must wrap, not reflow"
+        XCTAssertEqual(PoemText.pressLines("\(long)\nshort"), [long, "short"])
+    }
+}
+
+final class PoemEditingTests: XCTestCase {
+    func testCutLineMovesItOutAndPutBackReturnsIt() throws {
+        let body = "one\ntwo\nthree"
+        let cut = try XCTUnwrap(PoemEditing.cutLine(from: body, at: 5))
+        XCTAssertEqual(cut.line, "two")
+        XCTAssertEqual(cut.body, "one\nthree")
+        XCTAssertEqual(PoemEditing.putBack(cut.line, into: cut.body), "one\nthree\ntwo")
+    }
+
+    func testCuttingTheLastLineLeavesNoTrailingBreak() throws {
+        let cut = try XCTUnwrap(PoemEditing.cutLine(from: "one\ntwo", at: 6))
+        XCTAssertEqual(cut.body, "one")
+        XCTAssertEqual(cut.line, "two")
+    }
+
+    func testBlankLineIsNotCut() {
+        XCTAssertNil(PoemEditing.cutLine(from: "one\n\ntwo", at: 4))
+    }
+
+    func testSelectedLinesAreWholeLinesWithStanzaBreaks() {
+        let body = "one\ntwo\n\nthree\nfour"
+        // Selection from inside "two" to inside "three".
+        XCTAssertEqual(PoemEditing.selectedLines(in: body, range: NSRange(location: 5, length: 6)), ["two", "", "three"])
+    }
+}
+
+final class VersionPolicyTests: XCTestCase {
+    let t0 = Date(timeIntervalSince1970: 1_000_000)
+
+    func testFirstVersionSavesWhenThereIsText() {
+        XCTAssertTrue(VersionPolicy.shouldSave(title: "", body: "a", lastTitle: nil, lastBody: nil, lastSavedAt: nil, now: t0, force: false))
+        XCTAssertFalse(VersionPolicy.shouldSave(title: "", body: " ", lastTitle: nil, lastBody: nil, lastSavedAt: nil, now: t0, force: true))
+    }
+
+    func testUnchangedNeverSaves() {
+        XCTAssertFalse(VersionPolicy.shouldSave(title: "T", body: "a", lastTitle: "T", lastBody: "a", lastSavedAt: t0, now: t0.addingTimeInterval(9999), force: true))
+    }
+
+    func testTypingSavesAtMostEveryFiveMinutesUnlessForced() {
+        let soon = t0.addingTimeInterval(60)
+        let later = t0.addingTimeInterval(301)
+        XCTAssertFalse(VersionPolicy.shouldSave(title: "", body: "b", lastTitle: "", lastBody: "a", lastSavedAt: t0, now: soon, force: false))
+        XCTAssertTrue(VersionPolicy.shouldSave(title: "", body: "b", lastTitle: "", lastBody: "a", lastSavedAt: t0, now: soon, force: true))
+        XCTAssertTrue(VersionPolicy.shouldSave(title: "", body: "b", lastTitle: "", lastBody: "a", lastSavedAt: t0, now: later, force: false))
+    }
+
+    func testSummaries() {
+        XCTAssertEqual(VersionPolicy.summary(from: nil, to: "a\nb"), "First draft, 2 lines")
+        XCTAssertEqual(VersionPolicy.summary(from: "a\nb", to: "a\nc"), "1 line changed")
+        XCTAssertEqual(VersionPolicy.summary(from: "a", to: "a\nb"), "1 line added")
+        XCTAssertEqual(VersionPolicy.summary(from: "a\nb", to: "a\n\nb"), "Stanzas rearranged")
+        XCTAssertEqual(VersionPolicy.change(from: "a\nb", to: "a\nc"), VersionPolicy.Change(added: ["c"], removed: ["b"]))
+    }
+}
+
+final class ExportTests: XCTestCase {
+    func testExportKeepsEveryPoemAndStanzaBreak() {
+        let d = Date(timeIntervalSince1970: 1_763_000_000)
+        let text = NotebookExport.text([
+            .init(title: "Low Tide", body: "one\ntwo\n\nthree", firstWritten: d),
+            .init(title: "", body: "solo", firstWritten: d.addingTimeInterval(-86400)),
+        ], exportedAt: d)
+        XCTAssertTrue(text.contains("Low Tide\nFirst written"))
+        XCTAssertTrue(text.contains("one\ntwo\n\nthree"))
+        XCTAssertTrue(text.contains("Untitled"))
+        // Oldest first.
+        XCTAssertLessThan(text.range(of: "Untitled")!.lowerBound, text.range(of: "Low Tide")!.lowerBound)
+    }
+}
+
+final class PressCardTests: XCTestCase {
+    let date = Date(timeIntervalSince1970: 1_763_000_000)
+
+    func testShortPoemUsesTheLargestSize() {
+        let c = CardContent(title: "Low Tide", lines: ["one", "two", "", "three"], firstWritten: date)
+        let l = PressCard.layout(c, format: .story, options: PressOptions())
+        XCTAssertTrue(l.fits)
+        XCTAssertEqual(l.poemSize, PressFormat.story.largestPoemSize)
+    }
+
+    func testLongPoemShrinksThenReportsItDoesNotFit() {
+        let medium = CardContent(title: "Long", lines: Array(repeating: "a line of moderate length for testing", count: 30), firstWritten: date)
+        let ml = PressCard.layout(medium, format: .story, options: PressOptions())
+        XCTAssertLessThan(ml.poemSize, PressFormat.story.largestPoemSize)
+
+        let huge = CardContent(title: "Huge", lines: Array(repeating: "a line of moderate length for testing", count: 400), firstWritten: date)
+        XCTAssertFalse(PressCard.layout(huge, format: .square, options: PressOptions()).fits)
+    }
+
+    func testImagesRenderAtTheRightPixelSize() {
+        let c = CardContent(title: "T", lines: ["one"], firstWritten: date)
+        let free = PressCard.image(c, style: .plain, format: .story, options: PressOptions(), scale: 2)
+        XCTAssertEqual(free.size.width * free.scale, 720)
+        let full = PressCard.image(c, style: .letterpress, format: .story, options: PressOptions(), scale: 3)
+        XCTAssertEqual(full.size.width * full.scale, 1080)
+        XCTAssertEqual(full.size.height * full.scale, 1920)
+    }
+
+    func testPDFIsAPDF() {
+        let c = CardContent(title: "T", lines: ["one"], firstWritten: date)
+        let data = PressCard.pdf(c, style: .night, options: PressOptions())
+        XCTAssertEqual(String(decoding: data.prefix(4), as: UTF8.self), "%PDF")
+    }
+
+    func testOnlyPlainIsFree() {
+        XCTAssertFalse(PressStyle.plain.needsUnlock)
+        XCTAssertTrue(PressStyle.letterpress.needsUnlock)
+        XCTAssertTrue(PressStyle.night.needsUnlock)
+    }
+}

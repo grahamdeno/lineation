@@ -18,7 +18,9 @@ Anything below uploads a build or changes something live. Check this list before
 
 | Trigger | What it does | Go-ahead needed |
 |---|---|---|
-| None yet | This repo has no workflows, release branches or site. The first item that adds one updates this table in the same PR. | n/a |
+| Push to `testflight` | Archives and uploads a build to TestFlight (`.github/workflows/testflight.yml`) | Test build |
+| Running `testflight.yml` by hand | Same upload; with `dry_run` on it archives and signs but uploads nothing | Test build (dry run: none) |
+| `build.yml` on pull requests and `main` | Privacy guard, build and unit tests on a simulator. Uploads nothing | None |
 
 Everything not listed here uploads and deploys nothing. If you find a trigger that isn't listed, stop and add it.
 
