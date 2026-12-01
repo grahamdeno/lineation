@@ -32,6 +32,13 @@ final class CoreFlowUITests: XCTestCase {
         app.launch()
         shot(app, "\(appearance)-1-notebook-empty")
 
+        app.buttons["Settings"].tap()
+        XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 10))
+        shot(app, "\(appearance)-0-settings")
+        app.swipeUp()
+        shot(app, "\(appearance)-0-settings-lower")
+        app.buttons["Done"].tap()
+
         let newPoem = element(app, "newPoem")
         XCTAssertTrue(newPoem.waitForExistence(timeout: 10))
         newPoem.tap()
@@ -48,12 +55,13 @@ final class CoreFlowUITests: XCTestCase {
         body.typeText("The harbor empties like a held breath,\nboats leaning on their own reflections, gulls rehearsing the same three notes\n\nI came down to the water to be told")
         shot(app, "\(appearance)-3-editor-typed")
 
-        app.buttons["Press"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["Close"].waitForExistence(timeout: 10))
+        element(app, "openPress").tap()
+        let close = element(app, "closePress")
+        XCTAssertTrue(close.waitForExistence(timeout: 10), "The Press didn't open")
         shot(app, "\(appearance)-4-press")
         app.swipeUp()
         shot(app, "\(appearance)-5-press-controls")
-        app.buttons["Close"].tap()
+        close.tap()
 
         let versions = app.buttons.matching(NSPredicate(format: "label ENDSWITH 'version' OR label ENDSWITH 'versions'")).firstMatch
         if versions.waitForExistence(timeout: 5) {
@@ -66,10 +74,6 @@ final class CoreFlowUITests: XCTestCase {
         XCTAssertTrue(newPoem.waitForExistence(timeout: 10))
         shot(app, "\(appearance)-7-notebook-one-poem")
 
-        app.buttons["Settings"].tap()
-        XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 10))
-        shot(app, "\(appearance)-8-settings")
-        app.buttons["Done"].tap()
     }
 
     func testCoreFlowLight() { walk("light") }

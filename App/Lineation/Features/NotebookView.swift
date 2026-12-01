@@ -91,14 +91,16 @@ struct NotebookView: View {
                     .foregroundStyle(Color.lnText)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
-                Button("New poem", action: newPoem)
-                    .accessibilityIdentifier("newPoem")
-                    .font(.headline)
-                    .padding(.horizontal, 16)
-                    .frame(minHeight: 44)
-                    .foregroundStyle(Color.lnOnAccent)
-                    .background(Capsule().fill(Color.lnAccent))
-                    .buttonStyle(.plain)
+                Button(action: newPoem) {
+                    Text("New poem")
+                        .font(.headline)
+                        .foregroundStyle(Color.lnOnAccent)
+                        .padding(.horizontal, 16)
+                        .frame(minHeight: 44)
+                        .background(Capsule().fill(Color.lnAccent))
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("newPoem")
             }
             if !poems.isEmpty {
                 Text(countLine).font(.subheadline).foregroundStyle(Color.lnSecondary)
