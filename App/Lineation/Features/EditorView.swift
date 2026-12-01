@@ -28,6 +28,7 @@ struct EditorView: View {
                 .padding(.horizontal, 20)
                 .padding(.top, 8)
                 .submitLabel(.next)
+                .accessibilityIdentifier("poemTitle")
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
@@ -50,6 +51,7 @@ struct EditorView: View {
             PoemTextView(text: $poem.body, selection: $selection,
                          showNumbers: showLineNumbers, showSyllables: showSyllables,
                          overrides: overrides.counts)
+                .accessibilityIdentifier("poemBody")
                 .frame(maxHeight: .infinity)
 
             if !poem.ghostLines.isEmpty { margin }

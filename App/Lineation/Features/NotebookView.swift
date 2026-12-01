@@ -92,6 +92,7 @@ struct NotebookView: View {
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
                 Button("New poem", action: newPoem)
+                    .accessibilityIdentifier("newPoem")
                     .font(.headline)
                     .padding(.horizontal, 16)
                     .frame(minHeight: 44)
