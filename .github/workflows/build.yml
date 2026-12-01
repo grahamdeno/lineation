@@ -70,6 +70,17 @@ jobs:
             echo "=== $f"; head -c 12000 "$f"; echo
           done
 
+      - name: Print screenshots (small copies, for review from chat)
+        if: always()
+        run: |
+          [ -d ci-artifacts/shots ] || exit 0
+          mkdir -p ci-artifacts/small
+          for f in ci-artifacts/shots/*.png; do
+            n=$(basename "$f" .png)
+            sips -s format jpeg -s formatOptions 55 -Z 900 "$f" --out "ci-artifacts/small/$n.jpg" >/dev/null
+            echo "SHOT $n $(base64 -i "ci-artifacts/small/$n.jpg" | tr -d '\n')"
+          done
+
       - name: Upload screenshots
         if: always()
         uses: actions/upload-artifact@v4
