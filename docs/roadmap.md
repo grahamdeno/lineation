@@ -13,13 +13,13 @@ where things stand, decisions, the backlog and what shipped.
 
 ## Where things stand (2026-11-30)
 
-- Not released. Bundle ID, App Store Connect record and API key secrets are waiting on Grok.
-- 1.0 app built on `build/app-1.0` (PR #2) under Graham's playbook exception: CI green, 20 unit tests passing,
-  privacy guard passing. Merged to `main`.
-- Next: Grok sets up the App Store Connect record, secrets and an internal TestFlight group; then a push to
-  `testflight` uploads the first build to Graham's phone.
-- Skipped under the exception, to do before release: Fable review, UX audit, first-use audit, Press stress test,
-  VoiceOver for the gutter.
+- **1.0 build 1002 uploaded to TestFlight** on 2026-11-30 from `main` at 0de9353 (testflight run 46567913170).
+  Internal group "Graham" with automatic distribution; no external testers, no public link.
+- App Store Connect: app "Lineation", Apple ID 6841266394, bundle ID `com.grahamdeno.lineation`, SKU `lineation-ios`.
+  Version 1.0 is in "Prepare for Submission". Secrets reuse the shared App Store Connect API key (same as Pop In).
+- Built under Graham's playbook exception. Before release, still to do: Fable review, UX audit, first-use audit,
+  Press stress test, VoiceOver for the gutter, bundled fonts, final icon, Graham's approval of the unlock's Product
+  ID and price (Grok then creates it), listing, screenshots and App Privacy answers.
 
 ## Product specifics
 
