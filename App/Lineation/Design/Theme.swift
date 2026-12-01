@@ -15,7 +15,9 @@ enum Theme {
     static let rule = dynamic(0xDDD7CA, 0x2E3442)
     static let controlBorder = dynamic(0x8A8478, 0x6B7280)
     static let accent = dynamic(0xB3261E, 0xE8675C)
-    static let onAccent = dynamic(0xFFFFFF, 0x161A22)
+    /// Filled buttons. White text on it passes contrast in both modes.
+    static let accentFill = dynamic(0xB3261E, 0xC0392B)
+    static let onAccent = UIColor.white
     static let highlight = dynamic(0xF3D9D6, 0x4A2522)
 
     /// The serif used for poems, sized by Dynamic Type.
@@ -51,7 +53,8 @@ extension Color {
     static let lnRule = Color(uiColor: Theme.rule)
     static let lnBorder = Color(uiColor: Theme.controlBorder)
     static let lnAccent = Color(uiColor: Theme.accent)
-    static let lnOnAccent = Color(uiColor: Theme.onAccent)
+    static let lnOnAccent = Color.white
+    static let lnAccentFill = Color(uiColor: Theme.accentFill)
     static let lnHighlight = Color(uiColor: Theme.highlight)
 }
 
@@ -79,7 +82,7 @@ struct PrimaryButtonStyle: ButtonStyle {
             .frame(minHeight: 48)
             .frame(maxWidth: .infinity)
             .foregroundStyle(Color.lnOnAccent)
-            .background(Capsule().fill(Color.lnAccent))
+            .background(Capsule().fill(Color.lnAccentFill))
             .opacity(configuration.isPressed ? 0.8 : 1)
     }
 }

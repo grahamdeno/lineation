@@ -97,7 +97,7 @@ struct NotebookView: View {
                         .foregroundStyle(Color.lnOnAccent)
                         .padding(.horizontal, 16)
                         .frame(minHeight: 44)
-                        .background(Capsule().fill(Color.lnAccent))
+                        .background(Capsule().fill(Color.lnAccentFill))
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("newPoem")

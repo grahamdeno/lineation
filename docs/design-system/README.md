@@ -27,7 +27,8 @@ around them uses a plain sans. Values live in [tokens.json](tokens.json). The ap
 | textSecondary | #5E6472 | #A7ADB8 | Labels, dates, counts (4.8:1 or better) |
 | rule | #DDD7CA | #2E3442 | Dividers only, never a control edge |
 | controlBorder | #8A8478 | #6B7280 | Unselected control outlines (3.3:1 or better) |
-| accent | #B3261E | #E8675C | Primary action, Press rule (5.4:1 or better) |
+| accent | #B3261E | #E8675C | Accent text, toggles, Press rule (5.4:1 or better) |
+| accentFill | #B3261E | #C0392B | Filled buttons with white text (5.4:1 or better) |
 | highlight | #F3D9D6 | #4A2522 | Added text in Versions, always paired with a strikethrough or label |
 | warning | #8A5A00 | #E0A64A | The one warning color, always with words |
 
@@ -48,7 +49,7 @@ around them uses a plain sans. Values live in [tokens.json](tokens.json). The ap
 
 Each component has default, pressed, disabled and focused states, at least 44 by 44 points.
 
-- **Primary button:** accent fill, onAccent text, radius 22. VoiceOver: its word, trait button.
+- **Primary button:** accentFill, white text, radius 22. VoiceOver: its word, trait button.
 - **Secondary button:** transparent, controlBorder outline, text color, radius 22.
 - **Filter chip:** radius 18; selected is text-color fill with ground text; unselected is a controlBorder outline.
   VoiceOver: "[name], selected" or "[name]".

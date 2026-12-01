@@ -23,7 +23,7 @@ struct EditorView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            TextField("Title", text: $poem.title, axis: .vertical)
+            TextField("Title", text: $poem.title, prompt: Text("Title").foregroundStyle(Color.lnSecondary), axis: .vertical)
                 .font(.system(.title, design: .serif).weight(.medium))
                 .foregroundStyle(Color.lnText)
                 .padding(.horizontal, 20)

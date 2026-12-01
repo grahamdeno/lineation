@@ -14,14 +14,18 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("Your name", text: $writerName).textContentType(.name)
+                    TextField("Your name", text: $writerName, prompt: Text("Your name").foregroundStyle(Color.lnSecondary))
+                        .textContentType(.name)
                 } header: {
                     Text("Name on pressed cards")
                 }
 
                 Section {
-                    Button("Export notebook as text") { export() }
-                        .disabled(poems.isEmpty)
+                    if poems.isEmpty {
+                        Text("Nothing to export yet.").foregroundStyle(Color.lnSecondary)
+                    } else {
+                        Button("Export notebook as text") { export() }
+                    }
                 } header: {
                     Text("Your poems")
                 } footer: {
@@ -45,8 +49,11 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Button("Clear my syllable corrections") { overrides.resetAll() }
-                        .disabled(overrides.counts.isEmpty)
+                    if overrides.counts.isEmpty {
+                        Text("No corrections yet.").foregroundStyle(Color.lnSecondary)
+                    } else {
+                        Button("Clear my syllable corrections") { overrides.resetAll() }
+                    }
                 } header: {
                     Text("Syllable counts")
                 } footer: {
@@ -61,6 +68,8 @@ struct SettingsView: View {
                     Text("Privacy")
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(Color.lnGround)
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }

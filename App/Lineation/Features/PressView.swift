@@ -129,7 +129,7 @@ struct PressView: View {
                 }
             }
             VStack(spacing: 0) {
-                TextField("Your name, as it appears on the card", text: $writerName)
+                TextField("Your name", text: $writerName, prompt: Text("Your name, as it appears on the card").foregroundStyle(Color.lnSecondary))
                     .textContentType(.name)
                     .frame(minHeight: 44)
                 Divider()
