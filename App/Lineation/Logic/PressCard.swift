@@ -73,6 +73,14 @@ enum PressFormat: String, CaseIterable, Identifiable {
         case .pdfPage: return 15
         }
     }
+    /// Lines aren't shrunk below this just to avoid wrapping; a longer line wraps with a hanging indent instead.
+    var smallestUnwrappedSize: CGFloat {
+        switch self {
+        case .story: return 14
+        case .square: return 12
+        case .pdfPage: return 11
+        }
+    }
     /// Where the poem sits in the space it doesn't fill: 0 is top, 0.5 is centered.
     /// Images sit a little above center, like a printed broadside. PDF pages start at the top.
     var verticalPlacement: CGFloat { self == .pdfPage ? 0 : 0.4 }
@@ -136,6 +144,11 @@ enum PressCard {
                                    options: [.usesLineFragmentOrigin, .usesFontLeading], context: nil).height)
     }
 
+    static func widestLine(_ lines: [String], size: CGFloat) -> CGFloat {
+        let font = Theme.serif(size)
+        return lines.map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
+    }
+
     static func footerLines(_ content: CardContent, options: PressOptions) -> [(String, Bool)] {
         var out: [(String, Bool)] = []
         let name = options.name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -159,7 +172,11 @@ enum PressCard {
         let width = size.width - m.left - m.right
         let k = format == .pdfPage ? 1.0 : size.width / 360
         let available = size.height - m.top - m.bottom - footerHeight(content, options: options, scale: k)
+        // Largest size at which every line fits on one line, so the writer's line breaks read as written.
         var s = format.largestPoemSize
+        while s > format.smallestUnwrappedSize && widestLine(content.lines, size: s) > width {
+            s -= 0.5
+        }
         while s >= smallestPoemSize {
             let title = titleString(content.title, size: s * 1.6, color: .black)
             let titleH = height(title, width: width)

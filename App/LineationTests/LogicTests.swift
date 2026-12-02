@@ -149,6 +149,15 @@ final class PressCardTests: XCTestCase {
         XCTAssertFalse(PressCard.layout(huge, format: .square, options: PressOptions()).fits)
     }
 
+    func testTypicalLinesFitOnOneLineInAStory() {
+        let lines = ExamplePoem.body.components(separatedBy: "\n")
+        let c = CardContent(title: ExamplePoem.title, lines: lines, firstWritten: date)
+        let l = PressCard.layout(c, format: .story, options: PressOptions())
+        let width = PressFormat.story.size.width - PressFormat.story.margins.left - PressFormat.story.margins.right
+        XCTAssertLessThanOrEqual(PressCard.widestLine(lines, size: l.poemSize), width)
+        XCTAssertGreaterThanOrEqual(l.poemSize, PressFormat.story.smallestUnwrappedSize)
+    }
+
     func testImagesRenderAtTheRightPixelSize() {
         let c = CardContent(title: "T", lines: ["one"], firstWritten: date)
         let free = PressCard.image(c, style: .plain, format: .story, options: PressOptions(), scale: 2)
