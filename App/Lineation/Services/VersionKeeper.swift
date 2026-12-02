@@ -10,7 +10,7 @@ enum VersionKeeper {
         let last = poem.latestVersion
         guard VersionPolicy.shouldSave(title: poem.title, body: poem.body,
                                        lastTitle: last?.title, lastBody: last?.body, lastSavedAt: last?.savedAt,
-                                       now: now, force: force) else {
+                                       now: now, force: force, startedAt: poem.firstWritten) else {
             if kept, let last, last.body == poem.body, last.title == poem.title { last.kept = true }
             return nil
         }

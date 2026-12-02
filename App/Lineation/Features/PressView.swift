@@ -56,6 +56,12 @@ struct PressView: View {
 
                     preview
 
+                    Picker("Format", selection: $formatRaw) {
+                        ForEach(PressFormat.allCases) { f in Text(f.title).tag(f.rawValue) }
+                    }
+                    .pickerStyle(.segmented)
+                    .accessibilityLabel("Format")
+
                     if !layout.fits {
                         Label("Too long for one \(format.title.lowercased()). Try a PDF page, or select a stanza in the editor and press just that.",
                               systemImage: "exclamationmark.circle")
@@ -67,12 +73,6 @@ struct PressView: View {
                     }
 
                     styleStrip
-
-                    Picker("Format", selection: $formatRaw) {
-                        ForEach(PressFormat.allCases) { f in Text(f.title).tag(f.rawValue) }
-                    }
-                    .pickerStyle(.segmented)
-                    .accessibilityLabel("Format")
 
                     details
 
@@ -115,7 +115,7 @@ struct PressView: View {
 
     private var preview: some View {
         let image = PressCard.image(content, style: style, format: format, options: options, scale: 2)
-        let maxH: CGFloat = format == .square ? 320 : 430
+        let maxH: CGFloat = format == .square ? 300 : 380
         return Image(uiImage: image)
             .resizable()
             .aspectRatio(format.size, contentMode: .fit)

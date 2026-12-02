@@ -78,6 +78,17 @@ final class PoemEditingTests: XCTestCase {
 final class VersionPolicyTests: XCTestCase {
     let t0 = Date(timeIntervalSince1970: 1_000_000)
 
+    func testFirstVersionWaitsForARealDraft() {
+        // Typing the first letters of a new poem doesn't save a version...
+        XCTAssertFalse(VersionPolicy.shouldSave(title: "", body: "T", lastTitle: nil, lastBody: nil, lastSavedAt: nil,
+                                                now: t0.addingTimeInterval(5), force: false, startedAt: t0))
+        // ...leaving the poem does, and so do five minutes of writing.
+        XCTAssertTrue(VersionPolicy.shouldSave(title: "", body: "T", lastTitle: nil, lastBody: nil, lastSavedAt: nil,
+                                               now: t0.addingTimeInterval(5), force: true, startedAt: t0))
+        XCTAssertTrue(VersionPolicy.shouldSave(title: "", body: "Two lines", lastTitle: nil, lastBody: nil, lastSavedAt: nil,
+                                               now: t0.addingTimeInterval(301), force: false, startedAt: t0))
+    }
+
     func testFirstVersionSavesWhenThereIsText() {
         XCTAssertTrue(VersionPolicy.shouldSave(title: "", body: "a", lastTitle: nil, lastBody: nil, lastSavedAt: nil, now: t0, force: false))
         XCTAssertFalse(VersionPolicy.shouldSave(title: "", body: " ", lastTitle: nil, lastBody: nil, lastSavedAt: nil, now: t0, force: true))

@@ -9,9 +9,16 @@ enum VersionPolicy {
     /// (leaving the poem, keeping on purpose) or enough time has passed since the last version.
     static func shouldSave(title: String, body: String,
                            lastTitle: String?, lastBody: String?, lastSavedAt: Date?,
-                           now: Date, force: Bool) -> Bool {
+                           now: Date, force: Bool, startedAt: Date? = nil) -> Bool {
         let empty = PoemText.isBlank(body) && PoemText.isBlank(title)
-        if lastBody == nil { return !empty }
+        if lastBody == nil {
+            // The first version waits for a real draft: leaving the poem, keeping on purpose,
+            // or five minutes of writing. Not the first keystroke.
+            guard !empty else { return false }
+            if force { return true }
+            guard let startedAt else { return true }
+            return now.timeIntervalSince(startedAt) >= minimumInterval
+        }
         let changed = title != (lastTitle ?? "") || body != (lastBody ?? "")
         guard changed else { return false }
         if force { return true }
