@@ -16,7 +16,7 @@ concurrency:
 jobs:
   build-and-test:
     runs-on: macos-26
-    timeout-minutes: 40
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
 
@@ -47,6 +47,8 @@ jobs:
           echo "udid=$UDID" >> "$GITHUB_OUTPUT"
 
       - name: Build and test
+        env:
+          TEST_RUNNER_SHOTS_DIR: ${{ github.workspace }}/ci-artifacts/shots
         run: |
           mkdir -p ci-artifacts
           set -o pipefail
@@ -60,6 +62,33 @@ jobs:
             > ci-artifacts/build.log 2>&1 \
             || { grep -E "error:|failed|XCTAssert" ci-artifacts/build.log | sort -u | head -40 | while IFS= read -r l; do echo "::error::$l"; done; exit 1; }
           grep -E "Test Suite 'All tests'|Executed|\*\* TEST" ci-artifacts/build.log | tail -5
+
+      - name: Crash reports
+        if: failure()
+        run: |
+          for f in $(find ~/Library/Logs/DiagnosticReports -name 'Lineation*' 2>/dev/null | head -3); do
+            echo "=== $f"; head -c 12000 "$f"; echo
+          done
+
+      - name: Print screenshots (small copies, for review from chat)
+        if: always()
+        run: |
+          [ -d ci-artifacts/shots ] || exit 0
+          mkdir -p ci-artifacts/small
+          for f in ci-artifacts/shots/*.png; do
+            n=$(basename "$f" .png)
+            sips -s format jpeg -s formatOptions 55 -Z 900 "$f" --out "ci-artifacts/small/$n.jpg" >/dev/null
+            echo "SHOT $n $(base64 -i "ci-artifacts/small/$n.jpg" | tr -d '\n')"
+          done
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lineation-shots-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ci-artifacts/shots
+          retention-days: 7
+          if-no-files-found: ignore
 
       - name: Upload diagnostics
         if: always()

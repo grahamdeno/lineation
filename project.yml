@@ -45,6 +45,18 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.grahamdeno.lineation.tests
         GENERATE_INFOPLIST_FILE: YES
+  LineationUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - App/LineationUITests
+    dependencies:
+      - target: Lineation
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.grahamdeno.lineation.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Lineation
 schemes:
   Lineation:
     build:
@@ -53,3 +65,4 @@ schemes:
     test:
       targets:
         - LineationTests
+        - LineationUITests

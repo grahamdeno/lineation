@@ -3,8 +3,9 @@ import UIKit
 
 /// Typesets a poem into a Story image, a square image or a PDF page, and shares it.
 struct PressView: View {
-    let content: CardContent
+    let request: PressRequest
     let poem: Poem
+    @State private var useSelection: Bool
     @EnvironmentObject private var unlock: UnlockStore
     @Environment(\.dismiss) private var dismiss
     @AppStorage("writerName") private var writerName = ""
@@ -16,6 +17,17 @@ struct PressView: View {
     @State private var shareItem: ShareItem?
     @State private var showUnlock = false
     @State private var errorText: String?
+
+    init(request: PressRequest, poem: Poem) {
+        self.request = request
+        self.poem = poem
+        _useSelection = State(initialValue: request.selection != nil)
+    }
+
+    private var content: CardContent {
+        if useSelection, let s = request.selection { return s }
+        return request.whole
+    }
 
     private var style: PressStyle { PressStyle(rawValue: styleRaw) ?? .plain }
     private var format: PressFormat { PressFormat(rawValue: formatRaw) ?? .story }
@@ -29,6 +41,13 @@ struct PressView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 20) {
+                    if request.selection != nil {
+                        Picker("What to press", selection: $useSelection) {
+                            Text("Selected lines").tag(true)
+                            Text("Whole poem").tag(false)
+                        }
+                        .pickerStyle(.segmented)
+                    }
                     preview
                     if !layout.fits {
                         Text("This poem is too long for one \(format.title.lowercased()) card. Try a PDF page, or select a stanza and press just that.")
@@ -46,7 +65,9 @@ struct PressView: View {
             .navigationTitle("Press")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { dismiss() }.accessibilityIdentifier("closePress")
+                }
             }
             .sheet(item: $shareItem) { item in ShareSheet(items: [item.url]) }
             .sheet(isPresented: $showUnlock) { UnlockView().presentationDetents([.medium]) }
@@ -94,18 +115,21 @@ struct PressView: View {
             }
             group("Format") {
                 ForEach(PressFormat.allCases) { f in
-                    Button(f.title) { formatRaw = f.rawValue }
-                        .font(.subheadline.weight(.medium))
-                        .frame(maxWidth: .infinity, minHeight: 48)
-                        .foregroundStyle(Color.lnText)
-                        .overlay(RoundedRectangle(cornerRadius: 12)
-                            .strokeBorder(format == f ? Color.lnText : Color.lnBorder, lineWidth: format == f ? 2 : 1))
-                        .buttonStyle(.plain)
+                    Button { formatRaw = f.rawValue } label: {
+                        Text(f.title)
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(Color.lnText)
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                            .background(RoundedRectangle(cornerRadius: 12).fill(Color.lnSurface))
+                            .overlay(RoundedRectangle(cornerRadius: 12)
+                                .strokeBorder(format == f ? Color.lnText : Color.lnBorder, lineWidth: format == f ? 2 : 1))
+                    }
+                    .buttonStyle(.plain)
                         .accessibilityAddTraits(format == f ? .isSelected : [])
                 }
             }
             VStack(spacing: 0) {
-                TextField("Your name, as it appears on the card", text: $writerName)
+                TextField("Your name", text: $writerName, prompt: Text("Your name, as it appears on the card").foregroundStyle(Color.lnSecondary))
                     .textContentType(.name)
                     .frame(minHeight: 44)
                 Divider()

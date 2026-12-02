@@ -3,8 +3,9 @@ import SwiftUI
 
 struct PressRequest: Identifiable {
     let id = UUID()
-    let content: CardContent
-    let isSelection: Bool
+    let whole: CardContent
+    /// The lines the writer had selected, if any. The Press offers both.
+    let selection: CardContent?
 }
 
 struct EditorView: View {
@@ -22,12 +23,13 @@ struct EditorView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            TextField("Title", text: $poem.title, axis: .vertical)
+            TextField("Title", text: $poem.title, prompt: Text("Title").foregroundStyle(Color.lnSecondary), axis: .vertical)
                 .font(.system(.title, design: .serif).weight(.medium))
                 .foregroundStyle(Color.lnText)
                 .padding(.horizontal, 20)
                 .padding(.top, 8)
                 .submitLabel(.next)
+                .accessibilityIdentifier("poemTitle")
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
@@ -50,6 +52,7 @@ struct EditorView: View {
             PoemTextView(text: $poem.body, selection: $selection,
                          showNumbers: showLineNumbers, showSyllables: showSyllables,
                          overrides: overrides.counts)
+                .accessibilityIdentifier("poemBody")
                 .frame(maxHeight: .infinity)
 
             if !poem.ghostLines.isEmpty { margin }
@@ -60,16 +63,10 @@ struct EditorView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Menu {
-                    Button("Press the whole poem") { pressWhole() }
-                    Button("Press the selected lines") { pressSelection() }
-                        .disabled(selection.length == 0)
-                } label: {
-                    Text("Press").font(.headline)
-                } primaryAction: {
-                    if selection.length > 0 { pressSelection() } else { pressWhole() }
-                }
-                .accessibilityHint("Typeset this poem as an image or PDF to share")
+                Button("Press") { openPress() }
+                    .font(.headline)
+                    .accessibilityIdentifier("openPress")
+                    .accessibilityHint("Typeset this poem as an image or PDF to share")
             }
         }
         .onChange(of: poem.body) {
@@ -79,7 +76,7 @@ struct EditorView: View {
         .onChange(of: poem.title) { poem.updatedAt = .now }
         .onDisappear { VersionKeeper.save(poem, in: context, force: true) }
         .sheet(item: $press) { req in
-            PressView(content: req.content, poem: poem)
+            PressView(request: req, poem: poem)
         }
         .sheet(item: Binding(get: { fixLine.map { FixLine(line: $0) } }, set: { fixLine = $0?.line })) { item in
             FixSyllablesView(line: item.line)
@@ -144,16 +141,11 @@ struct EditorView: View {
         .overlay(alignment: .top) { Rectangle().fill(Color.lnRule).frame(height: 1) }
     }
 
-    private func pressWhole() {
-        press = PressRequest(content: CardContent(title: poem.title, lines: PoemText.pressLines(poem.body),
-                                                  firstWritten: poem.firstWritten), isSelection: false)
-    }
-
-    private func pressSelection() {
+    private func openPress() {
+        let whole = CardContent(title: poem.title, lines: PoemText.pressLines(poem.body), firstWritten: poem.firstWritten)
         let lines = PoemEditing.selectedLines(in: poem.body, range: selection)
-        guard !lines.isEmpty else { return pressWhole() }
-        press = PressRequest(content: CardContent(title: poem.title, lines: lines, firstWritten: poem.firstWritten),
-                             isSelection: true)
+        let selected = lines.isEmpty ? nil : CardContent(title: poem.title, lines: lines, firstWritten: poem.firstWritten)
+        press = PressRequest(whole: whole, selection: selected)
     }
 
     private func cutLine() {

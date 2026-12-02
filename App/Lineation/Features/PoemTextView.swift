@@ -13,8 +13,7 @@ struct PoemTextView: UIViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeUIView(context: Context) -> PoemUITextView {
-        let v = PoemUITextView(usingTextLayoutManager: false)
-        v.configure()
+        let v = PoemUITextView()
         v.delegate = context.coordinator
         v.text = text
         v.accessibilityLabel = "Poem"
@@ -60,10 +59,27 @@ struct PoemTextView: UIViewRepresentable {
 }
 
 final class PoemUITextView: UITextView {
-    let gutter = GutterView()
+    let gutter: GutterView
+    private let ownedStorage: NSTextStorage
     private var lastGutterSize: CGSize = .zero
 
-    func configure() {
+    /// Builds its own TextKit 1 stack, so the gutter can read line positions from the layout manager.
+    init() {
+        let storage = NSTextStorage()
+        let layout = NSLayoutManager()
+        storage.addLayoutManager(layout)
+        let container = NSTextContainer(size: CGSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
+        container.widthTracksTextView = true
+        layout.addTextContainer(container)
+        ownedStorage = storage
+        gutter = GutterView()
+        super.init(frame: .zero, textContainer: container)
+        configure()
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    private func configure() {
         backgroundColor = .clear
         textColor = Theme.text
         adjustsFontForContentSizeCategory = true
