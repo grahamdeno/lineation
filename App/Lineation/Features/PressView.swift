@@ -9,7 +9,7 @@ struct PressView: View {
     @EnvironmentObject private var unlock: UnlockStore
     @Environment(\.dismiss) private var dismiss
     @AppStorage("writerName") private var writerName = ""
-    @AppStorage("pressStyle") private var styleRaw = PressStyle.plain.rawValue
+    @AppStorage("pressStyle") private var styleRaw = ""
     @AppStorage("pressFormat") private var formatRaw = PressFormat.story.rawValue
     @AppStorage("pressShowName") private var showName = true
     @AppStorage("pressShowDate") private var showDate = true
@@ -29,7 +29,8 @@ struct PressView: View {
         return request.whole
     }
 
-    private var style: PressStyle { PressStyle(rawValue: styleRaw) ?? .plain }
+    /// The writer's last style; at first, Letterpress if it's unlocked, otherwise Plain.
+    private var style: PressStyle { PressStyle(rawValue: styleRaw) ?? (unlock.isUnlocked ? .letterpress : .plain) }
     private var format: PressFormat { PressFormat(rawValue: formatRaw) ?? .story }
     private var options: PressOptions {
         PressOptions(showName: showName, showDate: showDate, showCredit: showCredit, name: writerName)
@@ -37,10 +38,14 @@ struct PressView: View {
     private var locked: Bool { style.needsUnlock && !unlock.isUnlocked }
     private var layout: PressCard.Layout { PressCard.layout(content, format: format, options: options) }
 
+    private var needsName: Bool {
+        showName && writerName.trimmingCharacters(in: .whitespaces).isEmpty
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 20) {
+                VStack(spacing: 22) {
                     if request.selection != nil {
                         Picker("What to press", selection: $useSelection) {
                             Text("Selected lines").tag(true)
@@ -48,20 +53,51 @@ struct PressView: View {
                         }
                         .pickerStyle(.segmented)
                     }
+
                     preview
+
                     if !layout.fits {
-                        Text("This poem is too long for one \(format.title.lowercased()) card. Try a PDF page, or select a stanza and press just that.")
+                        Label("Too long for one \(format.title.lowercased()). Try a PDF page, or select a stanza in the editor and press just that.",
+                              systemImage: "exclamationmark.circle")
                             .font(.footnote)
                             .foregroundStyle(Color.lnText)
                             .padding(12)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .background(RoundedRectangle(cornerRadius: 10).fill(Color.lnSurface))
                     }
-                    controls
+
+                    styleStrip
+
+                    Picker("Format", selection: $formatRaw) {
+                        ForEach(PressFormat.allCases) { f in Text(f.title).tag(f.rawValue) }
+                    }
+                    .pickerStyle(.segmented)
+                    .accessibilityLabel("Format")
+
+                    details
+
+                    if unlock.isTestBuild && !unlock.purchased {
+                        Text("All styles are unlocked in this test build.")
+                            .font(.footnote)
+                            .foregroundStyle(Color.lnSecondary)
+                    }
                 }
-                .padding(20)
+                .padding(.horizontal, 20)
+                .padding(.top, 8)
+                .padding(.bottom, 20)
             }
-            .background(Color.lnGroundDeep)
+            .scrollDismissesKeyboard(.interactively)
+            .background(Color.lnGroundDeep.ignoresSafeArea())
+            .safeAreaInset(edge: .bottom) {
+                Button(locked ? "Unlock \(style.title)" : "Share") {
+                    if locked { showUnlock = true } else { share() }
+                }
+                .buttonStyle(PrimaryButtonStyle())
+                .accessibilityIdentifier("pressShare")
+                .padding(.horizontal, 20)
+                .padding(.vertical, 10)
+                .background(Color.lnGroundDeep)
+            }
             .navigationTitle("Press")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -79,87 +115,71 @@ struct PressView: View {
 
     private var preview: some View {
         let image = PressCard.image(content, style: style, format: format, options: options, scale: 2)
-        let maxH: CGFloat = format == .square ? 300 : 380
+        let maxH: CGFloat = format == .square ? 320 : 430
         return Image(uiImage: image)
             .resizable()
             .aspectRatio(format.size, contentMode: .fit)
             .frame(maxHeight: maxH)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
-            .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
+            .clipShape(RoundedRectangle(cornerRadius: 6))
+            .shadow(color: .black.opacity(0.22), radius: 14, y: 6)
+            .padding(.top, 4)
             .accessibilityLabel("Preview of the pressed \(format.title.lowercased()) in the \(style.title) style")
     }
 
-    private var controls: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            group("Style") {
-                ForEach(PressStyle.allCases) { s in
-                    Button {
-                        styleRaw = s.rawValue
-                    } label: {
-                        VStack(spacing: 2) {
-                            Text(s.title).font(.system(.subheadline, design: .serif).weight(.medium))
+    /// Each style shown as a small copy of the real card.
+    private var styleStrip: some View {
+        HStack(spacing: 12) {
+            ForEach(PressStyle.allCases) { s in
+                Button {
+                    styleRaw = s.rawValue
+                } label: {
+                    VStack(spacing: 8) {
+                        Image(uiImage: PressCard.image(content, style: s, format: .square,
+                                                       options: PressOptions(showName: false, showDate: false, showCredit: false),
+                                                       scale: 0.6))
+                            .resizable()
+                            .aspectRatio(1, contentMode: .fit)
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                            .overlay(RoundedRectangle(cornerRadius: 8)
+                                .strokeBorder(style == s ? Color.lnAccent : Color.lnBorder, lineWidth: style == s ? 3 : 1))
+                        HStack(spacing: 4) {
+                            Text(s.title)
+                                .font(.system(.subheadline, design: .serif).weight(style == s ? .semibold : .regular))
                             if s.needsUnlock && !unlock.isUnlocked {
-                                Text("Unlock").font(.caption2)
+                                Image(systemName: "lock.fill").font(.caption2).accessibilityLabel("Part of the unlock")
                             }
                         }
-                        .frame(maxWidth: .infinity, minHeight: 48)
-                        .foregroundStyle(Color(uiColor: s.ink))
-                        .background(RoundedRectangle(cornerRadius: 12).fill(Color(uiColor: s.ground)))
-                        .overlay(RoundedRectangle(cornerRadius: 12)
-                            .strokeBorder(style == s ? Color.lnText : Color.lnBorder, lineWidth: style == s ? 2 : 1))
+                        .foregroundStyle(Color.lnText)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(style == s ? .isSelected : [])
-                    .accessibilityHint(s.needsUnlock && !unlock.isUnlocked ? "Part of the one-time unlock" : "")
+                    .frame(maxWidth: .infinity)
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(style == s ? .isSelected : [])
             }
-            group("Format") {
-                ForEach(PressFormat.allCases) { f in
-                    Button { formatRaw = f.rawValue } label: {
-                        Text(f.title)
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(Color.lnText)
-                            .frame(maxWidth: .infinity, minHeight: 48)
-                            .background(RoundedRectangle(cornerRadius: 12).fill(Color.lnSurface))
-                            .overlay(RoundedRectangle(cornerRadius: 12)
-                                .strokeBorder(format == f ? Color.lnText : Color.lnBorder, lineWidth: format == f ? 2 : 1))
-                    }
-                    .buttonStyle(.plain)
-                        .accessibilityAddTraits(format == f ? .isSelected : [])
-                }
-            }
-            VStack(spacing: 0) {
-                TextField("Your name", text: $writerName, prompt: Text("Your name, as it appears on the card").foregroundStyle(Color.lnSecondary))
-                    .textContentType(.name)
-                    .frame(minHeight: 44)
-                Divider()
-                Toggle("Show my name", isOn: $showName).frame(minHeight: 44)
-                Divider()
-                Toggle("Show first-written date", isOn: $showDate).frame(minHeight: 44)
-                Divider()
-                Toggle("Show \"Pressed with Lineation\"", isOn: $showCredit).frame(minHeight: 44)
-            }
-            .padding(.horizontal, 14)
-            .background(RoundedRectangle(cornerRadius: 12).fill(Color.lnSurface))
-
-            if unlock.isTestBuild && !unlock.purchased {
-                Text("All styles are unlocked in this test build.")
-                    .font(.footnote)
-                    .foregroundStyle(Color.lnSecondary)
-            }
-
-            Button(locked ? "Unlock \(style.title)" : "Share") {
-                if locked { showUnlock = true } else { share() }
-            }
-            .buttonStyle(PrimaryButtonStyle())
         }
     }
 
-    private func group<C: View>(_ title: String, @ViewBuilder _ content: () -> C) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(.footnote.weight(.semibold)).foregroundStyle(Color.lnSecondary)
-            HStack(spacing: 8) { content() }
+    private var details: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("Name").foregroundStyle(Color.lnText)
+                TextField("Your name", text: $writerName,
+                          prompt: Text(needsName ? "Add your name to the card" : "Your name").foregroundStyle(Color.lnSecondary))
+                    .multilineTextAlignment(.trailing)
+                    .textContentType(.name)
+                    .submitLabel(.done)
+            }
+            .frame(minHeight: 48)
+            Divider()
+            Toggle("Show my name", isOn: $showName).frame(minHeight: 48)
+            Divider()
+            Toggle("Show the date first written", isOn: $showDate).frame(minHeight: 48)
+            Divider()
+            Toggle("Show \u{201C}Pressed with Lineation\u{201D}", isOn: $showCredit).frame(minHeight: 48)
         }
+        .padding(.horizontal, 16)
+        .background(RoundedRectangle(cornerRadius: 12).fill(Color.lnSurface))
     }
 
     private func share() {
