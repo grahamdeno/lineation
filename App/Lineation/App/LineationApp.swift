@@ -1,5 +1,6 @@
 import SwiftData
 import SwiftUI
+import UIKit
 
 @main
 struct LineationApp: App {
@@ -22,15 +23,46 @@ struct LineationApp: App {
         case "light": forcedScheme = .light
         default: forcedScheme = nil
         }
+        Self.styleNavigationBars()
+    }
+
+    /// Serif titles in the navigation bar, to match the page.
+    private static func styleNavigationBars() {
+        let bar = UINavigationBar.appearance()
+        bar.largeTitleTextAttributes = [.font: Theme.serif(34, weight: .medium), .foregroundColor: Theme.text]
+        bar.titleTextAttributes = [.font: Theme.serif(17, weight: .semibold), .foregroundColor: Theme.text]
     }
 
     var body: some Scene {
         WindowGroup {
-            NotebookView()
+            RootView()
                 .environmentObject(unlock)
                 .tint(Color(uiColor: Theme.accent))
                 .preferredColorScheme(forcedScheme)
         }
         .modelContainer(container)
+    }
+}
+
+/// Shows the welcome the first time, then the notebook.
+struct RootView: View {
+    @AppStorage("hasSeenWelcome") private var hasSeenWelcome = false
+    @State private var showWelcome: Bool
+    @State private var startAction: NotebookView.StartAction?
+
+    init() {
+        let d = UserDefaults.standard
+        _showWelcome = State(initialValue: !d.bool(forKey: "hasSeenWelcome") || d.bool(forKey: "LNShowWelcome"))
+    }
+
+    var body: some View {
+        NotebookView(startAction: $startAction)
+            .fullScreenCover(isPresented: $showWelcome) {
+                WelcomeView { action in
+                    hasSeenWelcome = true
+                    showWelcome = false
+                    startAction = action
+                }
+            }
     }
 }

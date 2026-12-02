@@ -68,11 +68,22 @@ enum PressFormat: String, CaseIterable, Identifiable {
     }
     var largestPoemSize: CGFloat {
         switch self {
-        case .story: return 17
-        case .square: return 15
-        case .pdfPage: return 13
+        case .story: return 22
+        case .square: return 18
+        case .pdfPage: return 15
         }
     }
+    /// Lines aren't shrunk below this just to avoid wrapping; a longer line wraps with a hanging indent instead.
+    var smallestUnwrappedSize: CGFloat {
+        switch self {
+        case .story: return 14
+        case .square: return 12
+        case .pdfPage: return 11
+        }
+    }
+    /// Where the poem sits in the space it doesn't fill: 0 is top, 0.5 is centered.
+    /// Images sit a little above center, like a printed broadside. PDF pages start at the top.
+    var verticalPlacement: CGFloat { self == .pdfPage ? 0 : 0.4 }
     var isPDF: Bool { self == .pdfPage }
 }
 
@@ -133,6 +144,11 @@ enum PressCard {
                                    options: [.usesLineFragmentOrigin, .usesFontLeading], context: nil).height)
     }
 
+    static func widestLine(_ lines: [String], size: CGFloat) -> CGFloat {
+        let font = Theme.serif(size)
+        return lines.map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
+    }
+
     static func footerLines(_ content: CardContent, options: PressOptions) -> [(String, Bool)] {
         var out: [(String, Bool)] = []
         let name = options.name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -156,7 +172,11 @@ enum PressCard {
         let width = size.width - m.left - m.right
         let k = format == .pdfPage ? 1.0 : size.width / 360
         let available = size.height - m.top - m.bottom - footerHeight(content, options: options, scale: k)
+        // Largest size at which every line fits on one line, so the writer's line breaks read as written.
         var s = format.largestPoemSize
+        while s > format.smallestUnwrappedSize && widestLine(content.lines, size: s) > width {
+            s -= 0.5
+        }
         while s >= smallestPoemSize {
             let title = titleString(content.title, size: s * 1.6, color: .black)
             let titleH = height(title, width: width)
@@ -178,16 +198,19 @@ enum PressCard {
         UIRectFill(CGRect(origin: .zero, size: size))
 
         let lay = layout(content, format: format, options: options)
-        var y = m.top
-        if !content.title.isEmpty {
-            let t = titleString(content.title, size: lay.poemSize * 1.6, color: style.ink)
-            let h = height(t, width: width)
-            t.draw(with: CGRect(x: m.left, y: y, width: width, height: h + 2),
-                   options: [.usesLineFragmentOrigin, .usesFontLeading], context: nil)
-            y += h + lay.poemSize * 1.2
-        }
-        let poem = poemString(content.lines, size: lay.poemSize, color: style.ink)
         let footerTop = size.height - m.bottom - footerHeight(content, options: options, scale: k)
+        let title = titleString(content.title, size: lay.poemSize * 1.6, color: style.ink)
+        let titleH = content.title.isEmpty ? 0 : height(title, width: width)
+        let gap = content.title.isEmpty ? 0 : lay.poemSize * 1.2
+        let poem = poemString(content.lines, size: lay.poemSize, color: style.ink)
+        let poemH = height(poem, width: width)
+        let spare = max(0, footerTop - m.top - titleH - gap - poemH - 16 * k)
+        var y = m.top + (lay.fits ? spare * format.verticalPlacement : 0)
+        if !content.title.isEmpty {
+            title.draw(with: CGRect(x: m.left, y: y, width: width, height: titleH + 2),
+                       options: [.usesLineFragmentOrigin, .usesFontLeading], context: nil)
+            y += titleH + gap
+        }
         poem.draw(with: CGRect(x: m.left, y: y, width: width, height: max(0, footerTop - y)),
                   options: [.usesLineFragmentOrigin, .usesFontLeading, .truncatesLastVisibleLine], context: nil)
 

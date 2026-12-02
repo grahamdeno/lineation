@@ -78,6 +78,17 @@ final class PoemEditingTests: XCTestCase {
 final class VersionPolicyTests: XCTestCase {
     let t0 = Date(timeIntervalSince1970: 1_000_000)
 
+    func testFirstVersionWaitsForARealDraft() {
+        // Typing the first letters of a new poem doesn't save a version...
+        XCTAssertFalse(VersionPolicy.shouldSave(title: "", body: "T", lastTitle: nil, lastBody: nil, lastSavedAt: nil,
+                                                now: t0.addingTimeInterval(5), force: false, startedAt: t0))
+        // ...leaving the poem does, and so do five minutes of writing.
+        XCTAssertTrue(VersionPolicy.shouldSave(title: "", body: "T", lastTitle: nil, lastBody: nil, lastSavedAt: nil,
+                                               now: t0.addingTimeInterval(5), force: true, startedAt: t0))
+        XCTAssertTrue(VersionPolicy.shouldSave(title: "", body: "Two lines", lastTitle: nil, lastBody: nil, lastSavedAt: nil,
+                                               now: t0.addingTimeInterval(301), force: false, startedAt: t0))
+    }
+
     func testFirstVersionSavesWhenThereIsText() {
         XCTAssertTrue(VersionPolicy.shouldSave(title: "", body: "a", lastTitle: nil, lastBody: nil, lastSavedAt: nil, now: t0, force: false))
         XCTAssertFalse(VersionPolicy.shouldSave(title: "", body: " ", lastTitle: nil, lastBody: nil, lastSavedAt: nil, now: t0, force: true))
@@ -136,6 +147,15 @@ final class PressCardTests: XCTestCase {
 
         let huge = CardContent(title: "Huge", lines: Array(repeating: "a line of moderate length for testing", count: 400), firstWritten: date)
         XCTAssertFalse(PressCard.layout(huge, format: .square, options: PressOptions()).fits)
+    }
+
+    func testTypicalLinesFitOnOneLineInAStory() {
+        let lines = ExamplePoem.body.components(separatedBy: "\n")
+        let c = CardContent(title: ExamplePoem.title, lines: lines, firstWritten: date)
+        let l = PressCard.layout(c, format: .story, options: PressOptions())
+        let width = PressFormat.story.size.width - PressFormat.story.margins.left - PressFormat.story.margins.right
+        XCTAssertLessThanOrEqual(PressCard.widestLine(lines, size: l.poemSize), width)
+        XCTAssertGreaterThanOrEqual(l.poemSize, PressFormat.story.smallestUnwrappedSize)
     }
 
     func testImagesRenderAtTheRightPixelSize() {

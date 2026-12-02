@@ -9,6 +9,8 @@ struct PoemTextView: UIViewRepresentable {
     var showNumbers: Bool
     var showSyllables: Bool
     var overrides: [String: Int]
+    /// Moves the line holding the cursor to the margin.
+    var onMoveToMargin: () -> Void = {}
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -17,6 +19,8 @@ struct PoemTextView: UIViewRepresentable {
         v.delegate = context.coordinator
         v.text = text
         v.accessibilityLabel = "Poem"
+        context.coordinator.textView = v
+        v.inputAccessoryView = context.coordinator.makeKeyboardBar()
         apply(to: v)
         return v
     }
@@ -40,7 +44,27 @@ struct PoemTextView: UIViewRepresentable {
 
     final class Coordinator: NSObject, UITextViewDelegate {
         var parent: PoemTextView
+        weak var textView: PoemUITextView?
         init(_ parent: PoemTextView) { self.parent = parent }
+
+        /// Stanza break, Move line to margin and Done, above the keyboard.
+        func makeKeyboardBar() -> UIToolbar {
+            let bar = UIToolbar(frame: CGRect(x: 0, y: 0, width: 320, height: 44))
+            bar.tintColor = Theme.accent
+            let stanza = UIBarButtonItem(title: "Stanza break", style: .plain, target: self, action: #selector(stanzaBreak))
+            stanza.accessibilityIdentifier = "keyboardStanza"
+            let margin = UIBarButtonItem(title: "Line to margin", style: .plain, target: self, action: #selector(moveToMargin))
+            margin.accessibilityIdentifier = "keyboardMargin"
+            let doneItem = UIBarButtonItem(title: "Done", style: .done, target: self, action: #selector(finishEditing))
+            doneItem.accessibilityIdentifier = "keyboardDone"
+            bar.items = [stanza, margin, UIBarButtonItem(barButtonSystemItem: .flexibleSpace, target: nil, action: nil), doneItem]
+            bar.sizeToFit()
+            return bar
+        }
+
+        @objc func stanzaBreak() { textView?.insertStanzaBreak() }
+        @objc func moveToMargin() { parent.onMoveToMargin() }
+        @objc func finishEditing() { textView?.resignFirstResponder() }
 
         func textViewDidChange(_ tv: UITextView) {
             parent.text = tv.text
@@ -118,6 +142,14 @@ final class PoemUITextView: UITextView {
         textStorage.setAttributes(attrs, range: full)
         textStorage.endEditing()
         selectedRange = selected
+    }
+
+    /// Starts a new stanza: a blank line, or just a new line if the cursor is already on a blank one.
+    func insertStanzaBreak() {
+        let ns = text as NSString
+        let loc = min(selectedRange.location, ns.length)
+        let line = ns.substring(with: ns.paragraphRange(for: NSRange(location: loc, length: 0)))
+        insertText(PoemText.isBlank(line.trimmingCharacters(in: .newlines)) ? "\n" : "\n\n")
     }
 
     func refreshGutter() {

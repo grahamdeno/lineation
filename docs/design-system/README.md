@@ -66,6 +66,17 @@ Each component has default, pressed, disabled and focused states, at least 44 by
 - **Pressed card:** poem title, lines with stanza gaps and hanging indents, a 2-point accent rule, the writer's name and
   "First written [date]", optional "Pressed with Lineation" credit line.
 
+- **Welcome:** large serif wordmark, italic one-line description, a short red rule, four numbered points (numbers in
+  accent serif), primary "Start writing" and a text button for the example.
+- **Poem card (Notebook):** surface fill, 1-point rule border, radius 14; title, the first two lines in the serif, a
+  meta line (date, lines, Pressed). Grouped under month headers.
+- **Floating New poem:** accentFill capsule with icon and words, 52 points tall, centered above the bottom edge.
+- **Keyboard bar:** Stanza break, Line to margin, Done, above the keyboard.
+- **Style strip (Press):** each style as a small square copy of the real card; the selected one has a 3-point accent
+  ring and a semibold label; locked styles show a lock with a VoiceOver label.
+- **Pressed card layout:** poem as large as fits (Story 22, Square 18, PDF 15 points), set 40% down the spare space on
+  images and at the top on PDF pages.
+
 ## Icon and brand
 
 - App icon: to be designed on the canvas with options; Graham picks. Source kept in `docs/design-system/icon/`.

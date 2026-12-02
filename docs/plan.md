@@ -31,14 +31,21 @@
 
 ## User journey
 
-**First run:** the Notebook opens empty with one line explaining that poems stay on this iPhone and a New poem
-button. The writer types a title and lines; line numbers and estimated syllable counts appear as they type.
+**First run:** a welcome page says what Lineation is in four short points (line breaks stay yours, every draft is
+kept, press a poem into a page, it stays on this iPhone). Two ways in: "Start writing" opens a new poem straight
+away; "See an example poem first" opens a finished example the writer can press immediately.
 
-**Everyday loop:** open a poem from the Notebook, revise, step back through Versions if a change didn't work, and
-press it when it's ready. Cut lines wait in the margin instead of disappearing.
+**Writing:** the editor is a calm page: title, a quiet status line (lines, stanzas, saved), and the poem with line
+numbers and estimated syllable counts in the margins. Above the keyboard: Stanza break, Line to margin, Done. With the
+keyboard down: Versions, the Margin (when it holds lines) and Options (display toggles, syllable corrections, keep
+this version).
 
-**Coming back after time away:** the Notebook shows the most recently changed poem first, each with its first line,
-version count and whether it has been pressed. Nothing nags about time away.
+**First Press:** once a poem has two lines and hasn't been pressed, one quiet suggestion offers the Press; it goes
+away for good when used or dismissed. The Press opens on a large preview of the real card, the format right under it,
+the three styles shown as small copies of the card, and the writer's name asked for right where it appears.
+
+**Coming back:** the Notebook shows poems as paper cards grouped by month, with search and Drafts and Pressed
+filters. New poem floats at the bottom within thumb reach. Empty poems are tidied away. Nothing nags about time away.
 
 ## 1.0 scope
 
@@ -109,6 +116,8 @@ Newest first. Refined decisions only.
 
 | Date | Decision | Why |
 |---|---|---|
+| 2026-12-02 | Design and journey pass: welcome with an example poem, paper-card Notebook with search, calm editor with a keyboard bar, Press as a showcase, fuller cards set at the visual center | Graham asked for a senior design pass; the first build had no journey |
+| 2026-12-02 | Contrast fix: filled buttons use a deeper red with white text in dark mode | White on light coral measured about 3:1 |
 | 2026-11-30 | Playbook exception: build 1.0 and put it on Graham's phone without the usual gates | Graham's call |
 | 2026-11-30 | Repo created: public grahamdeno/lineation, README and Swift .gitignore, no license | iPhone app with no server and no data about real people; free Actions minutes; all rights reserved |
 | 2026-11-30 | Name: Lineation | No App Store clash; one pending, unrelated 042 filing; the craft term for line breaks |
