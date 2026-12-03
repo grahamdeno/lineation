@@ -28,11 +28,23 @@ FORBIDDEN = [
 
 PACKAGE_FILES = ["Package.swift", "Package.resolved", "Podfile", "Cartfile"]
 
+# The one named exception: Lineation's own privacy policy and support page, opened in Safari from Settings.
+# Allowed only as these exact addresses, and only in this file.
+ALLOWED_URL_FILE = "Links.swift"
+ALLOWED_URLS = {
+    "https://lineation.tangomike.app/privacy.html",
+    "https://lineation.tangomike.app/support.html",
+}
 
-def scan(text: str):
+
+def scan(text: str, filename: str = ""):
     hits = []
     for pattern, why in FORBIDDEN:
         for m in re.finditer(pattern, text):
+            if why == "a web address" and filename == ALLOWED_URL_FILE:
+                url = re.match(r"https?://[^\s\"')]+", text[m.start():])
+                if url and url.group(0) in ALLOWED_URLS:
+                    continue
             line = text.count("\n", 0, m.start()) + 1
             hits.append((line, why))
     return hits
@@ -42,7 +54,7 @@ def check(root: Path) -> int:
     failures = 0
     for path in sorted((root / "App" / "Lineation").rglob("*.swift")):
         text = path.read_text(encoding="utf-8")
-        for line, why in scan(text):
+        for line, why in scan(text, path.name):
             print(f"::error file={path},line={line}::{why} is not allowed in Lineation: poems stay on the iPhone")
             failures += 1
     for name in PACKAGE_FILES:
@@ -78,6 +90,14 @@ def selftest() -> int:
     assert not scan("let d = UserDefaults.standard")
     assert not scan("import StoreKit")
     assert not scan("let networkless = true")
+    # The named exception covers only the two exact addresses, and only in Links.swift.
+    ok = 'URL(string: "https://lineation.tangomike.app/privacy.html")!'
+    assert not scan(ok, "Links.swift")
+    assert not scan('URL(string: "https://lineation.tangomike.app/support.html")!', "Links.swift")
+    assert scan(ok, "SettingsView.swift")
+    assert scan('URL(string: "https://lineation.tangomike.app/collect")!', "Links.swift")
+    assert scan('URL(string: "https://example.com/privacy.html")!', "Links.swift")
+    assert scan('URL(string: "https://lineation.tangomike.app/privacy.html?u=1")!', "Links.swift")
     print("Privacy guard self-test passed.")
     return 0
 

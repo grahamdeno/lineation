@@ -61,7 +61,7 @@ struct PoemTextView: UIViewRepresentable {
             let stanza = UIBarButtonItem(title: "Stanza", style: .plain, target: self, action: #selector(stanzaBreak))
             stanza.accessibilityLabel = "Stanza break"
             stanza.accessibilityIdentifier = "keyboardStanza"
-            let words = UIBarButtonItem(title: "Words", style: .plain, target: self, action: #selector(wordsForCursor))
+            let words = UIBarButtonItem(title: "Rhymes", style: .plain, target: self, action: #selector(wordsForCursor))
             words.accessibilityLabel = "Rhymes and sound-alikes for this word"
             words.accessibilityIdentifier = "keyboardWords"
             let more = UIBarButtonItem(title: "More", image: nil, primaryAction: nil, menu: UIMenu(children: [
@@ -162,11 +162,17 @@ final class PoemUITextView: UITextView {
 
     var poemFont: UIFont { Theme.poemFont(.body) }
 
+    /// Gutter columns grow with the text size, so numbers never clip at large sizes.
+    /// Capped so that at the largest accessibility sizes the margins don't crowd out the poem itself.
+    static var gutterUnit: CGFloat { min(UIFont.preferredFont(forTextStyle: .caption1).pointSize, 20) }
+
     func updateInsets() {
+        let u = Self.gutterUnit
         var right: CGFloat = 16
-        if display.syllables { right += 26 }
-        if display.rhymes { right += 24 }
-        let insets = UIEdgeInsets(top: 12, left: display.lineNumbers ? 44 : 20, bottom: 60, right: right)
+        if display.syllables { right += u * 2.2 }
+        if display.rhymes { right += u * 2.0 }
+        let left: CGFloat = display.lineNumbers ? max(44, u * 2.6 + 14) : 20
+        let insets = UIEdgeInsets(top: 12, left: left, bottom: 60, right: right)
         if textContainerInset != insets { textContainerInset = insets }
     }
 
@@ -175,7 +181,8 @@ final class PoemUITextView: UITextView {
     func applyStyle() {
         let font = poemFont
         let para = NSMutableParagraphStyle()
-        para.headIndent = font.pointSize * 1.2
+        // The hanging indent stays readable but is capped, so very large text still gets most of the width.
+        para.headIndent = min(font.pointSize * 1.2, 28)
         para.firstLineHeadIndent = 0
         para.lineSpacing = 4
         para.paragraphSpacing = 6
@@ -343,7 +350,7 @@ final class GutterView: UIView {
         let lines = tv.numberedLineRanges()
         guard !lines.isEmpty else { return }
         let inset = tv.textContainerInset
-        let size = UIFont.preferredFont(forTextStyle: .caption1).pointSize
+        let size = PoemUITextView.gutterUnit
         let right = NSMutableParagraphStyle()
         right.alignment = .right
         let left = NSMutableParagraphStyle()
@@ -377,8 +384,8 @@ final class GutterView: UIView {
             var x = bounds.width - inset.right + 8
             if display.syllables {
                 let n = Syllables.count(line: line.text, overrides: tv.overrides)
-                ("\(n)" as NSString).draw(in: CGRect(x: x, y: y, width: 24, height: rowHeight), withAttributes: countAttrs)
-                x += 26
+                ("\(n)" as NSString).draw(in: CGRect(x: x, y: y, width: size * 2.1, height: rowHeight), withAttributes: countAttrs)
+                x += size * 2.2
             }
             if let rhyme, let letter = rhyme.letters[safe: i], !letter.isEmpty {
                 let shared = rhyme.shared.contains(letter)
@@ -386,7 +393,7 @@ final class GutterView: UIView {
                     .font: UIFont.systemFont(ofSize: size, weight: shared ? .bold : .regular),
                     .foregroundColor: colorFor[letter] ?? Theme.textSecondary, .paragraphStyle: left,
                 ]
-                (letter as NSString).draw(in: CGRect(x: x, y: y, width: 22, height: rowHeight), withAttributes: attrs)
+                (letter as NSString).draw(in: CGRect(x: x, y: y, width: size * 2.0, height: rowHeight), withAttributes: attrs)
             }
         }
     }

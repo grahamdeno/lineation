@@ -34,7 +34,8 @@ struct PressView: View {
     private var style: PressStyle { PressStyle(rawValue: styleRaw) ?? (unlock.isUnlocked ? .letterpress : .plain) }
     private var format: PressFormat { PressFormat(rawValue: formatRaw) ?? .story }
     private var options: PressOptions {
-        PressOptions(showName: showName, showDate: showDate, showCredit: showCredit, name: writerName, font: pressFont)
+        PressOptions(showName: showName && !poem.isExample, showDate: showDate && !poem.isExample,
+                     showCredit: showCredit, name: writerName, font: pressFont)
     }
     private var pressFont: PressFont { PressFont(rawValue: fontRaw) ?? .newsreader }
     private var locked: Bool { (style.needsUnlock || pressFont.needsUnlock) && !unlock.isUnlocked }
@@ -75,29 +76,47 @@ struct PressView: View {
                     .accessibilityLabel("Format")
 
                     if !layout.fits {
-                        Label("Too long for one \(format.title.lowercased()). A PDF runs onto as many pages as it needs, or select a stanza in the editor and press just that.",
-                              systemImage: "exclamationmark.circle")
-                            .font(.footnote)
-                            .foregroundStyle(Color.lnText)
-                            .padding(12)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(RoundedRectangle(cornerRadius: 10).fill(Color.lnSurface))
+                        VStack(alignment: .leading, spacing: 10) {
+                            Label("This poem is too long for one \(format.title.lowercased()). A PDF runs onto as many pages as it needs. To share part of it as an image, select those lines in the editor, then tap Press.",
+                                  systemImage: "exclamationmark.circle")
+                                .font(.footnote)
+                                .foregroundStyle(Color.lnText)
+                            Button("Use PDF page") { formatRaw = PressFormat.pdfPage.rawValue }
+                                .font(.subheadline.weight(.semibold))
+                                .frame(minHeight: 44)
+                        }
+                        .padding(12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(RoundedRectangle(cornerRadius: 10).fill(Color.lnSurface))
                     }
 
                     styleStrip
 
                     Picker("Typeface", selection: $fontRaw) {
                         ForEach(PressFont.allCases) { f in
-                            Text(f.needsUnlock && !unlock.isUnlocked ? "\(f.title) (unlock)" : f.title).tag(f.rawValue)
+                            Text(f.title).tag(f.rawValue)
                         }
                     }
                     .pickerStyle(.segmented)
                     .accessibilityLabel("Typeface")
+                    if !unlock.isUnlocked {
+                        Text("Typewriter and Sans are part of the unlock.")
+                            .font(.footnote)
+                            .foregroundStyle(Color.lnSecondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+
+                    if poem.isExample {
+                        Text("This is the example poem, so its cards show no name or date.")
+                            .font(.footnote)
+                            .foregroundStyle(Color.lnSecondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
 
                     details
 
                     if unlock.isTestBuild && !unlock.purchased {
-                        Text("All styles are unlocked in this test build.")
+                        Text("All styles are unlocked in this development build.")
                             .font(.footnote)
                             .foregroundStyle(Color.lnSecondary)
                     }
@@ -113,6 +132,9 @@ struct PressView: View {
                     if locked { showUnlock = true } else { share() }
                 }
                 .buttonStyle(PrimaryButtonStyle())
+                .disabled(!locked && !layout.fits)
+                .opacity(!locked && !layout.fits ? 0.45 : 1)
+                .accessibilityHint(!locked && !layout.fits ? "The poem doesn't fit this format. Choose PDF page or press fewer lines." : "")
                 .accessibilityIdentifier("pressShare")
                 .padding(.horizontal, 20)
                 .padding(.vertical, 10)
@@ -246,6 +268,7 @@ struct UnlockView: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
+        ScrollView {
         VStack(alignment: .leading, spacing: 16) {
             Text("Unlock every style")
                 .font(.poem(.title2, weight: 500))
@@ -255,7 +278,6 @@ struct UnlockView: View {
             if let message = unlock.message {
                 Text(message).font(.footnote).foregroundStyle(Color.lnSecondary)
             }
-            Spacer()
             Button(unlock.product.map { "Unlock for \($0.displayPrice)" } ?? "Unlock") {
                 Task { await unlock.buy(); if unlock.isUnlocked { dismiss() } }
             }
@@ -266,6 +288,7 @@ struct UnlockView: View {
                 .disabled(unlock.busy)
         }
         .padding(24)
+        }
         .background(Color.lnGround)
     }
 }

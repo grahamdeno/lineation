@@ -13,8 +13,9 @@ where things stand, decisions, the backlog and what shipped.
 
 ## Where things stand (2026-12-02)
 
-- **Build 1005 on TestFlight** (notebooks, 1.1 craft tools, Newsreader, dictionary syllables, VoiceOver lines rotor).
-  Earlier: 1004 (design and journey), 1003 (crash and contrast fixes), 1002 (first build; crashed on New poem). Internal group "Graham", automatic distribution.
+- **Build 1006 on TestFlight** (multi-page PDFs and Fable's pre-release fixes; see docs/audit/findings.md). Release
+  builds no longer unlock styles automatically: test them with a free sandbox purchase once Grok creates the unlock.
+  Earlier: 1005 (notebooks, 1.1 craft tools, Newsreader, dictionary syllables, VoiceOver lines rotor), 1004 (design and journey), 1003 (crash and contrast fixes), 1002 (first build; crashed on New poem). Internal group "Graham", automatic distribution.
 - App Store Connect: app "Lineation", Apple ID 6841266394, bundle ID `com.grahamdeno.lineation`, SKU `lineation-ios`.
 - CI walks the first-run journey and the core flow in light and dark on every run (`CoreFlowUITests`), with
   screenshots printed to the log and crash reports on failure.
@@ -68,8 +69,8 @@ Newest first. Refined decisions only, never Graham's own words. The full history
 
 ## Release scope
 
-- **1.0:** not yet planned. Candidate items are Epics 1 to 4 below.
-- **Purchases approved:** none yet. Lean: one non-consumable unlock at $5.99, Family Sharing on (confirmed at Stage 3).
+- **1.0:** frozen 2026-12-03 as built (Epics 1 to 6) plus the pre-release fixes in docs/audit/findings.md.
+- **Purchases approved:** the unlock (2026-12-03): $5.99 one-time, Family Sharing, `com.grahamdeno.lineation.unlock`. Grok creates it. Lean: one non-consumable unlock at $5.99, Family Sharing on (confirmed at Stage 3).
   The app code uses the proposed Product ID `com.grahamdeno.lineation.unlock`; it is not created until Graham approves it.
 - **Go-aheads:** merge and test build under the 2026-11-30 exception.
 
@@ -153,6 +154,14 @@ Epics approved 2026-11-30. Stories are shaped (criteria, edge cases, mockups) in
 - A word strip on long-press with near-synonyms, rhymes and sound-alikes.
 - Breath marks carried into Press output.
 - Custom fonts and themes in the Press, as part of the unlock.
+
+### 6b. Epic: Quick capture and reading (next after 1.0, approved 2026-12-03)
+**Goal:** catch a line the moment it arrives, and read a poem the way it's meant to be read.
+
+- Quick capture: a Lock Screen and Home Screen widget and a Shortcuts action that open straight to a new line in
+  the current notebook. First in line after 1.0.
+- A reading view: the poem full screen with no editor, optionally one line at a time.
+- Notebook covers: a color and a short description for each notebook.
 
 ### 7. Epic: Practice and play (1.2)
 **Goal:** reasons to start a poem and to come back.

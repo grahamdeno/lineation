@@ -39,7 +39,7 @@ struct SettingsView: View {
                     } else {
                         Button("Unlock every style and typeface") { showUnlock = true }
                         if unlock.isTestBuild {
-                            Text("All styles are unlocked in this test build.").foregroundStyle(Color.lnSecondary)
+                            Text("All styles are unlocked in this development build.").foregroundStyle(Color.lnSecondary)
                         }
                     }
                     Button("Restore purchases") { Task { await unlock.restore() } }
@@ -71,6 +71,8 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    Link("Privacy policy", destination: Links.privacyPolicy)
+                    Link("Help and support", destination: Links.support)
                     Text("Lineation has no accounts, no analytics and no network connection. Nothing leaves this iPhone unless you share or export it.")
                         .font(.footnote)
                         .foregroundStyle(Color.lnSecondary)

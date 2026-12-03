@@ -100,7 +100,7 @@ final class Pronouncer: @unchecked Sendable {
     func rhymes(for word: String, limit: Int = 200) -> [String] {
         guard let key = rhymeKey(word) else { return [] }
         let k = Self.key(word)
-        return Array(index()[key, default: []].filter { $0 != k }.prefix(limit))
+        return Array(index()[key, default: []].filter { $0 != k && !Blocklist.blocks($0) }.prefix(limit))
     }
 
     /// Near rhymes: the same final vowel sound with a different ending.
@@ -109,7 +109,7 @@ final class Pronouncer: @unchecked Sendable {
         let k = Self.key(word)
         var out: [String] = []
         for (rk, words) in index() where rk != key && rk.split(separator: " ").first == vowel {
-            out.append(contentsOf: words.filter { $0 != k })
+            out.append(contentsOf: words.filter { $0 != k && !Blocklist.blocks($0) })
             if out.count >= limit * 3 { break }
         }
         return Array(out.sorted { $0.count < $1.count }.prefix(limit))
@@ -124,7 +124,7 @@ final class Pronouncer: @unchecked Sendable {
         let all = map
         lock.unlock()
         var out: [String] = []
-        for (w, p) in all where w != k && p.first == c {
+        for (w, p) in all where w != k && p.first == c && !Blocklist.blocks(w) {
             let sv = p.first { Self.isVowel($0) && $0.last == "1" }.map(Self.bare)
             if sv == v { out.append(w) }
             if out.count >= limit * 3 { break }
