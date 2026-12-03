@@ -116,6 +116,10 @@ Newest first. Refined decisions only.
 
 | Date | Decision | Why |
 |---|---|---|
+| 2026-12-03 | 1.0 scope frozen as built plus Fable's pre-release fixes; a severity 3 or 4 failure that can't be fixed in one round moves to 1.1 (word strip first, then form guides) | Fable's review; release needs a fixed target |
+| 2026-12-03 | Unlock confirmed: $5.99 one-time, Family Sharing, Product ID com.grahamdeno.lineation.unlock; covers Letterpress, Night, Sea, Blush, Typewriter, Sans and 1080 by 1920 images | Graham approved |
+| 2026-12-03 | Release builds never unlock automatically; only Debug builds do | App Review and TestFlight share Apple's sandbox (Fable finding 1) |
+| 2026-12-03 | Example poem is marked and its cards carry no name or date; keyboard "Words" renamed "Rhymes" | Graham approved |
 | 2026-12-03 | Notebooks added to 1.0: create, rename, delete, switch, move poems; deleting a notebook keeps its poems | Graham asked to keep separate notebooks; adding stored data before release avoids a later migration |
 | 2026-12-03 | 1.1 craft tools built with 1.0: rhyme letters, scansion, sound patterns, form guides, breath marks, word strip, join lines, Press typefaces and themes | Graham asked to finish 1.0 and 1.1 together |
 | 2026-12-03 | Newsreader bundled for poems and cards; the interface keeps the system font instead of Inter | System font scales perfectly with Dynamic Type and saves about 1 MB |

@@ -163,7 +163,8 @@ final class PoemUITextView: UITextView {
     var poemFont: UIFont { Theme.poemFont(.body) }
 
     /// Gutter columns grow with the text size, so numbers never clip at large sizes.
-    static var gutterUnit: CGFloat { UIFont.preferredFont(forTextStyle: .caption1).pointSize }
+    /// Capped so that at the largest accessibility sizes the margins don't crowd out the poem itself.
+    static var gutterUnit: CGFloat { min(UIFont.preferredFont(forTextStyle: .caption1).pointSize, 20) }
 
     func updateInsets() {
         let u = Self.gutterUnit
@@ -180,7 +181,8 @@ final class PoemUITextView: UITextView {
     func applyStyle() {
         let font = poemFont
         let para = NSMutableParagraphStyle()
-        para.headIndent = font.pointSize * 1.2
+        // The hanging indent stays readable but is capped, so very large text still gets most of the width.
+        para.headIndent = min(font.pointSize * 1.2, 28)
         para.firstLineHeadIndent = 0
         para.lineSpacing = 4
         para.paragraphSpacing = 6
@@ -348,7 +350,7 @@ final class GutterView: UIView {
         let lines = tv.numberedLineRanges()
         guard !lines.isEmpty else { return }
         let inset = tv.textContainerInset
-        let size = UIFont.preferredFont(forTextStyle: .caption1).pointSize
+        let size = PoemUITextView.gutterUnit
         let right = NSMutableParagraphStyle()
         right.alignment = .right
         let left = NSMutableParagraphStyle()
