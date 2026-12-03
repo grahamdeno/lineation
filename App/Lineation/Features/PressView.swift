@@ -58,6 +58,16 @@ struct PressView: View {
 
                     preview
 
+                    if format.isPDF {
+                        let pages = PressCard.pdfLayout(content, options: options).pages.count
+                        if pages > 1 {
+                            Text("\(pages) pages. The preview shows the first; stanzas stay together where they fit.")
+                                .font(.footnote)
+                                .foregroundStyle(Color.lnSecondary)
+                                .multilineTextAlignment(.center)
+                        }
+                    }
+
                     Picker("Format", selection: $formatRaw) {
                         ForEach(PressFormat.allCases) { f in Text(f.title).tag(f.rawValue) }
                     }
@@ -65,7 +75,7 @@ struct PressView: View {
                     .accessibilityLabel("Format")
 
                     if !layout.fits {
-                        Label("Too long for one \(format.title.lowercased()). Try a PDF page, or select a stanza in the editor and press just that.",
+                        Label("Too long for one \(format.title.lowercased()). A PDF runs onto as many pages as it needs, or select a stanza in the editor and press just that.",
                               systemImage: "exclamationmark.circle")
                             .font(.footnote)
                             .foregroundStyle(Color.lnText)
