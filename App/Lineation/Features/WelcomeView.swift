@@ -16,11 +16,11 @@ struct WelcomeView: View {
             VStack(alignment: .leading, spacing: 32) {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Lineation")
-                        .font(.system(size: 44, weight: .medium, design: .serif))
+                        .font(.poem(size: 44, weight: 500))
                         .foregroundStyle(Color.lnText)
                         .accessibilityAddTraits(.isHeader)
                     Text("A notebook for poems.")
-                        .font(.system(.title3, design: .serif).italic())
+                        .font(.poem(.title3, italic: true))
                         .foregroundStyle(Color.lnSecondary)
                     Rectangle().fill(Color.lnAccent).frame(width: 48, height: 2).padding(.top, 6)
                         .accessibilityHidden(true)
@@ -31,13 +31,13 @@ struct WelcomeView: View {
                     ForEach(Array(points.enumerated()), id: \.offset) { i, p in
                         HStack(alignment: .firstTextBaseline, spacing: 16) {
                             Text("\(i + 1)")
-                                .font(.system(.title3, design: .serif).weight(.medium))
+                                .font(.poem(.title3, weight: 500))
                                 .foregroundStyle(Color.lnAccent)
                                 .frame(minWidth: 18, alignment: .leading)
                                 .accessibilityHidden(true)
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(p.0)
-                                    .font(.system(.headline, design: .serif))
+                                    .font(.poem(.headline))
                                     .foregroundStyle(Color.lnText)
                                 Text(p.1)
                                     .font(.subheadline)

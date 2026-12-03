@@ -116,6 +116,11 @@ Newest first. Refined decisions only.
 
 | Date | Decision | Why |
 |---|---|---|
+| 2026-12-03 | Notebooks added to 1.0: create, rename, delete, switch, move poems; deleting a notebook keeps its poems | Graham asked to keep separate notebooks; adding stored data before release avoids a later migration |
+| 2026-12-03 | 1.1 craft tools built with 1.0: rhyme letters, scansion, sound patterns, form guides, breath marks, word strip, join lines, Press typefaces and themes | Graham asked to finish 1.0 and 1.1 together |
+| 2026-12-03 | Newsreader bundled for poems and cards; the interface keeps the system font instead of Inter | System font scales perfectly with Dynamic Type and saves about 1 MB |
+| 2026-12-03 | CMU Pronouncing Dictionary bundled for syllables, stress and rhyme, with acknowledgements in Settings | Better counts than spelling rules; BSD license; stays on the phone |
+| 2026-12-03 | Word strip offers rhymes, near rhymes and sound-alikes, not synonyms; line re-breaking is "Join with next line" plus Return, not a pinch gesture | No thesaurus data that fits on the phone; a gesture without a word alternative breaks the design rules |
 | 2026-12-02 | Design and journey pass: welcome with an example poem, paper-card Notebook with search, calm editor with a keyboard bar, Press as a showcase, fuller cards set at the visual center | Graham asked for a senior design pass; the first build had no journey |
 | 2026-12-02 | Contrast fix: filled buttons use a deeper red with white text in dark mode | White on light coral measured about 3:1 |
 | 2026-11-30 | Playbook exception: build 1.0 and put it on Graham's phone without the usual gates | Graham's call |

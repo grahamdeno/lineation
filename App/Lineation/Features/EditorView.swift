@@ -14,6 +14,12 @@ struct EditorView: View {
     @AppStorage("showSyllables") private var showSyllables = true
     @AppStorage("showLineNumbers") private var showLineNumbers = true
     @AppStorage("pressHintDismissed") private var pressHintDismissed = false
+    @AppStorage("showRhymes") private var showRhymes = false
+    @AppStorage("showSound") private var showSound = false
+    @Query(sort: \Notebook.createdAt) private var notebooks: [Notebook]
+    @State private var wordRequest: WordRequest?
+    @State private var showScansion = false
+    @State private var showFormGuide = false
     @ObservedObject private var overrides = SyllableOverrides.shared
     @State private var selection = NSRange(location: 0, length: 0)
     @State private var press: PressRequest?
@@ -48,7 +54,7 @@ struct EditorView: View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 4) {
                 TextField("Title", text: $poem.title, prompt: Text("Title").foregroundStyle(Color.lnSecondary), axis: .vertical)
-                    .font(.system(.title, design: .serif).weight(.medium))
+                    .font(.poem(.title, weight: 500))
                     .foregroundStyle(Color.lnText)
                     .submitLabel(.next)
                     .accessibilityIdentifier("poemTitle")
@@ -62,12 +68,16 @@ struct EditorView: View {
             .padding(.bottom, 6)
             .frame(maxWidth: .infinity, alignment: .leading)
 
+            if let form = poem.poemForm { formBar(form) }
+            if showSound && !keyboardUp { soundLegend }
             if showHint { pressHint }
 
             PoemTextView(text: $poem.body, selection: $selection,
-                         showNumbers: showLineNumbers, showSyllables: showSyllables,
+                         display: EditorDisplay(lineNumbers: showLineNumbers, syllables: showSyllables,
+                                                rhymes: showRhymes, sound: showSound),
                          overrides: overrides.counts,
-                         onMoveToMargin: cutLine)
+                         onMoveToMargin: cutLine,
+                         onWords: { word, range in wordRequest = WordRequest(word: word, range: range) })
                 .accessibilityIdentifier("poemBody")
                 .frame(maxHeight: .infinity)
 
@@ -101,10 +111,75 @@ struct EditorView: View {
         .sheet(item: $press) { req in
             PressView(request: req, poem: poem)
         }
+        .sheet(item: $wordRequest) { req in
+            WordsView(word: req.word) { replacement in replaceWord(req, with: replacement) }
+                .presentationDetents([.medium, .large])
+        }
+        .sheet(isPresented: $showScansion) {
+            ScansionView(lines: PoemText.lines(poem.body).filter { !$0.isStanzaBreak }.map(\.text),
+                         overrides: overrides.counts)
+        }
+        .sheet(isPresented: $showFormGuide) {
+            if let form = poem.poemForm {
+                FormGuideView(form: form, poem: poem, overrides: overrides.counts)
+            }
+        }
         .sheet(item: Binding(get: { fixLine.map { FixLine(line: $0) } }, set: { fixLine = $0?.line })) { item in
             FixSyllablesView(line: item.line)
                 .presentationDetents([.medium, .large])
         }
+    }
+
+    private func formBar(_ form: PoemForm) -> some View {
+        let lines = PoemText.lines(poem.body).filter { !$0.isStanzaBreak }.map(\.text)
+        let notes = FormCheck.notes(for: form, lines: lines, overrides: overrides.counts)
+        var detail = "\(lines.count) of \(form.lineCount) lines"
+        if let target = form.syllableTarget(line: max(0, lines.count - 1)), !lines.isEmpty {
+            detail += " \u{00B7} aim for \(target) syllables"
+        }
+        if !notes.isEmpty { detail += " \u{00B7} \(notes.count) to look at" }
+        return Button { showFormGuide = true } label: {
+            HStack(spacing: 10) {
+                Text(form.title).font(.poem(.subheadline, weight: 600)).foregroundStyle(Color.lnText)
+                Text(detail).font(.footnote).foregroundStyle(Color.lnSecondary).lineLimit(1)
+                Spacer(minLength: 0)
+                Text("Guide").font(.subheadline.weight(.medium)).foregroundStyle(Color.lnAccent)
+            }
+            .padding(.horizontal, 14)
+            .frame(minHeight: 44)
+            .background(RoundedRectangle(cornerRadius: 12).fill(Color.lnSurface))
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.lnRule))
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 16)
+        .padding(.bottom, 6)
+        .accessibilityHint("Shows the form's structure and how this poem compares")
+    }
+
+    private var soundLegend: some View {
+        HStack(spacing: 14) {
+            HStack(spacing: 6) {
+                Text("Abc").underline(true, color: Color.lnAccent).font(.footnote.weight(.semibold))
+                Text("same first sound").font(.footnote)
+            }
+            HStack(spacing: 6) {
+                Text("Abc").font(.footnote.weight(.semibold)).padding(.horizontal, 3).background(Color.lnHighlight)
+                Text("same vowel sound").font(.footnote)
+            }
+            Spacer(minLength: 0)
+        }
+        .foregroundStyle(Color.lnSecondary)
+        .padding(.horizontal, 20)
+        .padding(.bottom, 6)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Sound patterns: underlined words share a first sound, shaded words share a vowel sound")
+    }
+
+    private func replaceWord(_ req: WordRequest, with replacement: String) {
+        let ns = poem.body as NSString
+        guard req.range.location + req.range.length <= ns.length,
+              ns.substring(with: req.range) == req.word else { return }
+        poem.body = ns.replacingCharacters(in: req.range, with: replacement)
     }
 
     private var pressHint: some View {
@@ -146,7 +221,7 @@ struct EditorView: View {
                     ForEach(Array(poem.ghostLines.enumerated()), id: \.offset) { i, line in
                         HStack(alignment: .center, spacing: 12) {
                             Text(line)
-                                .font(.system(.callout, design: .serif).italic())
+                                .font(.poem(.callout, italic: true))
                                 .foregroundStyle(Color.lnText)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             Button("Put back") { putBack(i) }
@@ -190,13 +265,32 @@ struct EditorView: View {
             Spacer(minLength: 0)
 
             Menu {
-                Toggle("Syllable counts", isOn: $showSyllables)
-                Toggle("Line numbers", isOn: $showLineNumbers)
-                Divider()
-                Button("Correct a syllable count") {
-                    fixLine = PoemEditing.line(in: poem.body, at: selection.location)
+                Section("Show") {
+                    Toggle("Line numbers", isOn: $showLineNumbers)
+                    Toggle("Syllable counts", isOn: $showSyllables)
+                    Toggle("Rhyme letters", isOn: $showRhymes)
+                    Toggle("Sound patterns", isOn: $showSound)
                 }
-                Button("Keep this version") { keep() }
+                Section {
+                    Button("Scansion and line details") { showScansion = true }
+                    Picker("Form", selection: Binding(get: { poem.form ?? "" }, set: { poem.form = $0.isEmpty ? nil : $0 })) {
+                        Text("No form").tag("")
+                        ForEach(PoemForm.allCases) { f in Text(f.title).tag(f.rawValue) }
+                    }
+                    .pickerStyle(.menu)
+                    Picker("Notebook", selection: Binding(get: { poem.notebook?.id.uuidString ?? "" },
+                                                          set: { id in poem.notebook = notebooks.first { $0.id.uuidString == id } })) {
+                        Text("No notebook").tag("")
+                        ForEach(notebooks) { nb in Text(nb.name).tag(nb.id.uuidString) }
+                    }
+                    .pickerStyle(.menu)
+                }
+                Section {
+                    Button("Correct a syllable count") {
+                        fixLine = PoemEditing.line(in: poem.body, at: selection.location)
+                    }
+                    Button("Keep this version") { keep() }
+                }
             } label: {
                 Label("Options", systemImage: "slider.horizontal.3")
                     .font(.subheadline.weight(.medium))
@@ -250,6 +344,12 @@ struct EditorView: View {
     }
 }
 
+struct WordRequest: Identifiable {
+    let id = UUID()
+    let word: String
+    let range: NSRange
+}
+
 private struct FixLine: Identifiable {
     let line: String
     var id: String { line }
@@ -278,7 +378,7 @@ struct FixSyllablesView: View {
                         let n = Syllables.count(word: word, overrides: overrides.counts)
                         Stepper(value: Binding(get: { n }, set: { overrides.set($0, for: word) }), in: 1...12) {
                             HStack {
-                                Text(word).font(.system(.body, design: .serif))
+                                Text(word).font(.poem(.body))
                                 Spacer()
                                 Text("\(n)").monospacedDigit()
                             }

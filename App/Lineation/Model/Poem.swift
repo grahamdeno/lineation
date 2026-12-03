@@ -15,6 +15,10 @@ final class Poem {
     var ghostLines: [String] = []
     @Relationship(deleteRule: .cascade, inverse: \PoemVersion.poem)
     var versions: [PoemVersion] = []
+    /// The notebook this poem belongs to. Nil means it's only in All poems.
+    var notebook: Notebook?
+    /// A traditional form the writer chose to follow (PoemForm raw value), if any.
+    var form: String?
 
     init(title: String = "", body: String = "", firstWritten: Date = .now) {
         self.id = UUID()
@@ -35,6 +39,27 @@ final class Poem {
 
     var latestVersion: PoemVersion? {
         versions.max { $0.savedAt < $1.savedAt }
+    }
+
+    var poemForm: PoemForm? {
+        get { form.flatMap(PoemForm.init(rawValue:)) }
+        set { form = newValue?.rawValue }
+    }
+}
+
+/// A notebook of poems. Deleting a notebook keeps its poems in All poems.
+@Model
+final class Notebook {
+    var id: UUID = UUID()
+    var name: String = ""
+    var createdAt: Date = Date()
+    @Relationship(deleteRule: .nullify, inverse: \Poem.notebook)
+    var poems: [Poem] = []
+
+    init(name: String, createdAt: Date = .now) {
+        self.id = UUID()
+        self.name = name
+        self.createdAt = createdAt
     }
 }
 

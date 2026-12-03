@@ -1,13 +1,15 @@
 import UIKit
 
 enum PressStyle: String, CaseIterable, Identifiable {
-    case letterpress, night, plain
+    case letterpress, night, plain, sea, blush
     var id: String { rawValue }
     var title: String {
         switch self {
         case .letterpress: return "Letterpress"
         case .night: return "Night"
         case .plain: return "Plain"
+        case .sea: return "Sea"
+        case .blush: return "Blush"
         }
     }
     /// Plain is free in every format. Letterpress and Night come with the one-time unlock.
@@ -18,17 +20,23 @@ enum PressStyle: String, CaseIterable, Identifiable {
         case .letterpress: return UIColor(hex: 0xF6F3EC)
         case .night: return UIColor(hex: 0x1F2430)
         case .plain: return .white
+        case .sea: return UIColor(hex: 0xE4EEF0)
+        case .blush: return UIColor(hex: 0xF6E7E2)
         }
     }
     var ink: UIColor {
         switch self {
         case .night: return UIColor(hex: 0xF6F3EC)
+        case .sea: return UIColor(hex: 0x12343B)
+        case .blush: return UIColor(hex: 0x3A1F1A)
         default: return UIColor(hex: 0x1F2430)
         }
     }
     var secondary: UIColor {
         switch self {
         case .night: return UIColor(hex: 0xA7ADB8)
+        case .sea: return UIColor(hex: 0x3F5F66)
+        case .blush: return UIColor(hex: 0x6E4A42)
         default: return UIColor(hex: 0x5E6472)
         }
     }
@@ -37,6 +45,34 @@ enum PressStyle: String, CaseIterable, Identifiable {
         case .letterpress: return UIColor(hex: 0xB3261E)
         case .night: return UIColor(hex: 0xE8675C)
         case .plain: return UIColor(hex: 0x1F2430)
+        case .sea: return UIColor(hex: 0x2B7A8A)
+        case .blush: return UIColor(hex: 0xB3261E)
+        }
+    }
+}
+
+/// The typeface on a pressed card. Newsreader is free; the others come with the unlock.
+enum PressFont: String, CaseIterable, Identifiable {
+    case newsreader, typewriter, sans
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .newsreader: return "Newsreader"
+        case .typewriter: return "Typewriter"
+        case .sans: return "Sans"
+        }
+    }
+    var needsUnlock: Bool { self != .newsreader }
+
+    func font(_ size: CGFloat, weight: UIFont.Weight = .regular) -> UIFont {
+        switch self {
+        case .newsreader:
+            return Theme.serif(size, weight: weight)
+        case .typewriter:
+            let name = weight == .regular ? "AmericanTypewriter" : "AmericanTypewriter-Semibold"
+            return UIFont(name: name, size: size * 0.94) ?? UIFont.monospacedSystemFont(ofSize: size * 0.9, weight: weight)
+        case .sans:
+            return UIFont.systemFont(ofSize: size * 0.95, weight: weight)
         }
     }
 }
@@ -92,6 +128,7 @@ struct PressOptions: Equatable {
     var showDate = true
     var showCredit = true
     var name = ""
+    var font: PressFont = .newsreader
 }
 
 struct CardContent: Equatable {
@@ -118,23 +155,34 @@ enum PressCard {
         return "First written " + f.string(from: date)
     }
 
-    static func poemString(_ lines: [String], size: CGFloat, color: UIColor) -> NSAttributedString {
+    static func poemString(_ lines: [String], size: CGFloat, color: UIColor,
+                           font: PressFont = .newsreader, breathColor: UIColor? = nil) -> NSAttributedString {
         let para = NSMutableParagraphStyle()
         para.headIndent = size * 1.2
         para.firstLineHeadIndent = 0
         para.lineHeightMultiple = 1.18
         para.lineBreakMode = .byWordWrapping
         let text = lines.map { $0.trimmingCharacters(in: .whitespaces).isEmpty ? " " : $0 }.joined(separator: "\n")
-        return NSAttributedString(string: text, attributes: [
-            .font: Theme.serif(size), .foregroundColor: color, .paragraphStyle: para,
+        let out = NSMutableAttributedString(string: text, attributes: [
+            .font: font.font(size), .foregroundColor: color, .paragraphStyle: para,
         ])
+        // Breath marks print faintly.
+        let ns = text as NSString
+        var search = NSRange(location: 0, length: ns.length)
+        while search.length > 0 {
+            let r = ns.range(of: Breath.mark, options: [], range: search)
+            if r.location == NSNotFound { break }
+            out.addAttribute(.foregroundColor, value: breathColor ?? color.withAlphaComponent(0.45), range: r)
+            search = NSRange(location: r.location + r.length, length: ns.length - r.location - r.length)
+        }
+        return out
     }
 
-    static func titleString(_ title: String, size: CGFloat, color: UIColor) -> NSAttributedString {
+    static func titleString(_ title: String, size: CGFloat, color: UIColor, font: PressFont = .newsreader) -> NSAttributedString {
         let para = NSMutableParagraphStyle()
         para.lineBreakMode = .byWordWrapping
         return NSAttributedString(string: title, attributes: [
-            .font: Theme.serif(size, weight: .medium), .foregroundColor: color, .paragraphStyle: para,
+            .font: font.font(size, weight: .medium), .foregroundColor: color, .paragraphStyle: para,
         ])
     }
 
@@ -144,8 +192,8 @@ enum PressCard {
                                    options: [.usesLineFragmentOrigin, .usesFontLeading], context: nil).height)
     }
 
-    static func widestLine(_ lines: [String], size: CGFloat) -> CGFloat {
-        let font = Theme.serif(size)
+    static func widestLine(_ lines: [String], size: CGFloat, font pressFont: PressFont = .newsreader) -> CGFloat {
+        let font = pressFont.font(size)
         return lines.map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
     }
 
@@ -174,14 +222,14 @@ enum PressCard {
         let available = size.height - m.top - m.bottom - footerHeight(content, options: options, scale: k)
         // Largest size at which every line fits on one line, so the writer's line breaks read as written.
         var s = format.largestPoemSize
-        while s > format.smallestUnwrappedSize && widestLine(content.lines, size: s) > width {
+        while s > format.smallestUnwrappedSize && widestLine(content.lines, size: s, font: options.font) > width {
             s -= 0.5
         }
         while s >= smallestPoemSize {
-            let title = titleString(content.title, size: s * 1.6, color: .black)
+            let title = titleString(content.title, size: s * 1.6, color: .black, font: options.font)
             let titleH = height(title, width: width)
             let gap = content.title.isEmpty ? 0 : s * 1.2
-            let poemH = height(poemString(content.lines, size: s, color: .black), width: width)
+            let poemH = height(poemString(content.lines, size: s, color: .black, font: options.font), width: width)
             if titleH + gap + poemH <= available { return Layout(poemSize: s, fits: true) }
             s -= 0.5
         }
@@ -199,10 +247,10 @@ enum PressCard {
 
         let lay = layout(content, format: format, options: options)
         let footerTop = size.height - m.bottom - footerHeight(content, options: options, scale: k)
-        let title = titleString(content.title, size: lay.poemSize * 1.6, color: style.ink)
+        let title = titleString(content.title, size: lay.poemSize * 1.6, color: style.ink, font: options.font)
         let titleH = content.title.isEmpty ? 0 : height(title, width: width)
         let gap = content.title.isEmpty ? 0 : lay.poemSize * 1.2
-        let poem = poemString(content.lines, size: lay.poemSize, color: style.ink)
+        let poem = poemString(content.lines, size: lay.poemSize, color: style.ink, font: options.font, breathColor: style.secondary)
         let poemH = height(poem, width: width)
         let spare = max(0, footerTop - m.top - titleH - gap - poemH - 16 * k)
         var y = m.top + (lay.fits ? spare * format.verticalPlacement : 0)

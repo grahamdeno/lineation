@@ -12,18 +12,39 @@ struct NotebookView: View {
     @Binding var startAction: StartAction?
     @Environment(\.modelContext) private var context
     @Query(sort: \Poem.updatedAt, order: .reverse) private var poems: [Poem]
+    @Query(sort: \Notebook.createdAt) private var notebooks: [Notebook]
+    /// The notebook being shown; empty means All poems.
+    @AppStorage("currentNotebook") private var currentID = ""
+    @State private var naming: NamingTask?
+    @State private var nameDraft = ""
+    @State private var moving: Poem?
+    /// A poem waiting to go into a notebook that's being created.
+    @State private var pendingMove: Poem?
+    @State private var confirmDeleteNotebook = false
     @State private var filter: Filter = .all
     @State private var search = ""
     @State private var path: [Poem] = []
     @State private var showSettings = false
     @State private var pendingDelete: Poem?
 
+    enum NamingTask: Identifiable {
+        case new, rename
+        var id: Int { self == .new ? 0 : 1 }
+    }
+
+    private var current: Notebook? { notebooks.first { $0.id.uuidString == currentID } }
+
+    private var inScope: [Poem] {
+        guard let current else { return poems }
+        return poems.filter { $0.notebook?.id == current.id }
+    }
+
     private var shown: [Poem] {
         let base: [Poem]
         switch filter {
-        case .all: base = poems
-        case .drafts: base = poems.filter { $0.pressedAt == nil }
-        case .pressed: base = poems.filter { $0.pressedAt != nil }
+        case .all: base = inScope
+        case .drafts: base = inScope.filter { $0.pressedAt == nil }
+        case .pressed: base = inScope.filter { $0.pressedAt != nil }
         }
         let q = search.trimmingCharacters(in: .whitespaces)
         guard !q.isEmpty else { return base }
@@ -49,12 +70,35 @@ struct NotebookView: View {
                 }
             }
             .background(Color.lnGround.ignoresSafeArea())
-            .navigationTitle("Notebook")
+            .navigationTitle(current?.name ?? "All poems")
             .navigationDestination(for: Poem.self) { EditorView(poem: $0) }
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) { notebooksMenu }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Settings") { showSettings = true }
                 }
+            }
+            .alert(naming == .rename ? "Rename notebook" : "New notebook",
+                   isPresented: Binding(get: { naming != nil }, set: { if !$0 { naming = nil } })) {
+                TextField("Name", text: $nameDraft)
+                Button("Cancel", role: .cancel) { naming = nil; pendingMove = nil }
+                Button(naming == .rename ? "Rename" : "Create") { saveName() }
+            } message: {
+                Text(naming == .rename ? "Give this notebook a new name." : "Keep a separate notebook of poems, like a collection or a season.")
+            }
+            .confirmationDialog("Delete the notebook \u{201C}\(current?.name ?? "")\u{201D}?", isPresented: $confirmDeleteNotebook, titleVisibility: .visible) {
+                Button("Delete notebook", role: .destructive) { deleteCurrentNotebook() }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Its poems aren't deleted. They stay in All poems.")
+            }
+            .confirmationDialog("Move \u{201C}\(moving?.displayTitle ?? "")\u{201D} to", isPresented: Binding(get: { moving != nil }, set: { if !$0 { moving = nil } }), titleVisibility: .visible) {
+                ForEach(notebooks) { nb in
+                    Button(nb.name) { moving?.notebook = nb; moving = nil }
+                }
+                Button("No notebook") { moving?.notebook = nil; moving = nil }
+                Button("New notebook\u{2026}") { pendingMove = moving; startNaming(.new) }
+                Button("Cancel", role: .cancel) { moving = nil }
             }
             .safeAreaInset(edge: .bottom) {
                 if !poems.isEmpty {
@@ -105,7 +149,7 @@ struct NotebookView: View {
             }
 
             if shown.isEmpty {
-                Text(search.isEmpty ? "Nothing here yet." : "No poems match \u{201C}\(search)\u{201D}.")
+                Text(search.isEmpty ? (current == nil ? "Nothing here yet." : "This notebook is empty. New poems you write here go in it.") : "No poems match \u{201C}\(search)\u{201D}.")
                     .foregroundStyle(Color.lnSecondary)
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
@@ -114,7 +158,7 @@ struct NotebookView: View {
             ForEach(months, id: \.0) { month, items in
                 Section {
                     ForEach(items) { poem in
-                        Button { path.append(poem) } label: { PoemCard(poem: poem) }
+                        Button { path.append(poem) } label: { PoemCard(poem: poem, showNotebook: current == nil) }
                             .buttonStyle(.plain)
                             .accessibilityHint("Opens the poem")
                             .listRowInsets(EdgeInsets(top: 6, leading: 20, bottom: 6, trailing: 20))
@@ -122,8 +166,10 @@ struct NotebookView: View {
                             .listRowSeparator(.hidden)
                             .swipeActions {
                                 Button("Delete", role: .destructive) { pendingDelete = poem }
+                                Button("Move") { moving = poem }.tint(Color.lnSecondary)
                             }
                             .contextMenu {
+                                Button("Move to a notebook") { moving = poem }
                                 Button("Delete", role: .destructive) { pendingDelete = poem }
                             }
                     }
@@ -154,7 +200,7 @@ struct NotebookView: View {
         VStack(alignment: .leading, spacing: 18) {
             Spacer()
             Text("A blank page.")
-                .font(.system(.largeTitle, design: .serif).weight(.medium))
+                .font(.poem(.largeTitle, weight: 500))
                 .foregroundStyle(Color.lnText)
             Text("Write your first poem. Your line breaks stay exactly where you put them, every draft is kept, and nothing leaves this iPhone unless you share it.")
                 .foregroundStyle(Color.lnSecondary)
@@ -184,6 +230,66 @@ struct NotebookView: View {
         .frame(maxWidth: .infinity)
     }
 
+    private var notebooksMenu: some View {
+        Menu {
+            Button {
+                currentID = ""
+            } label: {
+                if current == nil { Label("All poems", systemImage: "checkmark") } else { Text("All poems") }
+            }
+            ForEach(notebooks) { nb in
+                Button {
+                    currentID = nb.id.uuidString
+                } label: {
+                    if current?.id == nb.id { Label(nb.name, systemImage: "checkmark") } else { Text(nb.name) }
+                }
+            }
+            Divider()
+            Button("New notebook\u{2026}") { startNaming(.new) }
+            if current != nil {
+                Button("Rename this notebook\u{2026}") { startNaming(.rename) }
+                Button("Delete this notebook\u{2026}", role: .destructive) { confirmDeleteNotebook = true }
+            }
+        } label: {
+            Label("Notebooks", systemImage: "books.vertical")
+                .labelStyle(.titleAndIcon)
+        }
+        .accessibilityIdentifier("notebooksMenu")
+    }
+
+    private func startNaming(_ task: NamingTask) {
+        nameDraft = task == .rename ? (current?.name ?? "") : ""
+        naming = task
+    }
+
+    private func saveName() {
+        let name = nameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        defer { naming = nil }
+        guard !name.isEmpty else { return }
+        switch naming {
+        case .rename:
+            current?.name = name
+        case .new:
+            let nb = Notebook(name: name)
+            context.insert(nb)
+            if let m = pendingMove {
+                m.notebook = nb
+                pendingMove = nil
+            } else {
+                currentID = nb.id.uuidString
+            }
+        case nil:
+            break
+        }
+    }
+
+    private func deleteCurrentNotebook() {
+        guard let nb = current else { return }
+        for p in nb.poems { p.notebook = nil }
+        currentID = ""
+        context.delete(nb)
+    }
+
     /// A poem left with no title, no lines and nothing in the margin isn't kept.
     private func removeEmptyPoems() {
         for p in poems where PoemText.isBlank(p.title) && PoemText.isBlank(p.body) && p.ghostLines.isEmpty {
@@ -194,12 +300,14 @@ struct NotebookView: View {
     private func newPoem() {
         let p = Poem()
         context.insert(p)
+        p.notebook = current
         path.append(p)
     }
 
     private func openExample() {
         let p = Poem(title: ExamplePoem.title, body: ExamplePoem.body)
         context.insert(p)
+        p.notebook = current
         path.append(p)
     }
 }
@@ -220,6 +328,7 @@ enum ExamplePoem {
 /// A poem in the notebook, shown as a sheet of paper.
 struct PoemCard: View {
     let poem: Poem
+    var showNotebook = false
 
     private var opening: [String] {
         Array(PoemText.lines(poem.body).filter { !$0.isStanzaBreak }.prefix(2).map(\.text))
@@ -230,21 +339,22 @@ struct PoemCard: View {
         var parts = [poem.updatedAt.formatted(.dateTime.month(.abbreviated).day())]
         parts.append("\(lines) \(lines == 1 ? "line" : "lines")")
         if poem.pressedAt != nil { parts.append("Pressed") }
+        if showNotebook, let nb = poem.notebook { parts.append(nb.name) }
         return parts.joined(separator: " · ")
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(poem.displayTitle)
-                .font(.system(.title3, design: .serif).weight(.medium))
+                .font(.poem(.title3, weight: 500))
                 .foregroundStyle(poem.title.isEmpty ? Color.lnSecondary : Color.lnText)
             if opening.isEmpty {
-                Text("Empty").font(.system(.callout, design: .serif).italic()).foregroundStyle(Color.lnSecondary)
+                Text("Empty").font(.poem(.callout, italic: true)).foregroundStyle(Color.lnSecondary)
             } else {
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(Array(opening.enumerated()), id: \.offset) { _, line in
                         Text(line)
-                            .font(.system(.callout, design: .serif))
+                            .font(.poem(.callout))
                             .foregroundStyle(Color.lnText)
                             .lineLimit(1)
                     }

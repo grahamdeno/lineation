@@ -1,16 +1,25 @@
 import SwiftUI
 import UIKit
 
+/// What the editor shows beside and within the poem.
+struct EditorDisplay: Equatable {
+    var lineNumbers = true
+    var syllables = true
+    var rhymes = false
+    var sound = false
+}
+
 /// The poem editor: a text view that keeps the writer's line breaks, wraps long lines with a hanging indent,
-/// and shows line numbers on the left and estimated syllable counts on the right.
+/// and shows line numbers, estimated syllable counts and rhyme letters in the margins.
 struct PoemTextView: UIViewRepresentable {
     @Binding var text: String
     @Binding var selection: NSRange
-    var showNumbers: Bool
-    var showSyllables: Bool
+    var display: EditorDisplay
     var overrides: [String: Int]
     /// Moves the line holding the cursor to the margin.
     var onMoveToMargin: () -> Void = {}
+    /// Opens rhymes and sound-alikes for a word, with its range in the text.
+    var onWords: (String, NSRange) -> Void = { _, _ in }
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -34,10 +43,9 @@ struct PoemTextView: UIViewRepresentable {
     }
 
     private func apply(to v: PoemUITextView) {
-        v.gutter.showNumbers = showNumbers
-        v.gutter.showSyllables = showSyllables
-        v.gutter.overrides = overrides
-        v.updateInsets(numbers: showNumbers, syllables: showSyllables)
+        v.display = display
+        v.overrides = overrides
+        v.updateInsets()
         v.applyStyle()
         v.refreshGutter()
     }
@@ -47,24 +55,45 @@ struct PoemTextView: UIViewRepresentable {
         weak var textView: PoemUITextView?
         init(_ parent: PoemTextView) { self.parent = parent }
 
-        /// Stanza break, Move line to margin and Done, above the keyboard.
         func makeKeyboardBar() -> UIToolbar {
             let bar = UIToolbar(frame: CGRect(x: 0, y: 0, width: 320, height: 44))
             bar.tintColor = Theme.accent
-            let stanza = UIBarButtonItem(title: "Stanza break", style: .plain, target: self, action: #selector(stanzaBreak))
+            let stanza = UIBarButtonItem(title: "Stanza", style: .plain, target: self, action: #selector(stanzaBreak))
+            stanza.accessibilityLabel = "Stanza break"
             stanza.accessibilityIdentifier = "keyboardStanza"
-            let margin = UIBarButtonItem(title: "Line to margin", style: .plain, target: self, action: #selector(moveToMargin))
-            margin.accessibilityIdentifier = "keyboardMargin"
+            let words = UIBarButtonItem(title: "Words", style: .plain, target: self, action: #selector(wordsForCursor))
+            words.accessibilityLabel = "Rhymes and sound-alikes for this word"
+            words.accessibilityIdentifier = "keyboardWords"
+            let more = UIBarButtonItem(title: "More", image: nil, primaryAction: nil, menu: UIMenu(children: [
+                UIAction(title: "Breath mark", image: UIImage(systemName: "pause")) { [weak self] _ in self?.breathMark() },
+                UIAction(title: "Join with next line", image: UIImage(systemName: "arrow.turn.down.left")) { [weak self] _ in self?.joinLine() },
+                UIAction(title: "Move line to margin", image: UIImage(systemName: "text.badge.minus")) { [weak self] _ in self?.parent.onMoveToMargin() },
+            ]))
+            more.accessibilityIdentifier = "keyboardMore"
             let doneItem = UIBarButtonItem(title: "Done", style: .done, target: self, action: #selector(finishEditing))
             doneItem.accessibilityIdentifier = "keyboardDone"
-            bar.items = [stanza, margin, UIBarButtonItem(barButtonSystemItem: .flexibleSpace, target: nil, action: nil), doneItem]
+            let flex = UIBarButtonItem(barButtonSystemItem: .flexibleSpace, target: nil, action: nil)
+            bar.items = [stanza, words, more, flex, doneItem]
             bar.sizeToFit()
             return bar
         }
 
         @objc func stanzaBreak() { textView?.insertStanzaBreak() }
-        @objc func moveToMargin() { parent.onMoveToMargin() }
+        @objc func breathMark() { textView?.insertText(" \(Breath.mark) ") }
         @objc func finishEditing() { textView?.resignFirstResponder() }
+
+        @objc func wordsForCursor() {
+            guard let tv = textView, let found = tv.wordAtSelection() else { return }
+            parent.onWords(found.0, found.1)
+        }
+
+        func joinLine() {
+            guard let tv = textView,
+                  let result = PoemEditing.joinWithNextLine(tv.text, at: tv.selectedRange.location) else { return }
+            tv.text = result.body
+            tv.selectedRange = NSRange(location: result.cursor, length: 0)
+            textViewDidChange(tv)
+        }
 
         func textViewDidChange(_ tv: UITextView) {
             parent.text = tv.text
@@ -79,6 +108,16 @@ struct PoemTextView: UIViewRepresentable {
                 self.parent.selection = r
             }
         }
+
+        /// Long-pressing a word and choosing "Rhymes and sounds" opens the word strip.
+        func textView(_ tv: UITextView, editMenuForTextIn range: NSRange, suggestedActions: [UIMenuElement]) -> UIMenu? {
+            let ns = tv.text as NSString
+            guard range.length > 0, range.location + range.length <= ns.length else { return UIMenu(children: suggestedActions) }
+            let picked = ns.substring(with: range).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !picked.isEmpty, !picked.contains(" "), !picked.contains("\n") else { return UIMenu(children: suggestedActions) }
+            let action = UIAction(title: "Rhymes and sounds") { [weak self] _ in self?.parent.onWords(picked, range) }
+            return UIMenu(children: [action] + suggestedActions)
+        }
     }
 }
 
@@ -86,6 +125,8 @@ final class PoemUITextView: UITextView {
     let gutter: GutterView
     private let ownedStorage: NSTextStorage
     private var lastGutterSize: CGSize = .zero
+    var display = EditorDisplay()
+    var overrides: [String: Int] = [:]
 
     /// Builds its own TextKit 1 stack, so the gutter can read line positions from the layout manager.
     init() {
@@ -116,16 +157,21 @@ final class PoemUITextView: UITextView {
         gutter.isUserInteractionEnabled = false
         gutter.isAccessibilityElement = false
         addSubview(gutter)
+        accessibilityCustomRotors = [linesRotor()]
     }
 
     var poemFont: UIFont { Theme.poemFont(.body) }
 
-    func updateInsets(numbers: Bool, syllables: Bool) {
-        let insets = UIEdgeInsets(top: 12, left: numbers ? 44 : 20, bottom: 60, right: syllables ? 40 : 20)
+    func updateInsets() {
+        var right: CGFloat = 16
+        if display.syllables { right += 26 }
+        if display.rhymes { right += 24 }
+        let insets = UIEdgeInsets(top: 12, left: display.lineNumbers ? 44 : 20, bottom: 60, right: right)
         if textContainerInset != insets { textContainerInset = insets }
     }
 
-    /// Hanging indent and type for the whole poem. Changing attributes keeps the cursor where it is.
+    /// Hanging indent and type for the whole poem, plus sound highlights and faint breath marks.
+    /// Changing attributes keeps the cursor where it is.
     func applyStyle() {
         let font = poemFont
         let para = NSMutableParagraphStyle()
@@ -138,18 +184,36 @@ final class PoemUITextView: UITextView {
         let full = NSRange(location: 0, length: textStorage.length)
         guard full.length > 0 else { return }
         let selected = selectedRange
+        let ns = text as NSString
         textStorage.beginEditing()
         textStorage.setAttributes(attrs, range: full)
+        // Breath marks are faint.
+        var search = NSRange(location: 0, length: ns.length)
+        while search.length > 0 {
+            let r = ns.range(of: Breath.mark, options: [], range: search)
+            if r.location == NSNotFound { break }
+            textStorage.addAttribute(.foregroundColor, value: Theme.textSecondary, range: r)
+            let next = r.location + r.length
+            search = NSRange(location: next, length: ns.length - next)
+        }
+        if display.sound {
+            ns.enumerateSubstrings(in: full, options: [.byParagraphs]) { sub, range, _, _ in
+                for g in SoundPatterns.groups(in: sub ?? "") {
+                    for r in g.ranges {
+                        let target = NSRange(location: range.location + r.location, length: r.length)
+                        switch g.kind {
+                        case .alliteration:
+                            self.textStorage.addAttributes([.underlineStyle: NSUnderlineStyle.thick.rawValue,
+                                                            .underlineColor: Theme.accent], range: target)
+                        case .assonance:
+                            self.textStorage.addAttribute(.backgroundColor, value: Theme.highlight, range: target)
+                        }
+                    }
+                }
+            }
+        }
         textStorage.endEditing()
         selectedRange = selected
-    }
-
-    /// Starts a new stanza: a blank line, or just a new line if the cursor is already on a blank one.
-    func insertStanzaBreak() {
-        let ns = text as NSString
-        let loc = min(selectedRange.location, ns.length)
-        let line = ns.substring(with: ns.paragraphRange(for: NSRange(location: loc, length: 0)))
-        insertText(PoemText.isBlank(line.trimmingCharacters(in: .newlines)) ? "\n" : "\n\n")
     }
 
     func refreshGutter() {
@@ -176,14 +240,90 @@ final class PoemUITextView: UITextView {
         applyStyle()
         refreshGutter()
     }
+
+    /// Starts a new stanza: a blank line, or just a new line if the cursor is already on a blank one.
+    func insertStanzaBreak() {
+        let ns = text as NSString
+        let loc = min(selectedRange.location, ns.length)
+        let line = ns.substring(with: ns.paragraphRange(for: NSRange(location: loc, length: 0)))
+        insertText(PoemText.isBlank(line.trimmingCharacters(in: .newlines)) ? "\n" : "\n\n")
+    }
+
+    /// The selected word, or the word touching the cursor.
+    func wordAtSelection() -> (String, NSRange)? {
+        let ns = text as NSString
+        if selectedRange.length > 0, selectedRange.location + selectedRange.length <= ns.length {
+            let w = ns.substring(with: selectedRange).trimmingCharacters(in: .whitespacesAndNewlines)
+            if !w.isEmpty, !w.contains(" ") { return (w, selectedRange) }
+        }
+        guard let pos = selectedTextRange?.start else { return nil }
+        let found = tokenizer.rangeEnclosingPosition(pos, with: .word, inDirection: .storage(.backward))
+            ?? tokenizer.rangeEnclosingPosition(pos, with: .word, inDirection: .storage(.forward))
+        guard let found, let word = text(in: found), !word.isEmpty else { return nil }
+        let loc = offset(from: beginningOfDocument, to: found.start)
+        let len = offset(from: found.start, to: found.end)
+        return (word, NSRange(location: loc, length: len))
+    }
+
+    /// VoiceOver: a "Lines" rotor that moves line by line and says the line number, syllables and rhyme letter.
+    private func linesRotor() -> UIAccessibilityCustomRotor {
+        UIAccessibilityCustomRotor(name: "Lines") { [weak self] predicate in
+            guard let self else { return nil }
+            let lines = self.numberedLineRanges()
+            guard !lines.isEmpty else { return nil }
+            var currentLoc = -1
+            if let r = predicate.currentItem.targetRange {
+                currentLoc = self.offset(from: self.beginningOfDocument, to: r.start)
+            }
+            let idx: Int?
+            if predicate.searchDirection == .next {
+                idx = lines.firstIndex { $0.range.location > currentLoc }
+            } else {
+                idx = currentLoc < 0 ? lines.indices.last : lines.lastIndex { $0.range.location < currentLoc }
+            }
+            guard let i = idx,
+                  let start = self.position(from: self.beginningOfDocument, offset: lines[i].range.location),
+                  let end = self.position(from: start, offset: lines[i].range.length),
+                  let textRange = self.textRange(from: start, to: end) else { return nil }
+            let line = lines[i]
+            var spoken = "Line \(line.number), about \(Syllables.count(line: line.text, overrides: self.overrides)) syllables"
+            if self.display.rhymes, let letter = RhymeScheme.letters(for: lines.map(\.text)).letters[safe: i], !letter.isEmpty {
+                spoken += ", rhyme \(letter)"
+            }
+            let announcement = NSAttributedString(string: spoken, attributes: [.accessibilitySpeechQueueAnnouncement: true])
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                UIAccessibility.post(notification: .announcement, argument: announcement)
+            }
+            return UIAccessibilityCustomRotorItemResult(targetElement: self, targetRange: textRange)
+        }
+    }
+
+    struct NumberedLine {
+        var number: Int
+        var text: String
+        var range: NSRange
+    }
+
+    func numberedLineRanges() -> [NumberedLine] {
+        let ns = text as NSString
+        var out: [NumberedLine] = []
+        ns.enumerateSubstrings(in: NSRange(location: 0, length: ns.length), options: [.byParagraphs]) { sub, range, _, _ in
+            let line = sub ?? ""
+            guard !PoemText.isBlank(line), range.length > 0 else { return }
+            out.append(NumberedLine(number: out.count + 1, text: line, range: range))
+        }
+        return out
+    }
 }
 
-/// Draws line numbers and syllable counts beside each line's first visual row.
+/// Draws line numbers, syllable counts and rhyme letters beside each line's first visual row.
 final class GutterView: UIView {
     weak var textView: PoemUITextView?
-    var showNumbers = true
-    var showSyllables = true
-    var overrides: [String: Int] = [:]
+
+    static let rhymeColors: [UIColor] = [
+        Theme.dynamic(0x0B6E8A, 0x6CC4DE), Theme.dynamic(0x8A5A00, 0xE0A64A), Theme.dynamic(0x6B3FA0, 0xC4A3F0),
+        Theme.dynamic(0x2E6B30, 0x8FD18F), Theme.dynamic(0xB3261E, 0xF08A81), Theme.dynamic(0x0B4F94, 0x8AB8F0),
+    ]
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -195,11 +335,13 @@ final class GutterView: UIView {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
     override func draw(_ rect: CGRect) {
-        guard let tv = textView, showNumbers || showSyllables else { return }
+        guard let tv = textView else { return }
+        let display = tv.display
+        guard display.lineNumbers || display.syllables || display.rhymes else { return }
         let lm = tv.layoutManager
         lm.ensureLayout(for: tv.textContainer)
-        let text = tv.text as NSString
-        guard text.length > 0 else { return }
+        let lines = tv.numberedLineRanges()
+        guard !lines.isEmpty else { return }
         let inset = tv.textContainerInset
         let size = UIFont.preferredFont(forTextStyle: .caption1).pointSize
         let right = NSMutableParagraphStyle()
@@ -214,26 +356,37 @@ final class GutterView: UIView {
             .font: UIFont.monospacedDigitSystemFont(ofSize: size, weight: .medium),
             .foregroundColor: Theme.textSecondary, .paragraphStyle: left,
         ]
+        let rhyme = display.rhymes ? RhymeScheme.letters(for: lines.map(\.text)) : nil
+        var colorFor: [String: UIColor] = [:]
+        if let rhyme {
+            for letter in rhyme.letters where rhyme.shared.contains(letter) && colorFor[letter] == nil {
+                colorFor[letter] = Self.rhymeColors[colorFor.count % Self.rhymeColors.count]
+            }
+        }
         let rowHeight = size * 1.4
-        var number = 0
-        text.enumerateSubstrings(in: NSRange(location: 0, length: text.length), options: [.byParagraphs]) { sub, range, _, _ in
-            let line = sub ?? ""
-            guard !PoemText.isBlank(line), range.length > 0 else { return }
-            number += 1
-            let glyph = lm.glyphIndexForCharacter(at: range.location)
+        for (i, line) in lines.enumerated() {
+            let glyph = lm.glyphIndexForCharacter(at: line.range.location)
             var frag = lm.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
             frag.origin.y += inset.top
             let y = frag.minY + max(0, (frag.height - rowHeight) / 2)
-            guard y + rowHeight >= rect.minY, y <= rect.maxY else { return }
-            if self.showNumbers {
-                ("\(number)" as NSString).draw(in: CGRect(x: 4, y: y, width: inset.left - 14, height: rowHeight),
-                                               withAttributes: numberAttrs)
+            guard y + rowHeight >= rect.minY, y <= rect.maxY else { continue }
+            if display.lineNumbers {
+                ("\(line.number)" as NSString).draw(in: CGRect(x: 4, y: y, width: inset.left - 14, height: rowHeight),
+                                                    withAttributes: numberAttrs)
             }
-            if self.showSyllables {
-                let n = Syllables.count(line: line, overrides: self.overrides)
-                ("\(n)" as NSString).draw(in: CGRect(x: self.bounds.width - inset.right + 8, y: y,
-                                                     width: inset.right - 10, height: rowHeight),
-                                          withAttributes: countAttrs)
+            var x = bounds.width - inset.right + 8
+            if display.syllables {
+                let n = Syllables.count(line: line.text, overrides: tv.overrides)
+                ("\(n)" as NSString).draw(in: CGRect(x: x, y: y, width: 24, height: rowHeight), withAttributes: countAttrs)
+                x += 26
+            }
+            if let rhyme, let letter = rhyme.letters[safe: i], !letter.isEmpty {
+                let shared = rhyme.shared.contains(letter)
+                let attrs: [NSAttributedString.Key: Any] = [
+                    .font: UIFont.systemFont(ofSize: size, weight: shared ? .bold : .regular),
+                    .foregroundColor: colorFor[letter] ?? Theme.textSecondary, .paragraphStyle: left,
+                ]
+                (letter as NSString).draw(in: CGRect(x: x, y: y, width: 22, height: rowHeight), withAttributes: attrs)
             }
         }
     }
