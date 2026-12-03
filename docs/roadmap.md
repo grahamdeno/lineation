@@ -13,13 +13,13 @@ where things stand, decisions, the backlog and what shipped.
 
 ## Where things stand (2026-12-02)
 
-- **Build 1004 on TestFlight** (design and journey pass). Earlier: 1002 (first build; crashed on New poem), 1003
-  (crash and contrast fixes). Internal group "Graham", automatic distribution.
+- **Build 1005 on TestFlight** (notebooks, 1.1 craft tools, Newsreader, dictionary syllables, VoiceOver lines rotor).
+  Earlier: 1004 (design and journey), 1003 (crash and contrast fixes), 1002 (first build; crashed on New poem). Internal group "Graham", automatic distribution.
 - App Store Connect: app "Lineation", Apple ID 6841266394, bundle ID `com.grahamdeno.lineation`, SKU `lineation-ios`.
 - CI walks the first-run journey and the core flow in light and dark on every run (`CoreFlowUITests`), with
   screenshots printed to the log and crash reports on failure.
 - Built under Graham's playbook exception. Before release, still to do: Fable review, UX audit, first-use audit,
-  VoiceOver for the gutter, bundled fonts, final icon, Graham's approval of the unlock's Product ID and price (Grok
+  final icon, Graham's approval of the unlock's Product ID and price (Grok
   then creates it), listing, screenshots and App Privacy answers.
 
 ## Product specifics
