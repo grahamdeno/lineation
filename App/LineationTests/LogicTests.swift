@@ -1,3 +1,4 @@
+import CoreGraphics
 import XCTest
 @testable import Lineation
 
@@ -173,6 +174,31 @@ final class PressCardTests: XCTestCase {
         let full = PressCard.image(c, style: .letterpress, format: .story, options: PressOptions(), scale: 3)
         XCTAssertEqual(full.size.width * full.scale, 1080)
         XCTAssertEqual(full.size.height * full.scale, 1920)
+    }
+
+    func testLongPoemBecomesAMultiPagePDFWithStanzasKeptWhole() throws {
+        var lines: [String] = []
+        for i in 0..<30 {
+            if i > 0 { lines.append("") }
+            lines += (1...4).map { "Stanza \(i + 1), line \($0), long enough to look like verse" }
+        }
+        let c = CardContent(title: "A Long Poem", lines: lines, firstWritten: date)
+        let layout = PressCard.pdfLayout(c, options: PressOptions())
+        XCTAssertGreaterThan(layout.pages.count, 2)
+        // Every line is on some page, in order, and no stanza is split.
+        let placed = layout.pages.flatMap { $0 }
+        XCTAssertEqual(placed.flatMap { $0 }, lines.filter { !$0.isEmpty })
+        XCTAssertTrue(placed.allSatisfy { $0.count == 4 })
+        let data = PressCard.pdf(c, style: .letterpress, options: PressOptions())
+        let doc = try XCTUnwrap(CGPDFDocument(CGDataProvider(data: data as CFData)!))
+        XCTAssertEqual(doc.numberOfPages, layout.pages.count)
+    }
+
+    func testAStanzaLongerThanAPageContinues() {
+        let lines = (1...120).map { "line \($0)" }
+        let layout = PressCard.pdfLayout(CardContent(title: "", lines: lines, firstWritten: date), options: PressOptions())
+        XCTAssertGreaterThan(layout.pages.count, 1)
+        XCTAssertEqual(layout.pages.flatMap { $0 }.flatMap { $0 }, lines)
     }
 
     func testPDFIsAPDF() {

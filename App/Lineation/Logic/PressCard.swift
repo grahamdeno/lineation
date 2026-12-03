@@ -214,11 +214,13 @@ enum PressCard {
     }
 
     /// The largest poem size that fits the card, down to the smallest readable size.
+    /// A PDF runs onto as many pages as the poem needs, so it always fits.
     static func layout(_ content: CardContent, format: PressFormat, options: PressOptions) -> Layout {
+        if format == .pdfPage { return Layout(poemSize: pdfPoemSize(content, options: options), fits: true) }
         let size = format.size
         let m = format.margins
         let width = size.width - m.left - m.right
-        let k = format == .pdfPage ? 1.0 : size.width / 360
+        let k = size.width / 360
         let available = size.height - m.top - m.bottom - footerHeight(content, options: options, scale: k)
         // Largest size at which every line fits on one line, so the writer's line breaks read as written.
         var s = format.largestPoemSize
@@ -236,12 +238,16 @@ enum PressCard {
         return Layout(poemSize: smallestPoemSize, fits: false)
     }
 
-    /// Draws the card into the current UIKit graphics context, in points.
+    /// Draws a Story or Square card, or the first page of a PDF, into the current UIKit graphics context.
     static func draw(_ content: CardContent, style: PressStyle, format: PressFormat, options: PressOptions) {
+        if format == .pdfPage {
+            drawPDFPage(0, of: pdfLayout(content, options: options), content: content, style: style, options: options)
+            return
+        }
         let size = format.size
         let m = format.margins
         let width = size.width - m.left - m.right
-        let k = format == .pdfPage ? 1.0 : size.width / 360
+        let k = size.width / 360
         style.ground.setFill()
         UIRectFill(CGRect(origin: .zero, size: size))
 
@@ -261,19 +267,24 @@ enum PressCard {
         }
         poem.draw(with: CGRect(x: m.left, y: y, width: width, height: max(0, footerTop - y)),
                   options: [.usesLineFragmentOrigin, .usesFontLeading, .truncatesLastVisibleLine], context: nil)
+        drawFooter(content, style: style, options: options, scale: k, x: m.left, y: footerTop, width: width)
+    }
 
-        var fy = footerTop
+    /// The rule, the writer's name, the first-written date and the credit line.
+    static func drawFooter(_ content: CardContent, style: PressStyle, options: PressOptions,
+                           scale k: CGFloat, x: CGFloat, y: CGFloat, width: CGFloat) {
+        var fy = y
         let lines = footerLines(content, options: options)
         if !lines.isEmpty {
             style.rule.setFill()
-            UIRectFill(CGRect(x: m.left, y: fy, width: width, height: 2 * k))
+            UIRectFill(CGRect(x: x, y: fy, width: width, height: 2 * k))
             fy += 12 * k
             for (text, strong) in lines {
                 let attrs: [NSAttributedString.Key: Any] = [
                     .font: UIFont.systemFont(ofSize: (strong ? 13 : 12) * k, weight: strong ? .semibold : .regular),
                     .foregroundColor: strong ? style.ink : style.secondary,
                 ]
-                (text as NSString).draw(at: CGPoint(x: m.left, y: fy), withAttributes: attrs)
+                (text as NSString).draw(at: CGPoint(x: x, y: fy), withAttributes: attrs)
                 fy += 17 * k
             }
         }
@@ -281,7 +292,124 @@ enum PressCard {
             let attrs: [NSAttributedString.Key: Any] = [
                 .font: UIFont.systemFont(ofSize: 10 * k, weight: .regular), .foregroundColor: style.secondary,
             ]
-            (credit as NSString).draw(at: CGPoint(x: m.left, y: fy + 2 * k), withAttributes: attrs)
+            (credit as NSString).draw(at: CGPoint(x: x, y: fy + 2 * k), withAttributes: attrs)
+        }
+    }
+
+    // MARK: Multi-page PDF
+
+    /// Pages of a PDF: each page holds blocks of lines (a stanza, or part of one that's longer than a page).
+    struct PDFLayout: Equatable {
+        var poemSize: CGFloat
+        var pages: [[[String]]]
+    }
+
+    static let pageNumberSpace: CGFloat = 28
+
+    /// Largest size at which every line fits unwrapped on a page. A PDF never shrinks to fit its height.
+    static func pdfPoemSize(_ content: CardContent, options: PressOptions) -> CGFloat {
+        let f = PressFormat.pdfPage
+        let width = f.size.width - f.margins.left - f.margins.right
+        var s = f.largestPoemSize
+        while s > f.smallestUnwrappedSize && widestLine(content.lines, size: s, font: options.font) > width { s -= 0.5 }
+        return s
+    }
+
+    /// Splits press lines into stanzas at the "" stanza breaks.
+    static func stanzas(_ lines: [String]) -> [[String]] {
+        var out: [[String]] = [[]]
+        for l in lines {
+            if PoemText.isBlank(l) {
+                if !(out.last?.isEmpty ?? true) { out.append([]) }
+            } else {
+                out[out.count - 1].append(l)
+            }
+        }
+        return out.filter { !$0.isEmpty }
+    }
+
+    /// Lays the poem across pages. Stanzas stay together when they fit on a page; a stanza longer than a
+    /// page continues on the next. The name and date follow the last line, on a new page if needed.
+    static func pdfLayout(_ content: CardContent, options: PressOptions) -> PDFLayout {
+        let f = PressFormat.pdfPage
+        let m = f.margins
+        let width = f.size.width - m.left - m.right
+        let s = pdfPoemSize(content, options: options)
+        let usable = f.size.height - m.top - m.bottom - pageNumberSpace
+        let titleH: CGFloat = content.title.isEmpty ? 0
+            : height(titleString(content.title, size: s * 1.6, color: .black, font: options.font), width: width) + s * 1.2
+        let gap = s * 1.4
+        func h(_ lines: [String]) -> CGFloat { height(poemString(lines, size: s, color: .black, font: options.font), width: width) }
+
+        var pages: [[[String]]] = [[]]
+        var y = titleH
+        for stanza in stanzas(content.lines) {
+            var remaining = stanza
+            while !remaining.isEmpty {
+                let lead = pages[pages.count - 1].isEmpty ? 0 : gap
+                let whole = h(remaining)
+                if y + lead + whole <= usable {
+                    pages[pages.count - 1].append(remaining)
+                    y += lead + whole
+                    remaining = []
+                } else if whole <= usable && !pages[pages.count - 1].isEmpty {
+                    // The stanza fits on a page of its own: start it on the next page.
+                    pages.append([])
+                    y = 0
+                } else {
+                    // Longer than a page: take the lines that fit and continue on the next page.
+                    var take = 0
+                    while take < remaining.count && y + lead + h(Array(remaining[0...take])) <= usable { take += 1 }
+                    if take == 0 {
+                        if pages[pages.count - 1].isEmpty { take = 1 } else { pages.append([]); y = 0; continue }
+                    }
+                    let part = Array(remaining[0..<take])
+                    pages[pages.count - 1].append(part)
+                    y += lead + h(part)
+                    remaining = Array(remaining[take...])
+                    if !remaining.isEmpty { pages.append([]); y = 0 }
+                }
+            }
+        }
+        let footerH = footerHeight(content, options: options, scale: 1)
+        if footerH > 0 && y + 28 + footerH > usable + pageNumberSpace { pages.append([]) }
+        return PDFLayout(poemSize: s, pages: pages)
+    }
+
+    static func drawPDFPage(_ index: Int, of layout: PDFLayout, content: CardContent, style: PressStyle, options: PressOptions) {
+        let f = PressFormat.pdfPage
+        let m = f.margins
+        let width = f.size.width - m.left - m.right
+        let s = layout.poemSize
+        style.ground.setFill()
+        UIRectFill(CGRect(origin: .zero, size: f.size))
+        var y = m.top
+        if index == 0 && !content.title.isEmpty {
+            let title = titleString(content.title, size: s * 1.6, color: style.ink, font: options.font)
+            let th = height(title, width: width)
+            title.draw(with: CGRect(x: m.left, y: y, width: width, height: th + 2),
+                       options: [.usesLineFragmentOrigin, .usesFontLeading], context: nil)
+            y += th + s * 1.2
+        }
+        let blocks = layout.pages[safe: index] ?? []
+        for (i, block) in blocks.enumerated() {
+            if i > 0 { y += s * 1.4 }
+            let text = poemString(block, size: s, color: style.ink, font: options.font, breathColor: style.secondary)
+            let bh = height(text, width: width)
+            text.draw(with: CGRect(x: m.left, y: y, width: width, height: bh + 2),
+                      options: [.usesLineFragmentOrigin, .usesFontLeading], context: nil)
+            y += bh
+        }
+        if index == layout.pages.count - 1 {
+            drawFooter(content, style: style, options: options, scale: 1, x: m.left, y: y + 28, width: width)
+        }
+        if layout.pages.count > 1 {
+            let para = NSMutableParagraphStyle()
+            para.alignment = .center
+            let label = "\(index + 1) of \(layout.pages.count)" as NSString
+            label.draw(in: CGRect(x: m.left, y: f.size.height - m.bottom + 12, width: width, height: 16), withAttributes: [
+                .font: UIFont.systemFont(ofSize: 10), .foregroundColor: style.secondary, .paragraphStyle: para,
+            ])
         }
     }
 
@@ -295,11 +423,15 @@ enum PressCard {
         }
     }
 
+    /// A PDF with as many pages as the poem needs.
     static func pdf(_ content: CardContent, style: PressStyle, options: PressOptions) -> Data {
+        let layout = pdfLayout(content, options: options)
         let bounds = CGRect(origin: .zero, size: PressFormat.pdfPage.size)
         return UIGraphicsPDFRenderer(bounds: bounds).pdfData { ctx in
-            ctx.beginPage()
-            draw(content, style: style, format: .pdfPage, options: options)
+            for i in layout.pages.indices {
+                ctx.beginPage()
+                drawPDFPage(i, of: layout, content: content, style: style, options: options)
+            }
         }
     }
 }
