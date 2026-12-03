@@ -196,6 +196,15 @@ final class CraftTests: XCTestCase {
         XCTAssertEqual(Pronouncer.shared.rhymeKey("light"), Pronouncer.shared.rhymeKey("night"))
     }
 
+    func testRhymesAndSoundAlikesComeBack() {
+        let rhymes = Pronouncer.shared.rhymes(for: "night", limit: 2000)
+        XCTAssertTrue(rhymes.contains("light"))
+        XCTAssertTrue(rhymes.contains("bright"))
+        XCTAssertFalse(rhymes.contains("night"))
+        XCTAssertFalse(Pronouncer.shared.hasStress("the"))
+        XCTAssertTrue(Pronouncer.shared.hasStress("harbor"))
+    }
+
     func testRhymeLetters() {
         let r = RhymeScheme.letters(for: ["I saw the light", "across the night", "a gentle sound", "upon the ground"])
         XCTAssertEqual(r.letters, ["A", "A", "B", "B"])

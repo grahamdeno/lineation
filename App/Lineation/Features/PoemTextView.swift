@@ -61,13 +61,11 @@ struct PoemTextView: UIViewRepresentable {
             let stanza = UIBarButtonItem(title: "Stanza", style: .plain, target: self, action: #selector(stanzaBreak))
             stanza.accessibilityLabel = "Stanza break"
             stanza.accessibilityIdentifier = "keyboardStanza"
-            let breath = UIBarButtonItem(title: "Breath", style: .plain, target: self, action: #selector(breathMark))
-            breath.accessibilityLabel = "Breath mark"
-            breath.accessibilityIdentifier = "keyboardBreath"
             let words = UIBarButtonItem(title: "Words", style: .plain, target: self, action: #selector(wordsForCursor))
             words.accessibilityLabel = "Rhymes and sound-alikes for this word"
             words.accessibilityIdentifier = "keyboardWords"
             let more = UIBarButtonItem(title: "More", image: nil, primaryAction: nil, menu: UIMenu(children: [
+                UIAction(title: "Breath mark", image: UIImage(systemName: "pause")) { [weak self] _ in self?.breathMark() },
                 UIAction(title: "Join with next line", image: UIImage(systemName: "arrow.turn.down.left")) { [weak self] _ in self?.joinLine() },
                 UIAction(title: "Move line to margin", image: UIImage(systemName: "text.badge.minus")) { [weak self] _ in self?.parent.onMoveToMargin() },
             ]))
@@ -75,7 +73,7 @@ struct PoemTextView: UIViewRepresentable {
             let doneItem = UIBarButtonItem(title: "Done", style: .done, target: self, action: #selector(finishEditing))
             doneItem.accessibilityIdentifier = "keyboardDone"
             let flex = UIBarButtonItem(barButtonSystemItem: .flexibleSpace, target: nil, action: nil)
-            bar.items = [stanza, breath, words, more, flex, doneItem]
+            bar.items = [stanza, words, more, flex, doneItem]
             bar.sizeToFit()
             return bar
         }
