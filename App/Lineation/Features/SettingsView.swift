@@ -9,6 +9,7 @@ struct SettingsView: View {
     @ObservedObject private var overrides = SyllableOverrides.shared
     @State private var shareItem: ShareItem?
     @State private var showUnlock = false
+    @State private var license: LicenseText?
 
     var body: some View {
         NavigationStack {
@@ -34,9 +35,9 @@ struct SettingsView: View {
 
                 Section {
                     if unlock.purchased {
-                        Label("Letterpress and Night are unlocked", systemImage: "checkmark")
+                        Label("Every style and typeface is unlocked", systemImage: "checkmark")
                     } else {
-                        Button("Unlock Letterpress and Night") { showUnlock = true }
+                        Button("Unlock every style and typeface") { showUnlock = true }
                         if unlock.isTestBuild {
                             Text("All styles are unlocked in this test build.").foregroundStyle(Color.lnSecondary)
                         }
@@ -61,6 +62,15 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    Button("Newsreader typeface (SIL Open Font License)") { license = LicenseText(title: "Newsreader", file: "Newsreader-OFL") }
+                    Button("CMU Pronouncing Dictionary") { license = LicenseText(title: "CMU Pronouncing Dictionary", file: "CMUdict-LICENSE") }
+                } header: {
+                    Text("Acknowledgements")
+                } footer: {
+                    Text("Syllables, stress and rhymes come from the Carnegie Mellon University Pronouncing Dictionary, stored on this iPhone.")
+                }
+
+                Section {
                     Text("Lineation has no accounts, no analytics and no network connection. Nothing leaves this iPhone unless you share or export it.")
                         .font(.footnote)
                         .foregroundStyle(Color.lnSecondary)
@@ -75,14 +85,36 @@ struct SettingsView: View {
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .sheet(item: $shareItem) { ShareSheet(items: [$0.url]) }
             .sheet(isPresented: $showUnlock) { UnlockView().presentationDetents([.medium]) }
+            .sheet(item: $license) { item in
+                NavigationStack {
+                    ScrollView {
+                        Text(item.text).font(.footnote.monospaced()).padding(20)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .navigationTitle(item.title)
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { license = nil } } }
+                }
+            }
         }
     }
 
     private func export() {
-        let entries = poems.map { NotebookExport.Entry(title: $0.title, body: $0.body, firstWritten: $0.firstWritten) }
+        let entries = poems.map { NotebookExport.Entry(title: $0.title, body: $0.body, firstWritten: $0.firstWritten, notebook: $0.notebook?.name) }
         let text = NotebookExport.text(entries)
         if let url = try? NotebookExport.temporaryFile(named: "Lineation notebook.txt", data: Data(text.utf8)) {
             shareItem = ShareItem(url: url)
         }
+    }
+}
+
+struct LicenseText: Identifiable {
+    let title: String
+    let file: String
+    var id: String { file }
+    var text: String {
+        guard let url = Bundle.main.url(forResource: file, withExtension: "txt"),
+              let t = try? String(contentsOf: url, encoding: .utf8) else { return "License text not found." }
+        return t
     }
 }

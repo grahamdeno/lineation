@@ -20,18 +20,14 @@ enum Theme {
     static let onAccent = UIColor.white
     static let highlight = dynamic(0xF3D9D6, 0x4A2522)
 
-    /// The serif used for poems, sized by Dynamic Type.
+    /// The poem typeface (Newsreader), sized by Dynamic Type.
     static func poemFont(_ style: UIFont.TextStyle = .body, weight: UIFont.Weight = .regular) -> UIFont {
-        let base = UIFont.preferredFont(forTextStyle: style)
-        let sized = UIFont.systemFont(ofSize: base.pointSize, weight: weight)
-        let desc = sized.fontDescriptor.withDesign(.serif) ?? sized.fontDescriptor
-        return UIFontMetrics(forTextStyle: style).scaledFont(for: UIFont(descriptor: desc, size: base.pointSize))
+        Fonts.newsreader(style: style, weight: weight == .medium ? 500 : (weight == .semibold ? 600 : 400))
     }
 
-    /// A fixed-size serif, for pressed cards.
+    /// The poem typeface at a fixed size, for pressed cards and titles.
     static func serif(_ size: CGFloat, weight: UIFont.Weight = .regular) -> UIFont {
-        let f = UIFont.systemFont(ofSize: size, weight: weight)
-        return UIFont(descriptor: f.fontDescriptor.withDesign(.serif) ?? f.fontDescriptor, size: size)
+        Fonts.newsreader(size, weight: weight == .medium ? 500 : (weight == .semibold ? 600 : (weight == .bold ? 700 : 400)))
     }
 }
 

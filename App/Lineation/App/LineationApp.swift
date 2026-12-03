@@ -14,7 +14,7 @@ struct LineationApp: App {
         let inMemory = defaults.bool(forKey: "LNInMemory")
         let config = ModelConfiguration(isStoredInMemoryOnly: inMemory)
         do {
-            container = try ModelContainer(for: Poem.self, PoemVersion.self, configurations: config)
+            container = try ModelContainer(for: Poem.self, PoemVersion.self, Notebook.self, configurations: config)
         } catch {
             fatalError("Lineation couldn't open its notebook: \(error)")
         }
@@ -23,7 +23,10 @@ struct LineationApp: App {
         case "light": forcedScheme = .light
         default: forcedScheme = nil
         }
+        Fonts.register()
         Self.styleNavigationBars()
+        // Load the pronouncing dictionary early so the first counts don't wait for it.
+        DispatchQueue.global(qos: .utility).async { Pronouncer.shared.load() }
     }
 
     /// Serif titles in the navigation bar, to match the page.

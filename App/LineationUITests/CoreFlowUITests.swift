@@ -81,6 +81,73 @@ final class CoreFlowUITests: XCTestCase {
         app.buttons["Done"].tap()
     }
 
+    /// Notebooks, display options, scansion, a form guide and the word strip.
+    private func craft(_ appearance: String) {
+        let app = launch(appearance)
+        let example = element(app, "seeExample")
+        XCTAssertTrue(example.waitForExistence(timeout: 10))
+        example.tap()
+        XCTAssertTrue(element(app, "poemTitle").waitForExistence(timeout: 10))
+
+        let options = element(app, "editorOptions")
+        options.tap()
+        app.buttons["Rhyme letters"].tap()
+        options.tap()
+        app.buttons["Sound patterns"].tap()
+        sleep(1)
+        shot(app, "\(appearance)-20-rhymes-and-sound")
+
+        options.tap()
+        app.buttons["Scansion and line details"].tap()
+        XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 10))
+        shot(app, "\(appearance)-21-scansion")
+        app.buttons["Done"].tap()
+
+        options.tap()
+        app.buttons["Form"].tap()
+        app.buttons["Sonnet"].tap()
+        sleep(1)
+        shot(app, "\(appearance)-22-form-bar")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Sonnet'")).firstMatch.tap()
+        XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 10))
+        shot(app, "\(appearance)-23-form-guide")
+        app.buttons["Done"].tap()
+
+        element(app, "poemBody").tap()
+        element(app, "keyboardWords").tap()
+        XCTAssertTrue(app.buttons["Close"].waitForExistence(timeout: 10))
+        sleep(2)
+        shot(app, "\(appearance)-24-words")
+        app.buttons["Close"].tap()
+        element(app, "keyboardDone").tap()
+
+        element(app, "openPress").tap()
+        XCTAssertTrue(element(app, "closePress").waitForExistence(timeout: 10))
+        app.swipeUp()
+        shot(app, "\(appearance)-25-press-styles-fonts")
+        element(app, "closePress").tap()
+
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        let menu = element(app, "notebooksMenu")
+        XCTAssertTrue(menu.waitForExistence(timeout: 10))
+        menu.tap()
+        app.buttons["New notebook\u{2026}"].tap()
+        let field = app.alerts.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.typeText("Summer poems")
+        app.alerts.buttons["Create"].tap()
+        sleep(1)
+        shot(app, "\(appearance)-26-new-notebook")
+        menu.tap()
+        shot(app, "\(appearance)-27-notebooks-menu")
+        app.buttons["All poems"].tap()
+        sleep(1)
+        shot(app, "\(appearance)-28-all-poems")
+    }
+
+    func testCraftLight() { craft("light") }
+    func testCraftDark() { craft("dark") }
+
     func testJourneyLight() { writeAndPress("light") }
     func testJourneyDark() { writeAndPress("dark") }
 

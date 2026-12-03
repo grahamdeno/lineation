@@ -6,6 +6,7 @@ enum NotebookExport {
         var title: String
         var body: String
         var firstWritten: Date
+        var notebook: String? = nil
     }
 
     static func text(_ entries: [Entry], exportedAt: Date = .now, calendar: Calendar = .current) -> String {
@@ -14,7 +15,17 @@ enum NotebookExport {
         fmt.locale = Locale(identifier: "en_US_POSIX")
         fmt.dateFormat = "yyyy-MM-dd"
         var parts: [String] = ["Lineation notebook, exported \(fmt.string(from: exportedAt))", ""]
-        for e in entries.sorted(by: { $0.firstWritten < $1.firstWritten }) {
+        let sorted = entries.sorted {
+            let a = $0.notebook ?? "", b = $1.notebook ?? ""
+            return a == b ? $0.firstWritten < $1.firstWritten : a < b
+        }
+        var currentNotebook: String?? = .none
+        for e in sorted {
+            if currentNotebook != .some(e.notebook) {
+                currentNotebook = .some(e.notebook)
+                parts.append("=== \(e.notebook ?? "Not in a notebook") ===")
+                parts.append("")
+            }
             let t = e.title.trimmingCharacters(in: .whitespacesAndNewlines)
             parts.append("* * *")
             parts.append("")

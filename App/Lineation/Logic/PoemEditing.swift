@@ -31,6 +31,26 @@ enum PoemEditing {
         return (ns.replacingCharacters(in: r, with: ""), line)
     }
 
+    /// Joins the line holding `location` with the next line, with one space between. A stanza break in
+    /// between is removed too. Returns the new body and where the cursor goes (the join point), or nil on the last line.
+    static func joinWithNextLine(_ body: String, at location: Int) -> (body: String, cursor: Int)? {
+        let ns = body as NSString
+        let line = lineRange(in: body, at: location)
+        var end = line.location + line.length
+        guard end < ns.length else { return nil }
+        // Skip the line break and any blank lines after it.
+        var cut = end
+        while cut < ns.length {
+            let ch = ns.character(at: cut)
+            if ch == 10 || ch == 32 || ch == 9 { cut += 1 } else { break }
+        }
+        guard cut < ns.length else { return nil }
+        // Trim trailing spaces on the first line.
+        while end > line.location, ns.character(at: end - 1) == 32 { end -= 1 }
+        let joined = ns.replacingCharacters(in: NSRange(location: end, length: cut - end), with: " ")
+        return (joined, end + 1)
+    }
+
     /// Puts a line back at the end of the poem, on its own line.
     static func putBack(_ line: String, into body: String) -> String {
         if body.isEmpty { return line }

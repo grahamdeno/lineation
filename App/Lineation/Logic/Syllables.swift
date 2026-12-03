@@ -1,6 +1,7 @@
 import Foundation
 
-/// Estimated syllable counts. Always shown as estimates; the writer can correct any word.
+/// Estimated syllable counts: the bundled pronouncing dictionary first, then spelling rules.
+/// Always shown as estimates; the writer can correct any word.
 enum Syllables {
     /// Common words the rules below get wrong.
     static let exceptions: [String: Int] = [
@@ -38,6 +39,12 @@ enum Syllables {
         if w.isEmpty { return 0 }
         if let fixed = overrides[w] { return fixed }
         if let known = exceptions[w] { return known }
+        if let fromDictionary = Pronouncer.shared.syllables(word), fromDictionary > 0 { return fromDictionary }
+        return estimate(w)
+    }
+
+    /// Spelling rules for words the dictionary doesn't know.
+    static func estimate(_ w: String) -> Int {
         if w.count <= 3 { return 1 }
         // "whole", "smile": a silent e after a vowel and l.
         var stripped = silentLE.stringByReplacingMatches(in: w, range: NSRange(location: 0, length: (w as NSString).length), withTemplate: "$1")

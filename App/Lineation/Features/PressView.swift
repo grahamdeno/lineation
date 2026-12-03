@@ -14,6 +14,7 @@ struct PressView: View {
     @AppStorage("pressShowName") private var showName = true
     @AppStorage("pressShowDate") private var showDate = true
     @AppStorage("pressShowCredit") private var showCredit = true
+    @AppStorage("pressFont") private var fontRaw = PressFont.newsreader.rawValue
     @State private var shareItem: ShareItem?
     @State private var showUnlock = false
     @State private var errorText: String?
@@ -33,9 +34,10 @@ struct PressView: View {
     private var style: PressStyle { PressStyle(rawValue: styleRaw) ?? (unlock.isUnlocked ? .letterpress : .plain) }
     private var format: PressFormat { PressFormat(rawValue: formatRaw) ?? .story }
     private var options: PressOptions {
-        PressOptions(showName: showName, showDate: showDate, showCredit: showCredit, name: writerName)
+        PressOptions(showName: showName, showDate: showDate, showCredit: showCredit, name: writerName, font: pressFont)
     }
-    private var locked: Bool { style.needsUnlock && !unlock.isUnlocked }
+    private var pressFont: PressFont { PressFont(rawValue: fontRaw) ?? .newsreader }
+    private var locked: Bool { (style.needsUnlock || pressFont.needsUnlock) && !unlock.isUnlocked }
     private var layout: PressCard.Layout { PressCard.layout(content, format: format, options: options) }
 
     private var needsName: Bool {
@@ -74,6 +76,14 @@ struct PressView: View {
 
                     styleStrip
 
+                    Picker("Typeface", selection: $fontRaw) {
+                        ForEach(PressFont.allCases) { f in
+                            Text(f.needsUnlock && !unlock.isUnlocked ? "\(f.title) (unlock)" : f.title).tag(f.rawValue)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .accessibilityLabel("Typeface")
+
                     details
 
                     if unlock.isTestBuild && !unlock.purchased {
@@ -89,7 +99,7 @@ struct PressView: View {
             .scrollDismissesKeyboard(.interactively)
             .background(Color.lnGroundDeep.ignoresSafeArea())
             .safeAreaInset(edge: .bottom) {
-                Button(locked ? "Unlock \(style.title)" : "Share") {
+                Button(locked ? "Unlock \(style.needsUnlock ? style.title : pressFont.title)" : "Share") {
                     if locked { showUnlock = true } else { share() }
                 }
                 .buttonStyle(PrimaryButtonStyle())
@@ -128,35 +138,40 @@ struct PressView: View {
 
     /// Each style shown as a small copy of the real card.
     private var styleStrip: some View {
-        HStack(spacing: 12) {
-            ForEach(PressStyle.allCases) { s in
-                Button {
-                    styleRaw = s.rawValue
-                } label: {
-                    VStack(spacing: 8) {
-                        Image(uiImage: PressCard.image(content, style: s, format: .square,
-                                                       options: PressOptions(showName: false, showDate: false, showCredit: false),
-                                                       scale: 0.6))
-                            .resizable()
-                            .aspectRatio(1, contentMode: .fit)
-                            .clipShape(RoundedRectangle(cornerRadius: 8))
-                            .overlay(RoundedRectangle(cornerRadius: 8)
-                                .strokeBorder(style == s ? Color.lnAccent : Color.lnBorder, lineWidth: style == s ? 3 : 1))
-                        HStack(spacing: 4) {
-                            Text(s.title)
-                                .font(.system(.subheadline, design: .serif).weight(style == s ? .semibold : .regular))
-                            if s.needsUnlock && !unlock.isUnlocked {
-                                Image(systemName: "lock.fill").font(.caption2).accessibilityLabel("Part of the unlock")
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 12) {
+                ForEach(PressStyle.allCases) { s in
+                    Button {
+                        styleRaw = s.rawValue
+                    } label: {
+                        VStack(spacing: 8) {
+                            Image(uiImage: PressCard.image(content, style: s, format: .square,
+                                                           options: PressOptions(showName: false, showDate: false, showCredit: false,
+                                                                                 font: pressFont),
+                                                           scale: 0.6))
+                                .resizable()
+                                .aspectRatio(1, contentMode: .fit)
+                                .frame(width: 96, height: 96)
+                                .clipShape(RoundedRectangle(cornerRadius: 8))
+                                .overlay(RoundedRectangle(cornerRadius: 8)
+                                    .strokeBorder(style == s ? Color.lnAccent : Color.lnBorder, lineWidth: style == s ? 3 : 1))
+                            HStack(spacing: 4) {
+                                Text(s.title)
+                                    .font(.poem(.subheadline, weight: style == s ? 600 : 400))
+                                if s.needsUnlock && !unlock.isUnlocked {
+                                    Image(systemName: "lock.fill").font(.caption2).accessibilityLabel("Part of the unlock")
+                                }
                             }
+                            .foregroundStyle(Color.lnText)
                         }
-                        .foregroundStyle(Color.lnText)
+                        .contentShape(Rectangle())
                     }
-                    .frame(maxWidth: .infinity)
-                    .contentShape(Rectangle())
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(style == s ? .isSelected : [])
                 }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(style == s ? .isSelected : [])
             }
+            .padding(.horizontal, 2)
+            .padding(.vertical, 2)
         }
     }
 
@@ -222,10 +237,10 @@ struct UnlockView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Unlock Letterpress and Night")
-                .font(.system(.title2, design: .serif).weight(.medium))
+            Text("Unlock every style")
+                .font(.poem(.title2, weight: 500))
                 .foregroundStyle(Color.lnText)
-            Text("A one-time purchase adds the Letterpress and Night styles and full-resolution images. Plain stays free in every format. Writing, versions and export are always free.")
+            Text("A one-time purchase adds the Letterpress, Night, Sea and Blush styles, the Typewriter and Sans typefaces, and full-resolution images. Plain stays free in every format. Writing, versions and export are always free.")
                 .foregroundStyle(Color.lnText)
             if let message = unlock.message {
                 Text(message).font(.footnote).foregroundStyle(Color.lnSecondary)

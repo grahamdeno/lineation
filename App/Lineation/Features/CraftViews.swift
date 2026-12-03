@@ -1,0 +1,293 @@
+import SwiftData
+import SwiftUI
+import UIKit
+
+// MARK: - Word strip
+
+/// Rhymes, near rhymes and sound-alikes for a word. Tapping one puts it in the poem.
+struct WordsView: View {
+    let word: String
+    let onPick: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var kind = 0
+    @State private var results: [[String]] = [[], [], []]
+    @State private var loading = true
+
+    private let kinds = ["Rhymes", "Near rhymes", "Sound-alikes"]
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 12) {
+                Picker("Kind", selection: $kind) {
+                    ForEach(0..<3) { i in Text(kinds[i]).tag(i) }
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal, 20)
+
+                if loading {
+                    ProgressView().frame(maxHeight: .infinity)
+                } else if results[kind].isEmpty {
+                    Text("No \(kinds[kind].lowercased()) found for \u{201C}\(word)\u{201D}.")
+                        .foregroundStyle(Color.lnSecondary)
+                        .frame(maxHeight: .infinity)
+                } else {
+                    ScrollView {
+                        FlowLayout(spacing: 8) {
+                            ForEach(results[kind], id: \.self) { w in
+                                Button(w) {
+                                    onPick(matchCase(w))
+                                    dismiss()
+                                }
+                                .buttonStyle(ChipStyle(selected: false))
+                                .font(.poem(.body))
+                            }
+                        }
+                        .padding(.horizontal, 20)
+                    }
+                }
+            }
+            .padding(.top, 8)
+            .background(Color.lnGround.ignoresSafeArea())
+            .navigationTitle(word)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
+            .task { await load() }
+        }
+    }
+
+    private func matchCase(_ w: String) -> String {
+        guard let first = word.first, first.isUppercase else { return w }
+        return w.prefix(1).uppercased() + w.dropFirst()
+    }
+
+    private func load() async {
+        let w = word
+        let raw = await Task.detached(priority: .userInitiated) { () -> [[String]] in
+            let p = Pronouncer.shared
+            return [p.rhymes(for: w, limit: 240), p.nearRhymes(for: w, limit: 240), p.soundAlikes(for: w, limit: 240)]
+        }.value
+        // Keep real words: the dictionary includes names and abbreviations.
+        let checker = UITextChecker()
+        results = raw.map { list in
+            Array(list.filter { candidate in
+                candidate.count > 1 &&
+                    checker.rangeOfMisspelledWord(in: candidate, range: NSRange(location: 0, length: (candidate as NSString).length),
+                                                  startingAt: 0, wrap: false, language: "en_US").location == NSNotFound
+            }.prefix(60))
+        }
+        loading = false
+    }
+}
+
+/// Lays chips out in rows that wrap.
+struct FlowLayout: Layout {
+    var spacing: CGFloat = 8
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? 320
+        var x: CGFloat = 0, y: CGFloat = 0, row: CGFloat = 0
+        for v in subviews {
+            let s = v.sizeThatFits(.unspecified)
+            if x + s.width > width, x > 0 { x = 0; y += row + spacing; row = 0 }
+            x += s.width + spacing
+            row = max(row, s.height)
+        }
+        return CGSize(width: width, height: y + row)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX, y = bounds.minY, row: CGFloat = 0
+        for v in subviews {
+            let s = v.sizeThatFits(.unspecified)
+            if x + s.width > bounds.maxX, x > bounds.minX { x = bounds.minX; y += row + spacing; row = 0 }
+            v.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(s))
+            x += s.width + spacing
+            row = max(row, s.height)
+        }
+    }
+}
+
+// MARK: - Scansion
+
+/// Each line with its stress pattern, syllables and where it goes against the poem's meter.
+struct ScansionView: View {
+    let lines: [String]
+    let overrides: [String: Int]
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let scanned = Scansion.scan(lines, overrides: overrides)
+        let rhyme = RhymeScheme.letters(for: lines)
+        let meter = scanned.first?.meter
+        let typicalFeet = scanned.map(\.feet).sorted()[safe: scanned.count / 2] ?? 0
+        return NavigationStack {
+            List {
+                Section {
+                    if let meter {
+                        Text("Mostly \(Scansion.meterName(meter, feet: typicalFeet).lowercased())")
+                            .font(.poem(.title3, weight: 500))
+                    } else {
+                        Text("No regular meter found").font(.poem(.title3, weight: 500))
+                    }
+                    Text("/ stressed   x unstressed   \u{00B7} either (one-syllable words). Stress comes from a pronouncing dictionary and is an estimate.")
+                        .font(.footnote)
+                        .foregroundStyle(Color.lnSecondary)
+                }
+                .listRowBackground(Color.lnSurface)
+
+                Section {
+                    ForEach(Array(lines.enumerated()), id: \.offset) { i, line in
+                        let s = scanned[i]
+                        let n = Syllables.count(line: line, overrides: overrides)
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack(alignment: .firstTextBaseline) {
+                                Text("\(i + 1)").font(.caption.monospacedDigit()).foregroundStyle(Color.lnSecondary)
+                                Text(line).font(.poem(.body)).foregroundStyle(Color.lnText)
+                            }
+                            HStack(spacing: 12) {
+                                Text(Scansion.marks(s.beats)).font(.system(.footnote, design: .monospaced))
+                                    .foregroundStyle(Color.lnText)
+                                Spacer(minLength: 0)
+                                Text("\(n)").font(.footnote.monospacedDigit()).foregroundStyle(Color.lnSecondary)
+                                if let l = rhyme.letters[safe: i], !l.isEmpty {
+                                    Text(l).font(.footnote.weight(rhyme.shared.contains(l) ? .bold : .regular))
+                                        .foregroundStyle(Color.lnSecondary)
+                                }
+                            }
+                            if meter != nil, !s.breaks.isEmpty {
+                                Text("Goes against the meter at syllable \(s.breaks.map { String($0 + 1) }.joined(separator: ", "))")
+                                    .font(.footnote)
+                                    .foregroundStyle(Color.lnAccent)
+                            }
+                        }
+                        .padding(.vertical, 4)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(accessibilityText(i, line, s, n, rhyme.letters[safe: i]))
+                    }
+                }
+                .listRowBackground(Color.lnSurface)
+            }
+            .scrollContentBackground(.hidden)
+            .background(Color.lnGround.ignoresSafeArea())
+            .navigationTitle("Scansion")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+        }
+    }
+
+    private func accessibilityText(_ i: Int, _ line: String, _ s: Scansion.Line, _ n: Int, _ letter: String?) -> String {
+        var parts = ["Line \(i + 1): \(line)", "about \(n) syllables"]
+        if let letter, !letter.isEmpty { parts.append("rhyme \(letter)") }
+        let stresses = s.beats.map { $0 == .stressed ? "stressed" : ($0 == .unstressed ? "unstressed" : "either") }
+        parts.append("stresses: " + stresses.joined(separator: ", "))
+        if s.meter != nil {
+            parts.append(s.breaks.isEmpty ? "fits the meter" : "goes against the meter at syllable \(s.breaks.map { String($0 + 1) }.joined(separator: ", "))")
+        }
+        return parts.joined(separator: ". ")
+    }
+}
+
+// MARK: - Form guide
+
+/// A form's structure as slots, how the poem compares, and help with repeated lines.
+struct FormGuideView: View {
+    let form: PoemForm
+    @Bindable var poem: Poem
+    let overrides: [String: Int]
+    @Environment(\.dismiss) private var dismiss
+
+    private var lines: [String] { PoemText.lines(poem.body).filter { !$0.isStanzaBreak }.map(\.text) }
+
+    var body: some View {
+        let current = lines
+        let notes = FormCheck.notes(for: form, lines: current, overrides: overrides)
+        let scheme = form.scheme
+        return NavigationStack {
+            List {
+                Section {
+                    Text(form.summary).font(.subheadline).foregroundStyle(Color.lnText)
+                    if form == .villanelle || form == .pantoum {
+                        Button("Fill in the repeated lines") {
+                            poem.body = form.body(from: form.fillRefrains(current))
+                        }
+                        .disabled(current.count < (form == .villanelle ? 3 : 4))
+                    }
+                    Button("Arrange my lines into the form's stanzas") {
+                        poem.body = form.body(from: current)
+                    }
+                    .disabled(current.isEmpty)
+                } footer: {
+                    Text("Line counts and rhymes are checked; syllables are estimates.")
+                }
+                .listRowBackground(Color.lnSurface)
+
+                if !notes.isEmpty {
+                    Section("To look at") {
+                        ForEach(Array(notes.enumerated()), id: \.offset) { _, n in
+                            Text("Line \(n.line): \(n.text)").font(.subheadline)
+                        }
+                    }
+                    .listRowBackground(Color.lnSurface)
+                }
+
+                if form == .sestina, current.count >= 6 {
+                    Section("End words, stanza by stanza") {
+                        let ends = current.prefix(6).map { RhymeScheme.lastWord($0) ?? "?" }
+                        ForEach(Array(PoemForm.sestinaOrder.enumerated()), id: \.offset) { i, order in
+                            Text("Stanza \(i + 2): " + order.map { ends[$0 - 1] }.joined(separator: ", "))
+                                .font(.subheadline)
+                        }
+                        Text("Envoi: all six, two to a line").font(.subheadline).foregroundStyle(Color.lnSecondary)
+                    }
+                    .listRowBackground(Color.lnSurface)
+                }
+
+                ForEach(Array(form.stanzas.enumerated()), id: \.offset) { s, size in
+                    let start = form.stanzas.prefix(s).reduce(0, +)
+                    Section("Stanza \(s + 1)") {
+                        ForEach(0..<size, id: \.self) { j in
+                            let i = start + j
+                            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                                Text("\(i + 1)").font(.caption.monospacedDigit()).foregroundStyle(Color.lnSecondary)
+                                    .frame(minWidth: 20, alignment: .trailing)
+                                if let line = current[safe: i], !PoemText.isBlank(line) {
+                                    Text(line).font(.poem(.callout)).foregroundStyle(Color.lnText)
+                                } else {
+                                    Text(slotHint(i)).font(.poem(.callout, italic: true)).foregroundStyle(Color.lnSecondary)
+                                }
+                                Spacer(minLength: 0)
+                                if let scheme, let l = scheme[safe: i] {
+                                    Text(l).font(.caption.weight(.semibold)).foregroundStyle(Color.lnSecondary)
+                                }
+                                if let t = form.syllableTarget(line: i) {
+                                    Text("\(t)").font(.caption.monospacedDigit()).foregroundStyle(Color.lnSecondary)
+                                }
+                            }
+                            .accessibilityElement(children: .combine)
+                        }
+                    }
+                    .listRowBackground(Color.lnSurface)
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .background(Color.lnGround.ignoresSafeArea())
+            .navigationTitle(form.title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+        }
+    }
+
+    private func slotHint(_ i: Int) -> String {
+        switch form {
+        case .villanelle:
+            if [0, 5, 11, 17].contains(i) { return "First refrain (line 1)" }
+            if [2, 8, 14, 18].contains(i) { return "Second refrain (line 3)" }
+        case .pantoum:
+            if i >= 4 && (i % 4 == 0) { return "Repeats line \(i - 2)" }
+            if i >= 4 && (i % 4 == 2) { return "Repeats line \(i - 2)" }
+        default:
+            break
+        }
+        return "Empty"
+    }
+}

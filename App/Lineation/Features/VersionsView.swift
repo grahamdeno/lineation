@@ -82,7 +82,7 @@ struct VersionsView: View {
                 Spacer()
             }
             if !v.title.isEmpty {
-                Text(v.title).font(.system(.title3, design: .serif).weight(.medium)).foregroundStyle(Color.lnText)
+                Text(v.title).font(.poem(.title3, weight: 500)).foregroundStyle(Color.lnText)
             }
             VStack(alignment: .leading, spacing: 6) {
                 ForEach(Array(PoemText.lines(v.body).enumerated()), id: \.offset) { _, line in
@@ -92,7 +92,7 @@ struct VersionsView: View {
                         let isNew = previous != nil && change.added.contains(line.text)
                         HStack(alignment: .firstTextBaseline) {
                             Text(line.text)
-                                .font(.system(.body, design: .serif))
+                                .font(.poem(.body))
                                 .foregroundStyle(Color.lnText)
                                 .padding(.horizontal, isNew ? 3 : 0)
                                 .background(isNew ? Color.lnHighlight : Color.clear)
@@ -113,7 +113,7 @@ struct VersionsView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(change.removed, id: \.self) { line in
                         Text(line)
-                            .font(.system(.callout, design: .serif))
+                            .font(.poem(.callout))
                             .strikethrough()
                             .foregroundStyle(Color.lnSecondary)
                             .accessibilityLabel("Removed: \(line)")

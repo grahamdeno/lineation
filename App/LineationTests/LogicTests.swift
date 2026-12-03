@@ -64,6 +64,14 @@ final class PoemEditingTests: XCTestCase {
         XCTAssertEqual(cut.line, "two")
     }
 
+    func testJoinWithNextLine() throws {
+        let joined = try XCTUnwrap(PoemEditing.joinWithNextLine("one \ntwo\nthree", at: 1))
+        XCTAssertEqual(joined.body, "one two\nthree")
+        XCTAssertEqual(joined.cursor, 4)
+        XCTAssertEqual(PoemEditing.joinWithNextLine("one\n\ntwo", at: 0)?.body, "one two")
+        XCTAssertNil(PoemEditing.joinWithNextLine("one\ntwo", at: 5))
+    }
+
     func testBlankLineIsNotCut() {
         XCTAssertNil(PoemEditing.cutLine(from: "one\n\ntwo", at: 4))
     }
@@ -177,5 +185,67 @@ final class PressCardTests: XCTestCase {
         XCTAssertFalse(PressStyle.plain.needsUnlock)
         XCTAssertTrue(PressStyle.letterpress.needsUnlock)
         XCTAssertTrue(PressStyle.night.needsUnlock)
+    }
+}
+
+final class CraftTests: XCTestCase {
+    func testDictionaryLoadsAndCounts() {
+        XCTAssertEqual(Pronouncer.shared.syllables("harbor"), 2)
+        XCTAssertEqual(Pronouncer.shared.syllables("reflections"), 3)
+        XCTAssertNotNil(Pronouncer.shared.rhymeKey("light"))
+        XCTAssertEqual(Pronouncer.shared.rhymeKey("light"), Pronouncer.shared.rhymeKey("night"))
+    }
+
+    func testRhymeLetters() {
+        let r = RhymeScheme.letters(for: ["I saw the light", "across the night", "a gentle sound", "upon the ground"])
+        XCTAssertEqual(r.letters, ["A", "A", "B", "B"])
+        XCTAssertEqual(r.shared, ["A", "B"])
+    }
+
+    func testIambicPentameterIsFound() {
+        let s = Scansion.scan(["Shall I compare thee to a summer's day?", "Thou art more lovely and more temperate"])
+        XCTAssertEqual(s.first?.meter, .iambic)
+        XCTAssertEqual(s.first?.feet, 5)
+        XCTAssertTrue(s[0].breaks.isEmpty)
+    }
+
+    func testSoundPatternsFindAlliteration() {
+        let g = SoundPatterns.groups(in: "the silver sea sang softly")
+        XCTAssertTrue(g.contains { $0.kind == .alliteration && $0.ranges.count >= 3 })
+    }
+
+    func testHaikuCheck() {
+        let lines = ["Rain on the tin roof", "the kettle begins to sing", "and nobody comes"]
+        XCTAssertEqual(FormCheck.notes(for: .haiku, lines: lines), [])
+        XCTAssertFalse(FormCheck.notes(for: .haiku, lines: ["Rain on the roof", "x", "y"]).isEmpty)
+    }
+
+    func testVillanelleRefrainsFillIn() {
+        let out = PoemForm.villanelle.fillRefrains(["first refrain", "middle", "second refrain"])
+        XCTAssertEqual(out.count, 19)
+        XCTAssertEqual(out[5], "first refrain")
+        XCTAssertEqual(out[17], "first refrain")
+        XCTAssertEqual(out[8], "second refrain")
+        XCTAssertEqual(out[18], "second refrain")
+        let body = PoemForm.villanelle.body(from: out)
+        XCTAssertEqual(PoemText.stanzaCount(body), 6)
+    }
+
+    func testPantoumRepeatsLines() {
+        let out = PoemForm.pantoum.fillRefrains(["one", "two", "three", "four"])
+        XCTAssertEqual(out[4], "two")
+        XCTAssertEqual(out[6], "four")
+    }
+
+    func testEveryStyleAndTypefaceRenders() {
+        let c = CardContent(title: "T", lines: ["one \(Breath.mark) two"], firstWritten: Date(timeIntervalSince1970: 1_763_000_000))
+        for style in PressStyle.allCases {
+            for font in PressFont.allCases {
+                let img = PressCard.image(c, style: style, format: .square, options: PressOptions(font: font), scale: 1)
+                XCTAssertEqual(img.size.width, 360)
+            }
+        }
+        XCTAssertFalse(PressFont.newsreader.needsUnlock)
+        XCTAssertTrue(PressFont.typewriter.needsUnlock)
     }
 }
