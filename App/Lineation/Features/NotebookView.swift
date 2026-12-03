@@ -306,6 +306,7 @@ struct NotebookView: View {
 
     private func openExample() {
         let p = Poem(title: ExamplePoem.title, body: ExamplePoem.body)
+        p.isExample = true
         context.insert(p)
         p.notebook = current
         path.append(p)
@@ -336,7 +337,8 @@ struct PoemCard: View {
 
     private var meta: String {
         let lines = PoemText.lineCount(poem.body)
-        var parts = [poem.updatedAt.formatted(.dateTime.month(.abbreviated).day())]
+        var parts = poem.isExample ? ["Example"] : []
+        parts.append(poem.updatedAt.formatted(.dateTime.month(.abbreviated).day()))
         parts.append("\(lines) \(lines == 1 ? "line" : "lines")")
         if poem.pressedAt != nil { parts.append("Pressed") }
         if showNotebook, let nb = poem.notebook { parts.append(nb.name) }

@@ -5,11 +5,11 @@ import StoreKit
 /// Writing, versions, export and the Plain style are always free.
 @MainActor
 final class UnlockStore: ObservableObject {
-    /// Proposed Product ID. Product IDs are permanent: Graham approves it before Grok creates it.
+    /// Approved by Graham on 2026-12-03: $5.99, one-time, Family Sharing on. Product IDs are permanent.
     static let productID = "com.grahamdeno.lineation.unlock"
 
     @Published private(set) var purchased = false
-    /// TestFlight and debug builds unlock everything so the styles can be tested before the purchase exists.
+    /// Debug builds unlock everything. Release builds, including TestFlight, need the purchase.
     @Published private(set) var isTestBuild = false
     @Published private(set) var product: Product?
     @Published var message: String?
@@ -81,15 +81,13 @@ final class UnlockStore: ObservableObject {
         message = purchased ? "Your unlock is restored." : "No earlier purchase was found for this Apple Account."
     }
 
+    /// Only builds made on a development machine unlock everything. TestFlight and App Review both run in
+    /// Apple's sandbox, so a sandbox check would give the styles away to reviewers; testers use a free sandbox purchase.
     static func detectTestBuild() async -> Bool {
         #if DEBUG
         return true
         #else
-        guard let result = try? await AppTransaction.shared else { return false }
-        switch result {
-        case .verified(let t), .unverified(let t, _):
-            return t.environment == .sandbox || t.environment == .xcode
-        }
+        return false
         #endif
     }
 }

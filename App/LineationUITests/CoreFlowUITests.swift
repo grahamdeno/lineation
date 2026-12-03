@@ -26,9 +26,9 @@ final class CoreFlowUITests: XCTestCase {
         app.descendants(matching: .any).matching(identifier: id).firstMatch
     }
 
-    private func launch(_ appearance: String) -> XCUIApplication {
+    private func launch(_ appearance: String, extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-LNInMemory", "YES", "-LNAppearance", appearance, "-LNShowWelcome", "YES"]
+        app.launchArguments = ["-LNInMemory", "YES", "-LNAppearance", appearance, "-LNShowWelcome", "YES"] + extra
         app.launch()
         return app
     }
@@ -146,6 +146,43 @@ final class CoreFlowUITests: XCTestCase {
         app.buttons["All poems"].tap()
         sleep(1)
         shot(app, "\(appearance)-28-all-poems")
+    }
+
+    /// The journey at the largest accessibility text size: nothing should clip or become unreachable.
+    func testLargestTextSize() {
+        let app = launch("light", extra: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        let start = element(app, "startWriting")
+        XCTAssertTrue(start.waitForExistence(timeout: 10))
+        shot(app, "xl-01-welcome")
+        start.tap()
+        let title = element(app, "poemTitle")
+        XCTAssertTrue(title.waitForExistence(timeout: 10))
+        title.tap()
+        title.typeText("Low Tide")
+        let body = element(app, "poemBody")
+        body.tap()
+        body.typeText("The harbor empties like a held breath,\nboats leaning on their own reflections")
+        shot(app, "xl-02-editor-typing")
+        element(app, "keyboardDone").tap()
+        sleep(1)
+        shot(app, "xl-03-editor-resting")
+        element(app, "openPress").tap()
+        let close = element(app, "closePress")
+        XCTAssertTrue(close.waitForExistence(timeout: 10))
+        shot(app, "xl-04-press")
+        app.swipeUp()
+        shot(app, "xl-05-press-lower")
+        app.swipeUp()
+        shot(app, "xl-06-press-bottom")
+        close.tap()
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(element(app, "newPoem").waitForExistence(timeout: 10))
+        shot(app, "xl-07-notebook")
+        app.buttons["Settings"].tap()
+        XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 10))
+        shot(app, "xl-08-settings")
+        app.swipeUp()
+        shot(app, "xl-09-settings-lower")
     }
 
     func testCraftLight() { craft("light") }

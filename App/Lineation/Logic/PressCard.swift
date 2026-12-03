@@ -12,7 +12,8 @@ enum PressStyle: String, CaseIterable, Identifiable {
         case .blush: return "Blush"
         }
     }
-    /// Plain is free in every format. Letterpress and Night come with the one-time unlock.
+    /// Plain is free in every format. Letterpress, Night, Sea and Blush come with the one-time unlock
+    /// ($5.99, approved 2026-12-03).
     var needsUnlock: Bool { self != .plain }
 
     var ground: UIColor {
@@ -57,7 +58,7 @@ enum PressFont: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .newsreader: return "Newsreader"
+        case .newsreader: return "Serif"
         case .typewriter: return "Typewriter"
         case .sans: return "Sans"
         }

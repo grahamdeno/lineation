@@ -19,6 +19,8 @@ final class Poem {
     var notebook: Notebook?
     /// A traditional form the writer chose to follow (PoemForm raw value), if any.
     var form: String?
+    /// The example poem from the welcome. It's marked in the Notebook and its cards show no name or date.
+    var isExample: Bool = false
 
     init(title: String = "", body: String = "", firstWritten: Date = .now) {
         self.id = UUID()

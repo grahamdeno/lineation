@@ -243,8 +243,9 @@ struct EditorView: View {
         .overlay(alignment: .top) { Rectangle().fill(Color.lnRule).frame(height: 1) }
     }
 
+    /// Wraps onto a second row at large text sizes instead of clipping.
     private var bottomBar: some View {
-        HStack(spacing: 8) {
+        FlowLayout(spacing: 8) {
             NavigationLink {
                 VersionsView(poem: poem)
             } label: {
@@ -261,8 +262,6 @@ struct EditorView: View {
                 }
                 .buttonStyle(ChipStyle(selected: showMargin))
             }
-
-            Spacer(minLength: 0)
 
             Menu {
                 Section("Show") {

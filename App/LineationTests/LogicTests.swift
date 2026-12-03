@@ -231,6 +231,24 @@ final class CraftTests: XCTestCase {
         XCTAssertTrue(Pronouncer.shared.hasStress("harbor"))
     }
 
+    func testSuggestionsNeverIncludeBlockedWords() {
+        let blocked = Blocklist.words
+        XCTAssertGreaterThan(blocked.count, 50)
+        // For every blocked word, ask for its rhymes, near rhymes and sound-alikes: none may be blocked.
+        for w in blocked {
+            let all = Pronouncer.shared.rhymes(for: w, limit: 400) + Pronouncer.shared.soundAlikes(for: w, limit: 100)
+            XCTAssertFalse(all.contains { Blocklist.blocks($0) }, "A blocked word was suggested")
+        }
+        // Ordinary words that share letters with a blocked word aren't blocked.
+        for ok in ["spices", "japes", "cocktail", "classic", "document", "scrape", "therapist", "grape"] {
+            XCTAssertFalse(Blocklist.blocks(ok), "\(ok) shouldn't be blocked")
+        }
+        // Counts are unchanged: blocking only filters suggestions.
+        for w in blocked.prefix(10) where Pronouncer.shared.syllables(w) != nil {
+            XCTAssertEqual(Syllables.count(word: w), Pronouncer.shared.syllables(w))
+        }
+    }
+
     func testRhymeLetters() {
         let r = RhymeScheme.letters(for: ["I saw the light", "across the night", "a gentle sound", "upon the ground"])
         XCTAssertEqual(r.letters, ["A", "A", "B", "B"])
