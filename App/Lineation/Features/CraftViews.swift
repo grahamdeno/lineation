@@ -12,6 +12,7 @@ struct WordsView: View {
     @State private var kind = 0
     @State private var results: [[String]] = [[], [], []]
     @State private var loading = true
+    @State private var unstressed = false
 
     private let kinds = ["Rhymes", "Near rhymes", "Sound-alikes"]
 
@@ -27,8 +28,12 @@ struct WordsView: View {
                 if loading {
                     ProgressView().frame(maxHeight: .infinity)
                 } else if results[kind].isEmpty {
-                    Text("No \(kinds[kind].lowercased()) found for \u{201C}\(word)\u{201D}.")
+                    Text(unstressed && kind < 2
+                         ? "\u{201C}\(word)\u{201D} has no stressed syllable, so its rhymes aren't useful. Try a word that carries a beat."
+                         : "No \(kinds[kind].lowercased()) found for \u{201C}\(word)\u{201D}.")
+                        .multilineTextAlignment(.center)
                         .foregroundStyle(Color.lnSecondary)
+                        .padding(.horizontal, 28)
                         .frame(maxHeight: .infinity)
                 } else {
                     ScrollView {
@@ -62,20 +67,34 @@ struct WordsView: View {
 
     private func load() async {
         let w = word
-        let raw = await Task.detached(priority: .userInitiated) { () -> [[String]] in
+        let (raw, stressed) = await Task.detached(priority: .userInitiated) { () -> ([[String]], Bool) in
             let p = Pronouncer.shared
-            return [p.rhymes(for: w, limit: 240), p.nearRhymes(for: w, limit: 240), p.soundAlikes(for: w, limit: 240)]
+            let stressed = p.hasStress(w)
+            let rhymes = stressed ? p.rhymes(for: w, limit: 400) : []
+            let near = stressed ? p.nearRhymes(for: w, limit: 400) : []
+            return ([rhymes, near, p.soundAlikes(for: w, limit: 400)], stressed)
         }.value
-        // Keep real words: the dictionary includes names and abbreviations.
+        unstressed = !stressed
+        // Keep real, everyday words: the dictionary also lists names and abbreviations.
         let checker = UITextChecker()
+        let language = UITextChecker.availableLanguages.first { $0 == "en_US" }
+            ?? UITextChecker.availableLanguages.first { $0.hasPrefix("en") }
         results = raw.map { list in
-            Array(list.filter { candidate in
-                candidate.count > 1 &&
-                    checker.rangeOfMisspelledWord(in: candidate, range: NSRange(location: 0, length: (candidate as NSString).length),
-                                                  startingAt: 0, wrap: false, language: "en_US").location == NSNotFound
-            }.prefix(60))
+            Array(list.filter { Self.isEverydayWord($0, checker: checker, language: language) }.prefix(60))
         }
         loading = false
+    }
+
+    static func isEverydayWord(_ w: String, checker: UITextChecker, language: String?) -> Bool {
+        guard w.count >= 3, w.contains(where: { "aeiouy".contains($0) }) else { return false }
+        guard let language else { return true }
+        let r = NSRange(location: 0, length: (w as NSString).length)
+        guard checker.rangeOfMisspelledWord(in: w, range: r, startingAt: 0, wrap: false, language: language).location == NSNotFound else {
+            return false
+        }
+        // A word the spell checker would rather capitalize is a name.
+        let guesses = checker.guesses(forWordRange: r, in: w, language: language) ?? []
+        return !guesses.contains(w.prefix(1).uppercased() + w.dropFirst())
     }
 }
 

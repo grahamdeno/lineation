@@ -114,6 +114,7 @@ final class CoreFlowUITests: XCTestCase {
         app.buttons["Done"].tap()
 
         element(app, "poemBody").tap()
+        element(app, "poemBody").typeText("\nmoon")
         element(app, "keyboardWords").tap()
         XCTAssertTrue(app.buttons["Close"].waitForExistence(timeout: 10))
         sleep(2)

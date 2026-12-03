@@ -91,6 +91,11 @@ final class Pronouncer: @unchecked Sendable {
         return v.map(Self.bare)
     }
 
+    /// True when the word has a stressed syllable. Unstressed words ("the", "a") have no useful rhymes.
+    func hasStress(_ word: String) -> Bool {
+        stresses(word)?.contains { $0 > 0 } ?? true
+    }
+
     /// Words that rhyme with `word`, from the dictionary.
     func rhymes(for word: String, limit: Int = 200) -> [String] {
         guard let key = rhymeKey(word) else { return [] }

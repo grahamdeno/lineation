@@ -160,9 +160,10 @@ enum SoundPatterns {
         }
         var allit: [String: [NSRange]] = [:]
         var asson: [String: [NSRange]] = [:]
-        for (w, r) in words where w.count > 2 || !stopWords.contains(w.lowercased()) {
+        // Small words ("the", "and") aren't counted: they repeat in every poem and drown out the pattern.
+        for (w, r) in words where w.count > 2 && !stopWords.contains(w.lowercased()) {
             if let c = pronouncer.firstConsonant(w) { allit[c, default: []].append(r) }
-            if let v = pronouncer.stressedVowel(w), w.count > 2 { asson[v, default: []].append(r) }
+            if let v = pronouncer.stressedVowel(w) { asson[v, default: []].append(r) }
         }
         var out: [Group] = []
         for (k, rs) in allit where rs.count >= 2 { out.append(Group(kind: .alliteration, sound: k, ranges: rs)) }
@@ -170,7 +171,11 @@ enum SoundPatterns {
         return out.sorted { ($0.ranges.first?.location ?? 0) < ($1.ranges.first?.location ?? 0) }
     }
 
-    static let stopWords: Set<String> = ["a", "an", "the", "of", "to", "in", "on", "at", "by", "and", "or", "as", "is", "it", "be", "we", "he", "my"]
+    static let stopWords: Set<String> = [
+        "the", "and", "but", "for", "nor", "yet", "with", "that", "this", "these", "those", "from", "into", "onto",
+        "their", "them", "they", "then", "than", "there", "was", "were", "are", "his", "her", "hers", "its", "our",
+        "your", "you", "not", "all", "who", "what", "when", "where", "which", "have", "has", "had", "will", "would",
+    ]
 }
 
 // MARK: - Forms
