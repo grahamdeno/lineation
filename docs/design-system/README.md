@@ -8,7 +8,7 @@ around them uses a plain sans. Values live in [tokens.json](tokens.json). The ap
 
 - Line breaks are the writer's. Never reflow a poem. A wrapped line gets a hanging indent of 1.2em and keeps its line
   number.
-- Poems are set in Newsreader; everything else is in Inter. Both are Open Font License and bundled.
+- Poems and pressed cards are set in Newsreader (Open Font License, bundled). The interface uses the system font, which scales with Dynamic Type.
 - One accent color, printer's red, for primary actions and the rule on pressed cards. Color is never the only signal.
 - Actions are words. An icon-only control has a word alternative and a VoiceOver label.
 - No guilt mechanics: no streaks, nagging or counts of days missed.
@@ -76,6 +76,13 @@ Each component has default, pressed, disabled and focused states, at least 44 by
   ring and a semibold label; locked styles show a lock with a VoiceOver label.
 - **Pressed card layout:** poem as large as fits (Story 22, Square 18, PDF 15 points), set 40% down the spare space on
   images and at the top on PDF pages.
+
+- **Rhyme letters:** a letter beside each line; lines that rhyme share a bold, colored letter (six colors, each with a
+  dark-mode pair). The letter is the signal; color only groups.
+- **Sound patterns:** words sharing a first sound are underlined in accent; words sharing a stressed vowel are shaded
+  with highlight. A legend sits under the status line. Small words are ignored.
+- **Breath mark:** the caesura character (U+2016), shown in the secondary color in the editor and on cards.
+- **Press styles:** Letterpress, Night, Plain (free), Sea, Blush. **Typefaces:** Newsreader (free), Typewriter, Sans.
 
 ## Icon and brand
 

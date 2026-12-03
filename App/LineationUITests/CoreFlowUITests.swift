@@ -113,8 +113,10 @@ final class CoreFlowUITests: XCTestCase {
         shot(app, "\(appearance)-23-form-guide")
         app.buttons["Done"].tap()
 
-        element(app, "poemBody").tap()
-        element(app, "poemBody").typeText("\nmoon")
+        // Double-tapping a word selects it; Words then shows rhymes for that word.
+        element(app, "poemBody").doubleTap()
+        sleep(1)
+        shot(app, "\(appearance)-23b-word-selected")
         element(app, "keyboardWords").tap()
         XCTAssertTrue(app.buttons["Close"].waitForExistence(timeout: 10))
         sleep(2)

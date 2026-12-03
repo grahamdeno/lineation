@@ -129,13 +129,20 @@ Epics approved 2026-11-30. Stories are shaped (criteria, edge cases, mockups) in
 
 **Out of scope:** subscriptions, trials.
 
+### 5a. Epic: Notebooks (1.0, added 2026-12-03)
+**Goal:** keep separate notebooks of poems.
+
+- Create, rename, delete and switch notebooks; All poems shows everything.
+- Move a poem between notebooks from the Notebook or the editor; new poems go into the current notebook.
+- Deleting a notebook keeps its poems in All poems. Export is grouped by notebook.
+
 ### 5. Epic: Privacy guard (1.0, with the first code item)
 **Goal:** the promise that poems stay on the phone is enforced, not just stated.
 
 - `scripts/privacy_guard.py` fails CI on network APIs, analytics, crash reporters or third-party SDKs, with a
   self-test that proves it catches each.
 
-### 6. Epic: Craft tools (1.1)
+### 6. Epic: Craft tools (1.1, built with 1.0 on 2026-12-03)
 **Goal:** show the structure and sound of a poem as it's written.
 
 - Rhyme scheme letters, with rhyming lines sharing a color.
