@@ -49,7 +49,7 @@ struct AnthologyView: View {
                 } else {
                     HStack(spacing: 28) {
                         stat("\(chosen.count)", chosen.count == 1 ? "poem" : "poems")
-                        stat("\(Anthology.lineCount(chosen))", "lines")
+                        stat("\(Anthology.lineCount(chosen))", Anthology.lineCount(chosen) == 1 ? "line" : "lines")
                         stat("\(notebookCount)", notebookCount == 1 ? "notebook" : "notebooks")
                     }
                     contents

@@ -25,7 +25,7 @@ struct WastebasketView: View {
                 Section("Poems") {
                     ForEach(poems) { p in
                         row(title: p.displayTitle,
-                            detail: "\(PoemText.lineCount(p.body)) lines, \(p.versions.count) versions · \(left(p.deletedAt))",
+                            detail: "\(plural(PoemText.lineCount(p.body), "line")), \(plural(p.versions.count, "version")) · \(left(p.deletedAt))",
                             restore: { Wastebasket.restore(p) })
                     }
                 }
@@ -60,6 +60,8 @@ struct WastebasketView: View {
             Text("These poems and their versions can't be brought back. Notebooks' poems stay in All poems.")
         }
     }
+
+    private func plural(_ n: Int, _ word: String) -> String { "\(n) \(word)\(n == 1 ? "" : "s")" }
 
     private func left(_ date: Date?) -> String {
         guard let date else { return "" }

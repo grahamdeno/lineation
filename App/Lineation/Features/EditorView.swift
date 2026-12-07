@@ -116,6 +116,8 @@ struct EditorView: View {
             .padding(.top, 4)
             .padding(.bottom, 6)
             .frame(maxWidth: .infinity, alignment: .leading)
+            // The title and status always keep their height; the poem gives way first, never the title.
+            .fixedSize(horizontal: false, vertical: true)
 
             if let form = poem.poemForm { formBar(form) }
             if showSound && !keyboardUp { soundLegend }
@@ -131,7 +133,6 @@ struct EditorView: View {
                          onWords: { word, range in wordRequest = WordRequest(word: word, range: range) })
                 .accessibilityIdentifier("poemBody")
                 .frame(minHeight: typeSize.isAccessibilitySize ? 200 : 140, maxHeight: .infinity)
-                .layoutPriority(1)
 
             if showMargin && (!poem.ghostLines.isEmpty || discarded != nil) {
                 margin.transition(.opacity)

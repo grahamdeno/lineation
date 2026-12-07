@@ -255,7 +255,8 @@ final class CoreFlowUITests: XCTestCase {
         let how = element(app, "howItWorks")
         XCTAssertTrue(how.waitForExistence(timeout: 10))
         how.tap()
-        XCTAssertTrue(app.staticTexts["Margin"].waitForExistence(timeout: 5), "How it works should explain the margin")
+        let first = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Morning line'")).firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout: 5), "How it works should list the tools")
         shot(app, "light-33-how-it-works")
         app.swipeUp()
         shot(app, "light-34-how-it-works-lower")
