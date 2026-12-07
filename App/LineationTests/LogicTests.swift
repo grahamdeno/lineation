@@ -1,5 +1,6 @@
 import CoreGraphics
 import XCTest
+import SwiftUI
 @testable import Lineation
 
 final class SyllableTests: XCTestCase {
