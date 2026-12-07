@@ -22,6 +22,7 @@ struct LineationApp: App {
         #if DEBUG
         DemoData.seedIfAsked(container)
         if defaults.bool(forKey: "LNResetTips") { defaults.removeObject(forKey: "tipGutterSeen") }
+        if defaults.bool(forKey: "LNResetPressSetup") { defaults.removeObject(forKey: "pressSetupDone") }
         #endif
         switch defaults.string(forKey: "LNAppearance") {
         case "dark": forcedScheme = .dark

@@ -158,7 +158,7 @@ final class PoemUITextView: UITextView {
 
     private func configure() {
         backgroundColor = .clear
-        textColor = Theme.text
+        textColor = Theme.poemInk
         adjustsFontForContentSizeCategory = true
         alwaysBounceVertical = true
         keyboardDismissMode = .interactive
@@ -203,7 +203,7 @@ final class PoemUITextView: UITextView {
         para.firstLineHeadIndent = 0
         para.lineSpacing = 4
         para.paragraphSpacing = 6
-        let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: Theme.text, .paragraphStyle: para]
+        let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: Theme.poemInk, .paragraphStyle: para]
         typingAttributes = attrs
         let full = NSRange(location: 0, length: textStorage.length)
         guard full.length > 0 else { return }

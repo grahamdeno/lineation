@@ -21,6 +21,9 @@ final class Poem {
     var form: String?
     /// The example poem from the welcome. It's marked in the Notebook and its cards show no name or date.
     var isExample: Bool = false
+    /// Set when the poem is moved to the Wastebasket; it's removed for good 30 days later. Added 2026-12-07
+    /// with a default of nil, so existing poems open unchanged (a lightweight migration).
+    var deletedAt: Date?
 
     init(title: String = "", body: String = "", firstWritten: Date = .now) {
         self.id = UUID()
@@ -60,6 +63,8 @@ final class Notebook {
     var coverName: String = ""
     /// A short description shown under the notebook's name. Added 2026-12-07 with a default.
     var blurb: String = ""
+    /// Set when the notebook is moved to the Wastebasket. Its poems stay in All poems meanwhile. Added 2026-12-07.
+    var deletedAt: Date?
     @Relationship(deleteRule: .nullify, inverse: \Poem.notebook)
     var poems: [Poem] = []
 

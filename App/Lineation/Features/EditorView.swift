@@ -11,6 +11,8 @@ struct PressRequest: Identifiable {
 struct EditorView: View {
     /// Set by quick capture: the next time this poem opens, the cursor goes straight into the poem.
     @MainActor static var focusPoemFor: UUID?
+    /// Set by Begin a poem from it: the poem opens with its margin showing the morning's line.
+    @MainActor static var showMarginFor: UUID?
 
     @Bindable var poem: Poem
     @Environment(\.modelContext) private var context
@@ -19,7 +21,7 @@ struct EditorView: View {
     @AppStorage("pressHintDismissed") private var pressHintDismissed = false
     @AppStorage("showRhymes") private var showRhymes = false
     @AppStorage("showSound") private var showSound = false
-    @Query(sort: \Notebook.createdAt) private var notebooks: [Notebook]
+    @Query(filter: #Predicate<Notebook> { $0.deletedAt == nil }, sort: \Notebook.createdAt) private var notebooks: [Notebook]
     @State private var wordRequest: WordRequest?
     @State private var showScansion = false
     @State private var showFormGuide = false
@@ -179,6 +181,10 @@ struct EditorView: View {
                 try? await Task.sleep(for: .milliseconds(450))
                 bodyFocus += 1
                 return
+            }
+            if Self.showMarginFor == poem.id {
+                Self.showMarginFor = nil
+                showMargin = true
             }
             // A new poem opens ready to type: cursor in the title, keyboard up.
             guard PoemText.isBlank(poem.title), PoemText.isBlank(poem.body) else { return }

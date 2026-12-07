@@ -21,6 +21,11 @@ struct PressView: View {
     /// The format the writer last used, when the Press opened on PDF page because the poem didn't fit it.
     /// Put back on close unless the writer picks a format themselves.
     @State private var openedOnPDFFrom: String?
+    /// How far the press handle has been pulled, 0 to 1.
+    @State private var pull: CGFloat = 0
+    @State private var landed = 0
+    @AppStorage("pressSetupDone") private var setupDone = false
+    @State private var showSetup = false
 
     init(request: PressRequest, poem: Poem) {
         self.request = request
@@ -38,7 +43,7 @@ struct PressView: View {
     private var format: PressFormat { PressFormat(rawValue: formatRaw) ?? .story }
     private var options: PressOptions {
         PressOptions(showName: showName && !poem.isExample, showDate: showDate && !poem.isExample,
-                     showCredit: showCredit, name: writerName, font: pressFont)
+                     showCredit: showCredit, name: writerName, font: pressFont, ornament: StanzaOrnament.current)
     }
     private var pressFont: PressFont { PressFont(rawValue: fontRaw) ?? .newsreader }
     private var locked: Bool { (style.needsUnlock || pressFont.needsUnlock) && !unlock.isUnlocked }
@@ -50,6 +55,12 @@ struct PressView: View {
 
     var body: some View {
         NavigationStack {
+            pressEvents(pressScreen)
+        }
+    }
+
+    /// Split from the body so the compiler can check each part in reasonable time.
+    private var pressScreen: some View {
             ScrollView {
                 VStack(spacing: 22) {
                     if request.selection != nil {
@@ -60,7 +71,15 @@ struct PressView: View {
                         .pickerStyle(.segmented)
                     }
 
-                    preview
+                    HStack(alignment: .center, spacing: 14) {
+                        inkedPreview
+                        if canPress { handle }
+                    }
+                    if canPress {
+                        Text("Pull the handle down to press, or tap Share.")
+                            .font(.footnote)
+                            .foregroundStyle(Color.lnSecondary)
+                    }
 
                     if format.isPDF {
                         let pages = PressCard.pdfLayout(content, options: options).pages.count
@@ -158,13 +177,19 @@ struct PressView: View {
                     Button("Close") { dismiss() }.accessibilityIdentifier("closePress")
                 }
             }
+    }
+
+    private func pressEvents(_ content: some View) -> some View {
+        content
             .sheet(item: $shareItem) { item in
                 // A poem counts as pressed only once it's actually shared or saved.
                 ShareSheet(items: [item.url]) { completed in
                     if completed { poem.pressedAt = .now }
                 }
             }
+            .sheet(isPresented: $showSetup) { pressSetup.presentationDetents([.large]) }
             .onAppear {
+                if !setupDone && !UserDefaults.standard.bool(forKey: "LNSkipPressSetup") { showSetup = true }
                 if !format.isPDF && !layout.fits {
                     openedOnPDFFrom = formatRaw
                     formatRaw = PressFormat.pdfPage.rawValue
@@ -180,6 +205,68 @@ struct PressView: View {
             .alert("Couldn't make the file", isPresented: Binding(get: { errorText != nil }, set: { if !$0 { errorText = nil } })) {
                 Button("OK", role: .cancel) {}
             } message: { Text(errorText ?? "") }
+    }
+
+    private var canPress: Bool { !locked && layout.fits }
+    private var handleHeight: CGFloat { format == .square ? 240 : 320 }
+
+    /// While the handle is pulled, the page inks from the top down.
+    private var inkedPreview: some View {
+        ZStack(alignment: .top) {
+            preview.opacity(pull > 0 ? 0.3 : 1)
+            if pull > 0 {
+                preview.mask(alignment: .top) {
+                    GeometryReader { g in Rectangle().frame(height: g.size.height * pull) }
+                }
+            }
+        }
+    }
+
+    /// The press handle: drag it down to ink the page; at the bottom it lands with a firm tap and Share opens.
+    private var handle: some View {
+        ZStack(alignment: .top) {
+            Capsule().fill(Color.lnBorder.opacity(0.5)).frame(width: 6, height: handleHeight)
+            Capsule().fill(Color.lnAccent).frame(width: 6, height: max(0, handleHeight * pull))
+            Circle()
+                .fill(Color.lnSurface)
+                .overlay(Circle().strokeBorder(Color.lnText, lineWidth: 2))
+                .overlay(Image(systemName: "chevron.down").font(.footnote.weight(.bold)).foregroundStyle(Color.lnText))
+                .frame(width: 44, height: 44)
+                .shadow(color: .black.opacity(0.18), radius: 4, y: 2)
+                .offset(y: handleHeight * pull - 22)
+        }
+        .frame(width: 44, height: handleHeight)
+        .contentShape(Rectangle())
+        .gesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { v in pull = min(1, max(0, v.location.y / handleHeight)) }
+                .onEnded { _ in
+                    if pull >= 0.98 { finishPress() } else { withAnimation(.easeOut(duration: 0.2)) { pull = 0 } }
+                }
+        )
+        .sensoryFeedback(.selection, trigger: Int(pull * 8))
+        .sensoryFeedback(.impact(weight: .heavy), trigger: landed)
+        .accessibilityElement()
+        .accessibilityLabel("Press handle")
+        .accessibilityValue("\(Int(pull * 100)) percent pressed")
+        .accessibilityHint("Swipe up to press further. Pressing all the way opens Share.")
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: pull = min(1, pull + 0.25); if pull >= 1 { finishPress() }
+            case .decrement: pull = max(0, pull - 0.25)
+            @unknown default: break
+            }
+        }
+        .accessibilityIdentifier("pressHandle")
+    }
+
+    private func finishPress() {
+        pull = 1
+        landed += 1
+        share()
+        Task {
+            try? await Task.sleep(for: .milliseconds(600))
+            pull = 0
         }
     }
 
@@ -233,6 +320,59 @@ struct PressView: View {
             .padding(.horizontal, 2)
             .padding(.vertical, 2)
         }
+    }
+
+    /// The first time: set up the press (paper, typeface, your name) instead of a tour.
+    private var pressSetup: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    Text("Set up your press")
+                        .font(.poem(.title, weight: 500))
+                        .foregroundStyle(Color.lnText)
+                        .accessibilityAddTraits(.isHeader)
+                    Text("Pick a paper and a typeface, and the name to print. You can change any of it later, on the Press.")
+                        .font(.subheadline)
+                        .foregroundStyle(Color.lnSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text("PAPER").font(.caption.weight(.semibold)).tracking(1).foregroundStyle(Color.lnSecondary)
+                    styleStrip
+                    Text("TYPEFACE").font(.caption.weight(.semibold)).tracking(1).foregroundStyle(Color.lnSecondary)
+                    Picker("Typeface", selection: $fontRaw) {
+                        ForEach(PressFont.allCases) { f in Text(f.title).tag(f.rawValue) }
+                    }
+                    .pickerStyle(.segmented)
+                    Text("NAME ON THE PAGE").font(.caption.weight(.semibold)).tracking(1).foregroundStyle(Color.lnSecondary)
+                    TextField("Your name", text: $writerName,
+                              prompt: Text("Your name").foregroundStyle(Color.lnSecondary))
+                        .textContentType(.name)
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: 48)
+                        .background(RoundedRectangle(cornerRadius: 8).fill(Color.lnSurface))
+                    if !unlock.isUnlocked {
+                        Text("Plain paper and Serif type are free in every format. The others are part of the unlock.")
+                            .font(.footnote)
+                            .foregroundStyle(Color.lnSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .padding(20)
+            }
+            .background(Color.lnGround)
+            .safeAreaInset(edge: .bottom) {
+                Button("Start pressing") {
+                    setupDone = true
+                    showSetup = false
+                }
+                .buttonStyle(PrimaryButtonStyle())
+                .accessibilityIdentifier("startPressing")
+                .padding(.horizontal, 20)
+                .padding(.vertical, 10)
+                .background(Color.lnGround)
+            }
+        }
+        .interactiveDismissDisabled(false)
+        .onDisappear { setupDone = true }
     }
 
     private var details: some View {

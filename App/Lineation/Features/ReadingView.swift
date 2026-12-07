@@ -103,7 +103,8 @@ struct ReadingText: UIViewRepresentable {
         v.attributedText = Self.attributed(title: title, subtitle: subtitle, lines: lines)
     }
 
-    static func attributed(title: String, subtitle: String, lines: [String]) -> NSAttributedString {
+    static func attributed(title: String, subtitle: String, lines: [String],
+                           ornament: StanzaOrnament = .current) -> NSAttributedString {
         let out = NSMutableAttributedString()
         let titleFont = Theme.poemFont(.title1, weight: .medium)
         let titlePara = NSMutableParagraphStyle()
@@ -120,8 +121,19 @@ struct ReadingText: UIViewRepresentable {
         para.headIndent = min(font.pointSize * 1.2, 32)
         para.lineSpacing = 6
         para.paragraphSpacing = 8
-        out.append(NSAttributedString(string: lines.joined(separator: "\n"), attributes: [
-            .font: font, .foregroundColor: Theme.text, .paragraphStyle: para]))
+        let centered = NSMutableParagraphStyle()
+        centered.setParagraphStyle(para)
+        centered.alignment = .center
+        centered.headIndent = 0
+        let mark = ornament.glyph
+        for (i, line) in lines.enumerated() {
+            let isBreak = line.trimmingCharacters(in: .whitespaces).isEmpty
+            let text = (isBreak ? (mark ?? "") : line) + (i < lines.count - 1 ? "\n" : "")
+            out.append(NSAttributedString(string: text, attributes: [
+                .font: font,
+                .foregroundColor: isBreak ? Theme.textSecondary : Theme.poemInk,
+                .paragraphStyle: isBreak && mark != nil ? centered : para]))
+        }
         return out
     }
 }
