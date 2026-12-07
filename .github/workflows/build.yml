@@ -5,6 +5,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      audit:
+        description: "Run the UI/UX audit walk instead of the normal build (uploads nothing)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -15,6 +20,7 @@ concurrency:
 
 jobs:
   build-and-test:
+    if: ${{ !inputs.audit }}
     runs-on: macos-26
     timeout-minutes: 50
     steps:
@@ -56,6 +62,7 @@ jobs:
             -project Lineation.xcodeproj \
             -scheme Lineation \
             -destination "id=${{ steps.sim.outputs.udid }}" \
+            -skip-testing:LineationUITests/AuditUITests \
             -resultBundlePath ci-artifacts/Lineation.xcresult \
             -derivedDataPath build/dd \
             CODE_SIGNING_ALLOWED=NO \
@@ -98,3 +105,88 @@ jobs:
           path: ci-artifacts/build.log
           retention-days: 7
           if-no-files-found: warn
+
+  # The UI/UX audit walk (playbook standards/ux-audit.md). Run by hand with audit on. Uploads and deploys nothing.
+  ux-audit:
+    if: ${{ inputs.audit }}
+    runs-on: macos-26
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - config: pro
+            device: "iPhone 17 Pro|iPhone 16 Pro"
+            tests: "-only-testing:LineationUITests/AuditUITests/testAuditDefaultLight -only-testing:LineationUITests/AuditUITests/testAuditDefaultDark -only-testing:LineationUITests/AuditUITests/testAuditAltLook"
+          - config: big-text
+            device: "iPhone 17 Pro|iPhone 16 Pro"
+            tests: "-only-testing:LineationUITests/AuditUITests/testAuditBigText"
+          - config: small-phone
+            device: "iPhone SE|iPhone 16e|iPhone 17e"
+            tests: "-only-testing:LineationUITests/AuditUITests/testAuditSmallPhone"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode 26
+        run: |
+          XC=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          if [ -z "$XC" ]; then echo '::error::Xcode 26 is unavailable'; exit 1; fi
+          sudo xcode-select -s "$XC"
+
+      - name: Generate project
+        run: brew install xcodegen && xcodegen generate
+
+      - name: Pick the simulator
+        id: sim
+        run: |
+          xcrun simctl list devices available iPhone
+          UDID=""
+          IFS='|' read -ra NAMES <<< "${{ matrix.device }}"
+          for n in "${NAMES[@]}"; do
+            UDID=$(xcrun simctl list devices available | grep -F "    $n (" | grep -Eo '[0-9A-F]{8}-([0-9A-F]{4}-){3}[0-9A-F]{12}' | head -1)
+            if [ -n "$UDID" ]; then echo "Using $n"; break; fi
+          done
+          if [ -z "$UDID" ]; then UDID=$(xcrun simctl list devices available iPhone | grep -Eo '[0-9A-F]{8}-([0-9A-F]{4}-){3}[0-9A-F]{12}' | head -1); echo "Fallback device"; fi
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+
+      - name: Walk
+        env:
+          TEST_RUNNER_SHOTS_DIR: ${{ github.workspace }}/audit/shots
+        run: |
+          mkdir -p audit
+          set -o pipefail
+          xcodebuild test \
+            -project Lineation.xcodeproj -scheme Lineation \
+            -destination "id=${{ steps.sim.outputs.udid }}" \
+            ${{ matrix.tests }} \
+            -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO \
+            > audit/build.log 2>&1 || echo "WALK_EXIT=failed"
+          grep -E "error:|Test Case .*(passed|failed)|Executed" audit/build.log | sort -u | tail -20
+
+      - name: Results
+        if: always()
+        run: |
+          echo "=== CHECKS"; grep -ah "^CHECK|" audit/build.log | sort -u || true
+          echo "=== TIMES"; grep -ah "^TIME|" audit/build.log | sort -u || true
+          echo "=== TARGETS"; grep -ah "^TARGET|" audit/build.log | sort -u || true
+          echo "=== COPY"; grep -ah "^COPY|" audit/build.log | sort -u || true
+          echo "=== AUDIT"; grep -ah "^AUDIT|" audit/build.log | sort -u || true
+
+      - name: Print screenshots (small copies, for review from chat)
+        if: always()
+        run: |
+          [ -d audit/shots ] || exit 0
+          mkdir -p audit/small
+          for f in audit/shots/*.png; do
+            n=$(basename "$f" .png)
+            sips -s format jpeg -s formatOptions 45 -Z 760 "$f" --out "audit/small/$n.jpg" >/dev/null
+            echo "SHOT $n $(base64 -i "audit/small/$n.jpg" | tr -d '\n')"
+          done
+
+      - name: Upload pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ux-audit-${{ matrix.config }}-${{ github.run_id }}
+          path: audit
+          retention-days: 14

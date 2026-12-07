@@ -60,7 +60,9 @@ struct WelcomeView: View {
                     .accessibilityIdentifier("startWriting")
                 Button("See an example poem first") { onStart(.example) }
                     .font(.subheadline.weight(.medium))
-                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .foregroundStyle(Color.lnAccent)
+                    .buttonStyle(TextActionStyle())
+                    .frame(maxWidth: .infinity)
                     .accessibilityIdentifier("seeExample")
             }
             .padding(.horizontal, 28)

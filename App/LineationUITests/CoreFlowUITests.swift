@@ -202,4 +202,126 @@ final class CoreFlowUITests: XCTestCase {
         XCTAssertTrue(element(app, "closePress").waitForExistence(timeout: 10))
         shot(app, "light-11-example-press")
     }
+
+    /// UX-1: a new poem opens with the cursor in the title, and Return moves to the poem.
+    func testNewPoemOpensReadyToType() {
+        let app = launch("light", extra: ["-LNHideTips", "YES"])
+        let start = element(app, "startWriting")
+        XCTAssertTrue(start.waitForExistence(timeout: 10))
+        start.tap()
+        XCTAssertTrue(element(app, "poemTitle").waitForExistence(timeout: 10))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "A new poem should open with the keyboard up")
+        // The First line prompt is hidden from VoiceOver (the poem's hint says it), so it's checked in the picture.
+        shot(app, "light-30-new-poem-ready")
+        app.typeText("Low Tide\n")
+        app.typeText("The harbor empties")
+        let title = (element(app, "poemTitle").value as? String) ?? ""
+        XCTAssertEqual(title, "Low Tide", "Return in the title should move to the poem")
+        let body = (element(app, "poemBody").value as? String) ?? ""
+        XCTAssertTrue(body.contains("The harbor empties"), "Typing after Return should go into the poem")
+        shot(app, "light-31-title-then-poem")
+    }
+
+    /// UX-5: the gutter key shows once, clears on Got it, and stays gone.
+    func testGutterTipShowsOnce() {
+        let app = launch("light", extra: ["-LNResetTips", "YES"])
+        let example = element(app, "seeExample")
+        XCTAssertTrue(example.waitForExistence(timeout: 10))
+        example.tap()
+        let gotIt = element(app, "tipGotIt")
+        XCTAssertTrue(gotIt.waitForExistence(timeout: 10), "The gutter tip should appear the first time numbers show")
+        shot(app, "light-32-gutter-tip")
+        gotIt.tap()
+        sleep(1)
+        XCTAssertFalse(gotIt.exists, "Got it should clear the tip")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        let card = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Low Tide'")).firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        card.tap()
+        XCTAssertTrue(element(app, "poemTitle").waitForExistence(timeout: 10))
+        sleep(1)
+        XCTAssertFalse(element(app, "tipGotIt").exists, "The tip should stay gone")
+    }
+
+    /// UX-2: How Lineation works opens from Settings and lists the hidden tools.
+    func testHowItWorksFromSettings() {
+        let app = launch("light", extra: ["-LNHideTips", "YES"])
+        XCTAssertTrue(element(app, "seeExample").waitForExistence(timeout: 10))
+        element(app, "seeExample").tap()
+        XCTAssertTrue(element(app, "poemTitle").waitForExistence(timeout: 10))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.buttons["Settings"].tap()
+        let how = element(app, "howItWorks")
+        XCTAssertTrue(how.waitForExistence(timeout: 10))
+        how.tap()
+        XCTAssertTrue(app.staticTexts["Margin"].waitForExistence(timeout: 5), "How it works should explain the margin")
+        shot(app, "light-33-how-it-works")
+        app.swipeUp()
+        shot(app, "light-34-how-it-works-lower")
+    }
+
+    /// Quick capture: a shortcut opens a new poem with the line in it, skipping the welcome, cursor in the poem.
+    func testQuickCaptureOpensNewPoem() {
+        let app = launch("light", extra: ["-LNHideTips", "YES", "-LNSimulateCapture", "A line arrives on the stairs"])
+        let body = element(app, "poemBody")
+        XCTAssertTrue(body.waitForExistence(timeout: 10), "Quick capture should open the editor")
+        XCTAssertFalse(element(app, "startWriting").exists, "Quick capture should skip the welcome")
+        XCTAssertTrue(((body.value as? String) ?? "").contains("A line arrives on the stairs"))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "The cursor should be in the poem")
+        shot(app, "light-40-quick-capture")
+    }
+
+    /// The reading view: whole poem, then line by line with words for every step.
+    func testReadingView() {
+        let app = launch("light", extra: ["-LNHideTips", "YES"])
+        XCTAssertTrue(element(app, "seeExample").waitForExistence(timeout: 10))
+        element(app, "seeExample").tap()
+        let read = element(app, "openReading")
+        XCTAssertTrue(read.waitForExistence(timeout: 10))
+        read.tap()
+        XCTAssertTrue(element(app, "closeReading").waitForExistence(timeout: 10), "Read should open the reading view")
+        sleep(1)
+        shot(app, "light-41-reading-whole")
+        app.buttons["Line by line"].tap()
+        let next = element(app, "readNext")
+        XCTAssertTrue(next.waitForExistence(timeout: 5), "Line by line should offer Next line")
+        next.tap()
+        next.tap()
+        sleep(1)
+        shot(app, "light-42-reading-line-by-line")
+        app.buttons["Whole poem"].tap()
+        element(app, "closeReading").tap()
+        XCTAssertTrue(element(app, "poemTitle").waitForExistence(timeout: 5))
+    }
+
+    /// Notebook covers: a description and a color, shown at the top of the notebook.
+    func testNotebookCover() {
+        let app = launch("light", extra: ["-LNHideTips", "YES"])
+        XCTAssertTrue(element(app, "seeExample").waitForExistence(timeout: 10))
+        element(app, "seeExample").tap()
+        XCTAssertTrue(element(app, "poemTitle").waitForExistence(timeout: 10))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        let menu = element(app, "notebooksMenu")
+        XCTAssertTrue(menu.waitForExistence(timeout: 10))
+        menu.tap()
+        app.buttons["New notebook\u{2026}"].tap()
+        let field = app.alerts.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.typeText("Harbor")
+        app.alerts.buttons["Create"].tap()
+        sleep(1)
+        menu.tap()
+        app.buttons["Edit this notebook\u{2026}"].tap()
+        let blurb = element(app, "notebookBlurb")
+        XCTAssertTrue(blurb.waitForExistence(timeout: 5), "Edit this notebook should open the edit sheet")
+        blurb.tap()
+        blurb.typeText("Poems written by the water")
+        app.buttons["Moss cover"].tap()
+        shot(app, "light-43-edit-notebook")
+        element(app, "notebookDone").tap()
+        sleep(1)
+        XCTAssertTrue(app.staticTexts["Poems written by the water"].waitForExistence(timeout: 5), "The description should show under the name")
+        shot(app, "light-44-notebook-cover")
+    }
 }
+

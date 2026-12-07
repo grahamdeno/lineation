@@ -9,6 +9,9 @@ struct PressRequest: Identifiable {
 }
 
 struct EditorView: View {
+    /// Set by quick capture: the next time this poem opens, the cursor goes straight into the poem.
+    @MainActor static var focusPoemFor: UUID?
+
     @Bindable var poem: Poem
     @Environment(\.modelContext) private var context
     @AppStorage("showSyllables") private var showSyllables = true
@@ -27,6 +30,17 @@ struct EditorView: View {
     @State private var keptNotice = false
     @State private var keyboardUp = false
     @State private var showMargin = false
+    @State private var showHowItWorks = false
+    @State private var reading = false
+    @FocusState private var titleFocused: Bool
+    /// Bumped to move the cursor into the poem (after Return in the title).
+    @State private var bodyFocus = 0
+    /// The last line discarded from the margin, so it can be brought back.
+    @State private var discarded: (line: String, index: Int)?
+    @AppStorage("tipGutterSeen") private var gutterTipSeen = false
+    @State private var gutterTipShown = false
+    @Environment(\.dynamicTypeSize) private var typeSize
+    private var hideTips: Bool { UserDefaults.standard.bool(forKey: "LNHideTips") }
 
     private var versionCount: Int { poem.versions.count }
     private var lineCount: Int { PoemText.lineCount(poem.body) }
@@ -40,8 +54,8 @@ struct EditorView: View {
         }
         if keptNotice {
             parts.append("Version kept")
-        } else if versionCount > 0 {
-            parts.append("Saved")
+        } else if lineCount > 0 || !PoemText.isBlank(poem.title) {
+            parts.append("Saved on this iPhone")
         }
         return parts.isEmpty ? "Start with a line. Return starts the next one." : parts.joined(separator: " · ")
     }
@@ -51,63 +65,14 @@ struct EditorView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 4) {
-                TextField("Title", text: $poem.title, prompt: Text("Title").foregroundStyle(Color.lnSecondary), axis: .vertical)
-                    .font(.poem(.title, weight: 500))
-                    .foregroundStyle(Color.lnText)
-                    .submitLabel(.next)
-                    .accessibilityIdentifier("poemTitle")
-                Text(status)
-                    .font(.footnote)
-                    .foregroundStyle(Color.lnSecondary)
-                    .contentTransition(.opacity)
-            }
-            .padding(.horizontal, 20)
-            .padding(.top, 4)
-            .padding(.bottom, 6)
-            .frame(maxWidth: .infinity, alignment: .leading)
+        sheets(mainContent)
+    }
 
-            if let form = poem.poemForm { formBar(form) }
-            if showSound && !keyboardUp { soundLegend }
-            if showHint { pressHint }
-
-            PoemTextView(text: $poem.body, selection: $selection,
-                         display: EditorDisplay(lineNumbers: showLineNumbers, syllables: showSyllables,
-                                                rhymes: showRhymes, sound: showSound),
-                         overrides: overrides.counts,
-                         onMoveToMargin: cutLine,
-                         onWords: { word, range in wordRequest = WordRequest(word: word, range: range) })
-                .accessibilityIdentifier("poemBody")
-                .frame(maxHeight: .infinity)
-
-            if showMargin && !poem.ghostLines.isEmpty { margin }
-
-            if !keyboardUp { bottomBar }
-        }
-        .background(Color.lnGround)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button("Press") { openPress() }
-                    .font(.headline)
-                    .disabled(lineCount == 0)
-                    .accessibilityIdentifier("openPress")
-                    .accessibilityHint("Typeset this poem as an image or PDF to share")
-            }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
-            withAnimation(.easeOut(duration: 0.2)) { keyboardUp = true }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-            withAnimation(.easeOut(duration: 0.2)) { keyboardUp = false }
-        }
-        .onChange(of: poem.body) {
-            poem.updatedAt = .now
-            VersionKeeper.save(poem, in: context, force: false)
-        }
-        .onChange(of: poem.title) { poem.updatedAt = .now }
-        .onDisappear(perform: leave)
+    /// Split from the body so the compiler can check each part in reasonable time.
+    private func sheets(_ content: some View) -> some View {
+        content
+        .sheet(isPresented: $showHowItWorks) { HowItWorksView(inSheet: true) }
+        .fullScreenCover(isPresented: $reading) { ReadingView(poem: poem) }
         .sheet(item: $press) { req in
             PressView(request: req, poem: poem)
         }
@@ -127,6 +92,103 @@ struct EditorView: View {
         .sheet(item: Binding(get: { fixLine.map { FixLine(line: $0) } }, set: { fixLine = $0?.line })) { item in
             FixSyllablesView(line: item.line)
                 .presentationDetents([.medium, .large])
+        }
+    }
+
+    private var mainContent: some View {
+        VStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 4) {
+                TextField("Title", text: $poem.title, prompt: Text("Title").foregroundStyle(Color.lnSecondary), axis: .vertical)
+                    .font(.poem(.title, weight: 500))
+                    .foregroundStyle(Color.lnText)
+                    .submitLabel(.next)
+                    .focused($titleFocused)
+                    .accessibilityIdentifier("poemTitle")
+                Text(status)
+                    .font(.footnote)
+                    .foregroundStyle(Color.lnSecondary)
+                    .contentTransition(.opacity)
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 4)
+            .padding(.bottom, 6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            if let form = poem.poemForm { formBar(form) }
+            if showSound && !keyboardUp { soundLegend }
+            if showHint { pressHint }
+            if showGutterTip { gutterTip }
+
+            PoemTextView(text: $poem.body, selection: $selection,
+                         display: EditorDisplay(lineNumbers: showLineNumbers, syllables: showSyllables,
+                                                rhymes: showRhymes, sound: showSound),
+                         overrides: overrides.counts,
+                         focusRequest: bodyFocus,
+                         onMoveToMargin: cutLine,
+                         onWords: { word, range in wordRequest = WordRequest(word: word, range: range) })
+                .accessibilityIdentifier("poemBody")
+                .frame(maxHeight: .infinity)
+
+            if showMargin && (!poem.ghostLines.isEmpty || discarded != nil) {
+                margin.transition(.opacity)
+            }
+
+            if !keyboardUp { bottomBar }
+        }
+        .background(Color.lnGround)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Read") { reading = true }
+                    .disabled(lineCount == 0)
+                    .accessibilityIdentifier("openReading")
+                    .accessibilityHint(lineCount == 0 ? "Write a line first" : "Shows the poem full screen, whole or one line at a time")
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Press") { openPress() }
+                    .font(.headline)
+                    .disabled(lineCount == 0)
+                    .accessibilityIdentifier("openPress")
+                    .accessibilityHint(lineCount == 0 ? "Write a line first, then press it" : "Typeset this poem as an image or PDF to share")
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            withAnimation(.easeOut(duration: 0.2)) { keyboardUp = true }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            withAnimation(.easeOut(duration: 0.2)) { keyboardUp = false }
+        }
+        .onChange(of: poem.body) {
+            poem.updatedAt = .now
+            VersionKeeper.save(poem, in: context, force: false)
+        }
+        .onChange(of: poem.title) {
+            // Return in the title moves to the poem instead of starting a second title line.
+            if poem.title.contains("\n") {
+                poem.title = poem.title.components(separatedBy: .newlines).joined(separator: " ")
+                    .trimmingCharacters(in: .whitespaces)
+                titleFocused = false
+                bodyFocus += 1
+            }
+            poem.updatedAt = .now
+        }
+        .task {
+            if Self.focusPoemFor == poem.id {
+                // Quick capture: straight to the line.
+                Self.focusPoemFor = nil
+                try? await Task.sleep(for: .milliseconds(450))
+                bodyFocus += 1
+                return
+            }
+            // A new poem opens ready to type: cursor in the title, keyboard up.
+            guard PoemText.isBlank(poem.title), PoemText.isBlank(poem.body) else { return }
+            try? await Task.sleep(for: .milliseconds(450))
+            titleFocused = true
+        }
+        .onChange(of: showGutterTip) { if showGutterTip { gutterTipShown = true } }
+        .onDisappear {
+            if gutterTipShown { gutterTipSeen = true }
+            leave()
         }
     }
 
@@ -183,18 +245,25 @@ struct EditorView: View {
     }
 
     private var pressHint: some View {
-        HStack(alignment: .center, spacing: 12) {
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                                                  : AnyLayout(HStackLayout(alignment: .center, spacing: 12))
+        return layout {
             Text("Happy with it? Press it into a page you can share.")
                 .font(.subheadline)
                 .foregroundStyle(Color.lnText)
+                .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Button("Press") { openPress() }
-                .font(.subheadline.weight(.semibold))
-                .frame(minHeight: 44)
-            Button("Not now") { pressHintDismissed = true }
-                .font(.subheadline)
-                .foregroundStyle(Color.lnSecondary)
-                .frame(minHeight: 44)
+                .padding(.top, typeSize.isAccessibilitySize ? 10 : 0)
+            HStack(spacing: 12) {
+                Button("Press") { openPress() }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.lnAccent)
+                    .buttonStyle(TextActionStyle())
+                Button("Not now") { pressHintDismissed = true }
+                    .font(.subheadline)
+                    .foregroundStyle(Color.lnSecondary)
+                    .buttonStyle(TextActionStyle())
+            }
         }
         .padding(.horizontal, 14)
         .background(RoundedRectangle(cornerRadius: 12).fill(Color.lnSurface))
@@ -204,38 +273,89 @@ struct EditorView: View {
         .transition(.opacity)
     }
 
+    /// The gutter key: a one-time tip, the first time numbers appear beside a poem.
+    private var showGutterTip: Bool {
+        !gutterTipSeen && !hideTips && lineCount > 0 && (showSyllables || showLineNumbers)
+    }
+
+    private var gutterTip: some View {
+        HStack(alignment: .center, spacing: 12) {
+            Text("The left numbers count lines; the right ones estimate syllables.")
+                .font(.subheadline)
+                .foregroundStyle(Color.lnText)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button("Got it") { gutterTipSeen = true }
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Color.lnAccent)
+                .buttonStyle(TextActionStyle())
+                .accessibilityIdentifier("tipGotIt")
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 4)
+        .background(RoundedRectangle(cornerRadius: 12).fill(Color.lnSurface))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.lnRule))
+        .contentShape(Rectangle())
+        .onTapGesture { gutterTipSeen = true }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 6)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("gutterTip")
+    }
+
     private var margin: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text("Margin")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Color.lnSecondary)
-                    .accessibilityAddTraits(.isHeader)
-                Spacer()
-                Text("Lines you moved out of the poem")
-                    .font(.footnote)
-                    .foregroundStyle(Color.lnSecondary)
+        let stacked = typeSize.isAccessibilitySize
+        return VStack(alignment: .leading, spacing: 6) {
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    marginTitle
+                    Spacer()
+                    marginNote
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    marginTitle
+                    marginNote
+                }
+            }
+            if let d = discarded {
+                HStack(spacing: 12) {
+                    Text("Discarded \u{201C}\(d.line)\u{201D}")
+                        .font(.footnote)
+                        .foregroundStyle(Color.lnSecondary)
+                        .lineLimit(2)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Button("Undo") { undoDiscard() }
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.lnAccent)
+                        .buttonStyle(TextActionStyle())
+                }
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(poem.ghostLines.enumerated()), id: \.offset) { i, line in
-                        HStack(alignment: .center, spacing: 12) {
+                        let row = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+                                          : AnyLayout(HStackLayout(alignment: .center, spacing: 12))
+                        row {
                             Text(line)
                                 .font(.poem(.callout, italic: true))
                                 .foregroundStyle(Color.lnText)
+                                .fixedSize(horizontal: false, vertical: true)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                            Button("Put back") { putBack(i) }
-                                .font(.subheadline.weight(.medium))
-                                .frame(minHeight: 44)
-                            Button("Discard") { poem.ghostLines.remove(at: i) }
-                                .font(.subheadline)
-                                .foregroundStyle(Color.lnSecondary)
-                                .frame(minHeight: 44)
+                            HStack(spacing: 12) {
+                                Button("Put back") { putBack(i) }
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundStyle(Color.lnAccent)
+                                    .buttonStyle(TextActionStyle())
+                                Button("Discard") { discard(i) }
+                                    .font(.subheadline)
+                                    .foregroundStyle(Color.lnSecondary)
+                                    .buttonStyle(TextActionStyle())
+                            }
                         }
                     }
                 }
             }
-            .frame(maxHeight: 160)
+            .frame(maxHeight: stacked ? 220 : 160)
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 10)
@@ -249,14 +369,15 @@ struct EditorView: View {
             NavigationLink {
                 VersionsView(poem: poem)
             } label: {
-                Label(versionCount == 1 ? "1 version" : "\(versionCount) versions", systemImage: "clock.arrow.circlepath")
+                Label(versionCount == 0 ? "Versions" : (versionCount == 1 ? "1 version" : "\(versionCount) versions"),
+                      systemImage: "clock.arrow.circlepath")
             }
             .buttonStyle(ChipStyle(selected: false))
             .accessibilityIdentifier("openVersions")
 
             if !poem.ghostLines.isEmpty {
                 Button {
-                    withAnimation { showMargin.toggle() }
+                    withAnimation(.easeOut(duration: 0.2)) { showMargin.toggle() }
                 } label: {
                     Label("Margin \(poem.ghostLines.count)", systemImage: "text.badge.minus")
                 }
@@ -266,7 +387,7 @@ struct EditorView: View {
             Menu {
                 Section("Show") {
                     Toggle("Line numbers", isOn: $showLineNumbers)
-                    Toggle("Syllable counts", isOn: $showSyllables)
+                    Toggle("Syllable counts (estimates)", isOn: $showSyllables)
                     Toggle("Rhyme letters", isOn: $showRhymes)
                     Toggle("Sound patterns", isOn: $showSound)
                 }
@@ -289,6 +410,9 @@ struct EditorView: View {
                         fixLine = PoemEditing.line(in: poem.body, at: selection.location)
                     }
                     Button("Keep this version") { keep() }
+                }
+                Section {
+                    Button("How the tools work") { showHowItWorks = true }
                 }
             } label: {
                 Label("Options", systemImage: "slider.horizontal.3")
@@ -319,7 +443,33 @@ struct EditorView: View {
         guard let result = PoemEditing.cutLine(from: poem.body, at: selection.location) else { return }
         poem.body = result.body
         poem.ghostLines.append(result.line)
+        discarded = nil
         showMargin = true
+    }
+
+    private var marginTitle: some View {
+        Text("Margin")
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(Color.lnSecondary)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private var marginNote: some View {
+        Text("Lines you moved out of the poem")
+            .font(.footnote)
+            .foregroundStyle(Color.lnSecondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func discard(_ index: Int) {
+        guard poem.ghostLines.indices.contains(index) else { return }
+        discarded = (poem.ghostLines.remove(at: index), index)
+    }
+
+    private func undoDiscard() {
+        guard let d = discarded else { return }
+        poem.ghostLines.insert(d.line, at: min(d.index, poem.ghostLines.count))
+        discarded = nil
     }
 
     private func putBack(_ index: Int) {
@@ -331,8 +481,9 @@ struct EditorView: View {
     private func keep() {
         VersionKeeper.save(poem, in: context, force: true, kept: true)
         keptNotice = true
+        AccessibilityNotification.Announcement("Version kept").post()
         Task {
-            try? await Task.sleep(for: .seconds(2))
+            try? await Task.sleep(for: .seconds(3))
             keptNotice = false
         }
     }

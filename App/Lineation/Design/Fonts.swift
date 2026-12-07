@@ -56,13 +56,30 @@ enum Fonts {
 }
 
 extension Font {
-    /// The poem typeface (Newsreader) for a Dynamic Type style.
+    /// The poem typeface (Newsreader) for a Dynamic Type style. Built with `relativeTo`, so it follows the person's
+    /// text size, including changes made while the app is open.
     static func poem(_ style: Font.TextStyle, weight: CGFloat = 400, italic: Bool = false) -> Font {
-        Font(Fonts.newsreader(style: Fonts.uiStyle(style), weight: weight, italic: italic) as CTFont)
+        let base = UIFont.preferredFont(forTextStyle: Fonts.uiStyle(style),
+                                        compatibleWith: UITraitCollection(preferredContentSizeCategory: .large)).pointSize
+        return Font.custom(italic ? Fonts.italicName : Fonts.regularName, size: base, relativeTo: style)
+            .weight(Fonts.weight(weight))
     }
 
-    /// The poem typeface at a fixed size, for display type like the welcome wordmark.
+    /// The poem typeface for display type like the welcome wordmark. Starts at `size` and grows with the text size.
     static func poem(size: CGFloat, weight: CGFloat = 400, italic: Bool = false) -> Font {
-        Font(Fonts.newsreader(size, weight: weight, italic: italic) as CTFont)
+        Font.custom(italic ? Fonts.italicName : Fonts.regularName, size: size, relativeTo: .largeTitle)
+            .weight(Fonts.weight(weight))
+    }
+}
+
+extension Fonts {
+    static func weight(_ w: CGFloat) -> Font.Weight {
+        switch w {
+        case ..<350: return .light
+        case ..<450: return .regular
+        case ..<550: return .medium
+        case ..<650: return .semibold
+        default: return .bold
+        }
     }
 }

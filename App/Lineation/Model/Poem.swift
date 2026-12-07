@@ -55,6 +55,11 @@ final class Notebook {
     var id: UUID = UUID()
     var name: String = ""
     var createdAt: Date = Date()
+    /// The cover color's name (NotebookCover raw value); empty means no color. Added 2026-12-07 with a default,
+    /// so existing notebooks open unchanged (a lightweight migration).
+    var coverName: String = ""
+    /// A short description shown under the notebook's name. Added 2026-12-07 with a default.
+    var blurb: String = ""
     @Relationship(deleteRule: .nullify, inverse: \Poem.notebook)
     var poems: [Poem] = []
 

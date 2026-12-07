@@ -58,6 +58,8 @@ Newest first. Refined decisions only, never Graham's own words. The full history
 
 | Date | Decision | Why |
 |---|---|---|
+| 2026-12-07 | 1.0 scope widened to include Epic 6b's quick capture (App Shortcuts), reading view and notebook covers; the Lock Screen and Home Screen widget waits for a separate go on its new bundle ID and App Group | Graham asked for the next most valuable work in this test build; a widget needs a permanent new bundle ID |
+| 2026-12-07 | UX audit fixes approved as proposed (four groups plus polish), with wording as written in docs/audit/findings.md; UX-18 moves to 1.1; merge and one test build approved for them | Graham's go to build everything through TestFlight |
 | 2026-11-30 | Playbook exception: build and put the app on Graham's phone without stopping for the usual gates; reviews and audits happen before release | Graham's call, to get the app into his hands |
 | 2026-11-30 | Repo created: public grahamdeno/lineation | No server, no data about real people; free Actions minutes |
 | 2026-11-30 | Name: Lineation | Clean on the App Store; craft term for line breaks |
@@ -69,7 +71,8 @@ Newest first. Refined decisions only, never Graham's own words. The full history
 
 ## Release scope
 
-- **1.0:** frozen 2026-12-03 as built (Epics 1 to 6) plus the pre-release fixes in docs/audit/findings.md.
+- **1.0:** frozen 2026-12-03 as built (Epics 1 to 6) plus the pre-release fixes in docs/audit/findings.md, plus the
+  UX audit fixes approved 2026-12-07 (UX-1 to UX-25 except UX-18 and UX-21).
 - **Purchases approved:** the unlock (2026-12-03): $5.99 one-time, Family Sharing, `com.grahamdeno.lineation.unlock`. Grok creates it. Lean: one non-consumable unlock at $5.99, Family Sharing on (confirmed at Stage 3).
   The app code uses the proposed Product ID `com.grahamdeno.lineation.unlock`; it is not created until Graham approves it.
 - **Go-aheads:** merge and test build under the 2026-11-30 exception.
@@ -158,10 +161,55 @@ Epics approved 2026-11-30. Stories are shaped (criteria, edge cases, mockups) in
 ### 6b. Epic: Quick capture and reading (next after 1.0, approved 2026-12-03)
 **Goal:** catch a line the moment it arrives, and read a poem the way it's meant to be read.
 
-- Quick capture: a Lock Screen and Home Screen widget and a Shortcuts action that open straight to a new line in
-  the current notebook. First in line after 1.0.
-- A reading view: the poem full screen with no editor, optionally one line at a time.
-- Notebook covers: a color and a short description for each notebook.
+**Status (2026-12-07):** stories 1 to 3 built for 1.0 on `feature/capture-reading`; story 4 waits for a go.
+
+1. **Quick capture.** As a writer, I want to start a poem from Siri, Spotlight, the Shortcuts app or the Action
+   button so that I can catch a line before it's gone.
+   - Given Lineation is closed, when I run Start a poem, then a new poem opens in the notebook I last used with the
+     cursor in the poem (`testQuickCaptureOpensNewPoem`).
+   - Given the shortcut passes a first line, then the poem starts with that line as text only, trimmed and capped at
+     2,000 characters (`testCapturedLineIsTidiedAndKeptAsText`).
+   - Given I've never opened the app, then the welcome is skipped (`testQuickCaptureOpensNewPoem`).
+2. **Reading view.** As a writer, I want to read a poem full screen, whole or one line at a time, so that I can
+   hear it the way a reader will.
+   - Given a poem with lines, when I tap Read, then the poem shows with its title and first-written date, my line
+     breaks kept and long lines wrapped with a hanging indent (`testReadingKeepsTheWritersLineBreaks`, `testReadingView`).
+   - Given Line by line, then Next line shows one more line, skipping stanza breaks, and Show all shows the rest;
+     every step is a word button and VoiceOver hears each new line (`testReadingView`).
+3. **Notebook covers.** As a writer, I want a short description and a cover color for each notebook so that my
+   notebooks feel like separate books.
+   - Given a notebook, when I choose Edit this notebook, then I can set its name, a description up to 140
+     characters and one of six cover colors or none (`testNotebookCover`).
+   - The cover color shows as a band with the name and description; color is never the only signal.
+   - Existing notebooks open unchanged: the two new fields have defaults (lightweight migration).
+4. **Widget (waiting).** A Lock Screen and Home Screen widget and a Control Center control that start a poem.
+   Needs a new bundle ID (`com.grahamdeno.lineation.widget`, permanent) and an App Group to share the notebook.
+
+### 6c. Epic: Reasons to return (approved 2026-12-07)
+**Goal:** give writers calm reasons to come back, make every workflow feel finished, and never punish a missed day.
+Mockups: [design canvas](https://claude.ai/artifact/RXJ51AwePjv29ZazghvtC4). Drawn from the 2026 Apple Design
+Award and App Store Award winners and indie apps (grug, (Not Boring) Camera, Tide Guide, Gravity, Note-Self).
+
+1. **Morning line (create).** A card at the top of All poems shows one public-domain line each morning with
+   Begin a poem from it and Another line. No streaks, counts or reminders; skipping changes nothing. Lines come
+   from a bundled shelf of public-domain poems (data only). A Home Screen version waits on the widget decision.
+2. **Kept lines (lists).** A Kept lines filter gathers margin lines and quick captures from every poem, newest
+   first. Once a week one older line returns to the top of that list, never as a notification, with Put it back
+   in the poem and Let it rest.
+3. **Draft replay (edit).** The Versions slider has a notch per version with a haptic tick, kept versions marked,
+   and Play the drafts, which steps through versions one a second; Reduce Motion steps without movement.
+4. **Wastebasket (delete).** Deleting a poem or notebook moves it to a Wastebasket for 30 days with every
+   version, with Undo at once and Restore later. Adds a deleted date to stored poems and notebooks (a migration:
+   Opus reviews, Graham approves before a build reaches anyone else).
+5. **Pull to press (share and learn).** The Press inks the poem line by line as a handle is pulled down, with a
+   click per line and a firm haptic when the page lands; Share now does the same with one tap. The first press
+   sets up paper, ink and typeface in place of a tour.
+6. **Paper through the day.** The page's paper shifts in four steps (dawn, day, dusk, night), in cool neutrals and ink blue with no browns (Graham, 2026-12-07). Off in Options;
+   Dark Mode always wins; every paper keeps AA contrast.
+7. **Stanza ornaments.** Space, dots, star, rule or fleuron between stanzas, drawn, in the reading view and on
+   pressed pages. The poem's text keeps its blank line, so export and versions don't change.
+8. **Your year in poems.** In December, a private anthology: cover, counts (never comparisons), contents in the
+   order written, Choose poems and Save as PDF. Free, like export.
 
 ### 7. Epic: Practice and play (1.2)
 **Goal:** reasons to start a poem and to come back.
@@ -190,6 +238,8 @@ Epics approved 2026-11-30. Stories are shaped (criteria, edge cases, mockups) in
 - Ordering a printed broadside or postcard. Needs a print partner, payments and shipping.
 
 ## Small follow-ups
+
+- 1.1: UX-18, a screen that explains when the notebook can't be opened, instead of closing.
 
 - None yet.
 

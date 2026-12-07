@@ -10,10 +10,24 @@ struct SettingsView: View {
     @State private var shareItem: ShareItem?
     @State private var showUnlock = false
     @State private var license: LicenseText?
+    @State private var exportFailed = false
+    @State private var confirmClear = false
+
+    private var versionText: String {
+        let info = Bundle.main.infoDictionary
+        let v = info?["CFBundleShortVersionString"] as? String ?? "?"
+        let b = info?["CFBundleVersion"] as? String ?? "?"
+        return "Lineation \(v) (\(b))"
+    }
 
     var body: some View {
         NavigationStack {
             Form {
+                Section {
+                    NavigationLink("How Lineation works") { HowItWorksView() }
+                        .accessibilityIdentifier("howItWorks")
+                }
+
                 Section {
                     TextField("Your name", text: $writerName, prompt: Text("Your name").foregroundStyle(Color.lnSecondary))
                         .textContentType(.name)
@@ -53,7 +67,7 @@ struct SettingsView: View {
                     if overrides.counts.isEmpty {
                         Text("No corrections yet.").foregroundStyle(Color.lnSecondary)
                     } else {
-                        Button("Clear my syllable corrections") { overrides.resetAll() }
+                        Button("Clear my syllable corrections", role: .destructive) { confirmClear = true }
                     }
                 } header: {
                     Text("Syllable counts")
@@ -78,6 +92,8 @@ struct SettingsView: View {
                         .foregroundStyle(Color.lnSecondary)
                 } header: {
                     Text("Privacy")
+                } footer: {
+                    Text(versionText)
                 }
             }
             .scrollContentBackground(.hidden)
@@ -86,6 +102,17 @@ struct SettingsView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .sheet(item: $shareItem) { ShareSheet(items: [$0.url]) }
+            .alert("Couldn't make the export", isPresented: $exportFailed) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text("The file couldn't be written. Free up some space on this iPhone, then try again. Your poems are safe.")
+            }
+            .confirmationDialog("Clear your syllable corrections?", isPresented: $confirmClear, titleVisibility: .visible) {
+                Button("Clear corrections", role: .destructive) { overrides.resetAll() }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Counts go back to the dictionary's estimates. Your poems don't change.")
+            }
             .sheet(isPresented: $showUnlock) { UnlockView().presentationDetents([.medium]) }
             .sheet(item: $license) { item in
                 NavigationStack {
@@ -106,6 +133,8 @@ struct SettingsView: View {
         let text = NotebookExport.text(entries)
         if let url = try? NotebookExport.temporaryFile(named: "Lineation notebook.txt", data: Data(text.utf8)) {
             shareItem = ShareItem(url: url)
+        } else {
+            exportFailed = true
         }
     }
 }
