@@ -81,7 +81,7 @@ final class AuditUITests: XCTestCase {
         guard wait("poemTitle", "editor opens") else { return }
         time("start-to-editor", since: t1)
         step("J1-02-editor-new", audit: true)
-        check(app.keyboards.firstMatch.exists, "J1 new poem opens with the keyboard up (a place to type)")
+        check(app.keyboards.firstMatch.waitForExistence(timeout: 3), "J1 new poem opens with the keyboard up (a place to type)")
 
         let title = el("poemTitle")
         title.tap()

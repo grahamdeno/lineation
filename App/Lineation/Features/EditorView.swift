@@ -42,6 +42,8 @@ struct EditorView: View {
     @AppStorage("tipGutterSeen") private var gutterTipSeen = false
     @State private var gutterTipShown = false
     @Environment(\.dynamicTypeSize) private var typeSize
+    /// Accessibility text sizes.
+    private var big: Bool { typeSize.isAccessibilitySize }
     private var hideTips: Bool { UserDefaults.standard.bool(forKey: "LNHideTips") }
 
     private var versionCount: Int { poem.versions.count }
@@ -104,13 +106,17 @@ struct EditorView: View {
                 TextField("Title", text: $poem.title, prompt: Text("Title").foregroundStyle(Color.lnSecondary), axis: .vertical)
                     .font(.poem(.title, weight: 500))
                     .foregroundStyle(Color.lnText)
+                    .lineLimit(1...(big ? 2 : 4))
                     .submitLabel(.next)
                     .focused($titleFocused)
                     .accessibilityIdentifier("poemTitle")
-                Text(status)
-                    .font(.footnote)
-                    .foregroundStyle(Color.lnSecondary)
-                    .contentTransition(.opacity)
+                // At the largest sizes the status hides while typing, so the poem and title both keep their room.
+                if !(big && keyboardUp) {
+                    Text(status)
+                        .font(.footnote)
+                        .foregroundStyle(Color.lnSecondary)
+                        .contentTransition(.opacity)
+                }
             }
             .padding(.horizontal, 20)
             .padding(.top, 4)
@@ -132,7 +138,7 @@ struct EditorView: View {
                          onMoveToMargin: cutLine,
                          onWords: { word, range in wordRequest = WordRequest(word: word, range: range) })
                 .accessibilityIdentifier("poemBody")
-                .frame(minHeight: typeSize.isAccessibilitySize ? 200 : 140, maxHeight: .infinity)
+                .frame(minHeight: big ? (keyboardUp ? 110 : 200) : 140, maxHeight: .infinity)
 
             if showMargin && (!poem.ghostLines.isEmpty || discarded != nil) {
                 margin.transition(.opacity)
@@ -378,7 +384,9 @@ struct EditorView: View {
     private var bottomBar: some View {
         Group {
             if typeSize.isAccessibilitySize {
-                ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 8) { barItems } }
+                // Two equal word buttons; the margin is reached from Options, so nothing sits off screen.
+                HStack(spacing: 8) { barItems }
+                    .labelStyle(.titleOnly)
             } else {
                 FlowLayout(spacing: 8) { barItems }
             }
@@ -401,7 +409,7 @@ struct EditorView: View {
             .buttonStyle(ChipStyle(selected: false))
             .accessibilityIdentifier("openVersions")
 
-            if !poem.ghostLines.isEmpty {
+            if !poem.ghostLines.isEmpty && !typeSize.isAccessibilitySize {
                 Button {
                     withAnimation(.easeOut(duration: 0.2)) { showMargin.toggle() }
                 } label: {
@@ -411,6 +419,11 @@ struct EditorView: View {
             }
 
             Menu {
+                if !poem.ghostLines.isEmpty && typeSize.isAccessibilitySize {
+                    Button(showMargin ? "Hide the margin" : "Show the margin (\(poem.ghostLines.count))") {
+                        showMargin.toggle()
+                    }
+                }
                 Section("Show") {
                     Toggle("Line numbers", isOn: $showLineNumbers)
                     Toggle("Syllable counts (estimates)", isOn: $showSyllables)

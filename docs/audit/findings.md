@@ -124,3 +124,13 @@ scroll in the walk.
 
 **Known false alarms (checked on the pictures):** contrast on toolbar Read, Press and Close (Liquid Glass; also Read
 and Press are disabled on an empty poem), on New poem (white on #17171A), and on the style labels over thumbnails.
+
+## UX audit run 3, big-text rerun: run 47890444637 (main at e1cde1f), 2026-12-07
+
+| # | Sev | Where | What a person sees | Fix | Status |
+|---|---|---|---|---|---|
+| UX-28 | 3 | Editor at Accessibility XXXL, typing (big-text J2-01) | With the keyboard up the title is cut off at the top and the poem's lines overlap the three-line status | Status hides while typing at accessibility sizes; the title keeps at most two lines; the poem's minimum shrinks while the keyboard is up | Fixed on `fix/xxxl-editor`; confirm in run 4 |
+| UX-29 | 2 | Editor bottom bar at Accessibility XXXL (big-text J2-04) | Only Versions shows; Margin and Options are off the right edge with their words cut off | At accessibility sizes the bar is two word buttons, Versions and Options; the margin opens from Options | Fixed on `fix/xxxl-editor`; confirm in run 4 |
+
+**Test-side:** this rerun used the walk from before #12, so Restore purchases again stopped it. The keyboard check now
+waits up to 3 seconds, since at XXXL the editor opens a little later. Small-phone was cancelled by GitHub again.
