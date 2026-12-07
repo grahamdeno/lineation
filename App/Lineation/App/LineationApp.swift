@@ -65,7 +65,9 @@ struct RootView: View {
 
     init() {
         let d = UserDefaults.standard
-        _showWelcome = State(initialValue: !d.bool(forKey: "hasSeenWelcome") || d.bool(forKey: "LNShowWelcome"))
+        // A shortcut that launched the app means the person already knows it: no welcome.
+        let capturing = QuickCapture.shared.pending != nil || d.string(forKey: "LNSimulateCapture") != nil
+        _showWelcome = State(initialValue: !capturing && (!d.bool(forKey: "hasSeenWelcome") || d.bool(forKey: "LNShowWelcome")))
     }
 
     var body: some View {
@@ -76,6 +78,11 @@ struct RootView: View {
                 if showWelcome {
                     hasSeenWelcome = true
                     showWelcome = false
+                    // If the welcome was still sliding in, dismiss it again once it has landed.
+                    Task {
+                        try? await Task.sleep(for: .milliseconds(600))
+                        showWelcome = false
+                    }
                 }
             }
             .onAppear {
