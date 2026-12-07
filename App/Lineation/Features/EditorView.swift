@@ -65,6 +65,37 @@ struct EditorView: View {
     }
 
     var body: some View {
+        sheets(mainContent)
+    }
+
+    /// Split from the body so the compiler can check each part in reasonable time.
+    private func sheets(_ content: some View) -> some View {
+        content
+        .sheet(isPresented: $showHowItWorks) { HowItWorksView(inSheet: true) }
+        .fullScreenCover(isPresented: $reading) { ReadingView(poem: poem) }
+        .sheet(item: $press) { req in
+            PressView(request: req, poem: poem)
+        }
+        .sheet(item: $wordRequest) { req in
+            WordsView(word: req.word) { replacement in replaceWord(req, with: replacement) }
+                .presentationDetents([.medium, .large])
+        }
+        .sheet(isPresented: $showScansion) {
+            ScansionView(lines: PoemText.lines(poem.body).filter { !$0.isStanzaBreak }.map(\.text),
+                         overrides: overrides.counts)
+        }
+        .sheet(isPresented: $showFormGuide) {
+            if let form = poem.poemForm {
+                FormGuideView(form: form, poem: poem, overrides: overrides.counts)
+            }
+        }
+        .sheet(item: Binding(get: { fixLine.map { FixLine(line: $0) } }, set: { fixLine = $0?.line })) { item in
+            FixSyllablesView(line: item.line)
+                .presentationDetents([.medium, .large])
+        }
+    }
+
+    private var mainContent: some View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 4) {
                 TextField("Title", text: $poem.title, prompt: Text("Title").foregroundStyle(Color.lnSecondary), axis: .vertical)
@@ -158,28 +189,6 @@ struct EditorView: View {
         .onDisappear {
             if gutterTipShown { gutterTipSeen = true }
             leave()
-        }
-        .sheet(isPresented: $showHowItWorks) { HowItWorksView(inSheet: true) }
-        .fullScreenCover(isPresented: $reading) { ReadingView(poem: poem) }
-        .sheet(item: $press) { req in
-            PressView(request: req, poem: poem)
-        }
-        .sheet(item: $wordRequest) { req in
-            WordsView(word: req.word) { replacement in replaceWord(req, with: replacement) }
-                .presentationDetents([.medium, .large])
-        }
-        .sheet(isPresented: $showScansion) {
-            ScansionView(lines: PoemText.lines(poem.body).filter { !$0.isStanzaBreak }.map(\.text),
-                         overrides: overrides.counts)
-        }
-        .sheet(isPresented: $showFormGuide) {
-            if let form = poem.poemForm {
-                FormGuideView(form: form, poem: poem, overrides: overrides.counts)
-            }
-        }
-        .sheet(item: Binding(get: { fixLine.map { FixLine(line: $0) } }, set: { fixLine = $0?.line })) { item in
-            FixSyllablesView(line: item.line)
-                .presentationDetents([.medium, .large])
         }
     }
 

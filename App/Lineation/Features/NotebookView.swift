@@ -66,6 +66,12 @@ struct NotebookView: View {
 
     var body: some View {
         NavigationStack(path: $path) {
+            events(presentations(dialogs(page)))
+        }
+    }
+
+    // The body is split up so the compiler can check each part in reasonable time.
+    private var page: some View {
             Group {
                 if poems.isEmpty {
                     emptyPage
@@ -82,6 +88,15 @@ struct NotebookView: View {
                     Button("Settings") { showSettings = true }
                 }
             }
+            .safeAreaInset(edge: .bottom) {
+                if !poems.isEmpty {
+                    newPoemButton.padding(.bottom, 8)
+                }
+            }
+    }
+
+    private func dialogs(_ content: some View) -> some View {
+        content
             .alert(naming == .rename ? "Rename notebook" : "New notebook",
                    isPresented: Binding(get: { naming != nil }, set: { if !$0 { naming = nil } })) {
                 TextField("Name", text: $nameDraft)
@@ -105,16 +120,6 @@ struct NotebookView: View {
                 Button("New notebook\u{2026}") { pendingMove = moving; startNaming(.new) }
                 Button("Cancel", role: .cancel) { moving = nil }
             }
-            .safeAreaInset(edge: .bottom) {
-                if !poems.isEmpty {
-                    newPoemButton.padding(.bottom, 8)
-                }
-            }
-            .sheet(isPresented: $showSettings) { SettingsView() }
-            .fullScreenCover(item: $reading) { ReadingView(poem: $0) }
-            .sheet(item: $editingNotebook) { nb in
-                NotebookEditView(notebook: nb, otherNames: notebooks.filter { $0.id != nb.id }.map(\.name))
-            }
             .confirmationDialog("Delete this poem and all its versions?",
                                 isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
                                 titleVisibility: .visible) {
@@ -126,6 +131,19 @@ struct NotebookView: View {
             } message: {
                 Text("This can't be undone. Export your notebook in Settings first if you want a copy.")
             }
+    }
+
+    private func presentations(_ content: some View) -> some View {
+        content
+            .sheet(isPresented: $showSettings) { SettingsView() }
+            .fullScreenCover(item: $reading) { ReadingView(poem: $0) }
+            .sheet(item: $editingNotebook) { nb in
+                NotebookEditView(notebook: nb, otherNames: notebooks.filter { $0.id != nb.id }.map(\.name))
+            }
+    }
+
+    private func events(_ content: some View) -> some View {
+        content
             .onChange(of: hasSeenWelcome) {
                 if !hasSeenWelcome { showSettings = false }
             }
@@ -142,7 +160,6 @@ struct NotebookView: View {
                 case .example: openExample()
                 }
             }
-        }
     }
 
     private var list: some View {
