@@ -247,3 +247,5 @@ Fail sounds like "a social app for poetry" or "a reading app".
 | Date | Commit | Result |
 |---|---|---|
 | 2026-12-07 | audit/ux-1.0 (run 47843171399) | Code and first-use review: UX-1 to UX-21. Walk: 69 pictures in five configs; stopped at iOS 26's delete popover in every config (test-side, fixed). Found UX-22 to UX-25. Four findings at severity 3 before the walk, five after. |
+| 2026-12-07 | main at 7c20c32 (run 47871908613) | Dark all passed; light 51 passed, 7 test-side; big-text found UX-26 (fixed in #11); small-phone cancelled by GitHub. |
+| 2026-12-07 | main at e1cde1f (run 3, started) | First walk of Plum ink and Epic 6c. |

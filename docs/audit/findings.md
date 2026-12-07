@@ -94,3 +94,17 @@ Big-text finished; Pro still running; small-phone cancelled by GitHub (runner ca
 
 **Test-side:** Discard was off screen at XXXL, which stopped the walk; it now taps Discard only when it's on screen.
 The system's Options menu breaks "Line numbers" mid-word at XXXL; that menu is drawn by iOS (noted, not ours to fix).
+
+## UX audit run 2, complete: run 47871908613 (main at 7c20c32), 2026-12-07
+
+- **default-dark:** every check passed (J1 to J7, J9). UX-1 confirmed fixed.
+- **default-light:** 51 checks passed. The 7 that failed are test-side: after searching for the Russian poem the walk's
+  Cancel left the search active, so the Japanese, long-title and long-word poems weren't in the filtered list, and the
+  next taps (Notebooks, Options) missed; the iOS 26 Form picker inside the Options menu isn't reachable by name
+  ("Villanelle"). Both are fixed in the walk for run 3.
+- **big-text:** found UX-26 (above), fixed in #11.
+- **small-phone:** cancelled by GitHub (no Mac runner free). Covered in run 3.
+- **Timings:** launch to welcome 8 to 9 seconds on a cold simulator; editor opens in about 5; the Press and Settings
+  open in about 4.5; 310 poems load in about 10 seconds on a cold simulator, search typing 7.
+- **Fixed and confirmed by pictures:** UX-1, UX-4, UX-5, UX-6, UX-10, UX-23, UX-24. Plum ink (#11) changes every
+  screen's colors, so contrast and the remaining confirmations come from run 3.

@@ -333,8 +333,10 @@ final class AuditUITests: XCTestCase {
             time("search-typed", since: ts)
             sleep(1)
             step("J8-03-search-russian")
+            // Clear the search text first, then leave the search, so the full list comes back.
+            if search.buttons["Clear text"].exists { search.buttons["Clear text"].tap() }
             if app.buttons["Cancel"].exists { app.buttons["Cancel"].firstMatch.tap() }
-            else if search.buttons.firstMatch.exists { search.buttons.firstMatch.tap() }
+            else if app.buttons["Close"].exists { app.buttons["Close"].firstMatch.tap() }
             if app.keyboards.firstMatch.exists { app.keyboards.buttons.element(boundBy: app.keyboards.buttons.count - 1).tap() }
             sleep(1)
         }
