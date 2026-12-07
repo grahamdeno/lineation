@@ -22,6 +22,7 @@ Anything below uploads a build or changes something live. Check this list before
 | Running `testflight.yml` by hand | Same upload; with `dry_run` on it archives and signs but uploads nothing | Test build (dry run: none) |
 | Running `pages.yml` (by hand only) | Deploys `site/` to lineation.tangomike.app | Ship |
 | `build.yml` on pull requests and `main` | Privacy guard, build and unit tests on a simulator. Uploads nothing | None |
+| Running `build.yml` by hand with `audit` on | The UI/UX audit walk on three simulators (`AuditUITests`). Uploads nothing | None |
 
 Everything not listed here uploads and deploys nothing. If you find a trigger that isn't listed, stop and add it.
 
