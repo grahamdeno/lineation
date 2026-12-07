@@ -211,7 +211,7 @@ final class AuditUITests: XCTestCase {
         var tries = 0
         while !app.buttons["Restore purchases"].isHittable && tries < 4 { app.swipeUp(); tries += 1 }
         check(app.buttons["Restore purchases"].exists, "J9 Restore purchases is findable in Settings")
-        let help = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'how' OR label CONTAINS[c] 'welcome' OR label CONTAINS[c] 'tips'")).firstMatch
+        let help = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] 'how lineation works'")).firstMatch
         check(help.exists, "J11 Settings has a way to learn how Lineation works, inside the app")
 
         if app.buttons["Unlock every style and typeface"].exists {
@@ -346,6 +346,9 @@ final class AuditUITests: XCTestCase {
 
         for (title, name) in [("جزر", "arabic"), ("Word", "long-word"), ("The longest title", "long-title"), ("干潮", "japanese")] {
             let card = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
+            // On a small screen the cards at the top push poems below the fold: scroll until it shows.
+            var looks = 0
+            while !(card.exists && card.isHittable) && looks < 5 { app.swipeUp(); looks += 1 }
             if card.waitForExistence(timeout: 3) {
                 card.tap()
                 if wait("poemTitle", "\(name) poem opens") {
