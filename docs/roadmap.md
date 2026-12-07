@@ -58,6 +58,7 @@ Newest first. Refined decisions only, never Graham's own words. The full history
 
 | Date | Decision | Why |
 |---|---|---|
+| 2026-12-07 | 1.0 scope widened to include Epic 6b's quick capture (App Shortcuts), reading view and notebook covers; the Lock Screen and Home Screen widget waits for a separate go on its new bundle ID and App Group | Graham asked for the next most valuable work in this test build; a widget needs a permanent new bundle ID |
 | 2026-12-07 | UX audit fixes approved as proposed (four groups plus polish), with wording as written in docs/audit/findings.md; UX-18 moves to 1.1; merge and one test build approved for them | Graham's go to build everything through TestFlight |
 | 2026-11-30 | Playbook exception: build and put the app on Graham's phone without stopping for the usual gates; reviews and audits happen before release | Graham's call, to get the app into his hands |
 | 2026-11-30 | Repo created: public grahamdeno/lineation | No server, no data about real people; free Actions minutes |
@@ -160,10 +161,29 @@ Epics approved 2026-11-30. Stories are shaped (criteria, edge cases, mockups) in
 ### 6b. Epic: Quick capture and reading (next after 1.0, approved 2026-12-03)
 **Goal:** catch a line the moment it arrives, and read a poem the way it's meant to be read.
 
-- Quick capture: a Lock Screen and Home Screen widget and a Shortcuts action that open straight to a new line in
-  the current notebook. First in line after 1.0.
-- A reading view: the poem full screen with no editor, optionally one line at a time.
-- Notebook covers: a color and a short description for each notebook.
+**Status (2026-12-07):** stories 1 to 3 built for 1.0 on `feature/capture-reading`; story 4 waits for a go.
+
+1. **Quick capture.** As a writer, I want to start a poem from Siri, Spotlight, the Shortcuts app or the Action
+   button so that I can catch a line before it's gone.
+   - Given Lineation is closed, when I run Start a poem, then a new poem opens in the notebook I last used with the
+     cursor in the poem (`testQuickCaptureOpensNewPoem`).
+   - Given the shortcut passes a first line, then the poem starts with that line as text only, trimmed and capped at
+     2,000 characters (`testCapturedLineIsTidiedAndKeptAsText`).
+   - Given I've never opened the app, then the welcome is skipped (`testQuickCaptureOpensNewPoem`).
+2. **Reading view.** As a writer, I want to read a poem full screen, whole or one line at a time, so that I can
+   hear it the way a reader will.
+   - Given a poem with lines, when I tap Read, then the poem shows with its title and first-written date, my line
+     breaks kept and long lines wrapped with a hanging indent (`testReadingKeepsTheWritersLineBreaks`, `testReadingView`).
+   - Given Line by line, then Next line shows one more line, skipping stanza breaks, and Show all shows the rest;
+     every step is a word button and VoiceOver hears each new line (`testReadingView`).
+3. **Notebook covers.** As a writer, I want a short description and a cover color for each notebook so that my
+   notebooks feel like separate books.
+   - Given a notebook, when I choose Edit this notebook, then I can set its name, a description up to 140
+     characters and one of six cover colors or none (`testNotebookCover`).
+   - The cover color shows as a band with the name and description; color is never the only signal.
+   - Existing notebooks open unchanged: the two new fields have defaults (lightweight migration).
+4. **Widget (waiting).** A Lock Screen and Home Screen widget and a Control Center control that start a poem.
+   Needs a new bundle ID (`com.grahamdeno.lineation.widget`, permanent) and an App Group to share the notebook.
 
 ### 7. Epic: Practice and play (1.2)
 **Goal:** reasons to start a poem and to come back.

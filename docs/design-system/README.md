@@ -10,6 +10,8 @@ around them uses a plain sans. Values live in [tokens.json](tokens.json). The ap
   number.
 - Poems and pressed cards are set in Newsreader (Open Font License, bundled). The interface uses the system font, which scales with Dynamic Type.
 - One accent color, printer's red, for primary actions and the rule on pressed cards. Color is never the only signal.
+- Notebook covers use six muted cloth tones (Linen, Slate, Moss, Ochre, Plum, Ink, in `NotebookCover`). They're
+  decoration, never a control, and always shown with the notebook's name.
 - Actions are words. An icon-only control has a word alternative and a VoiceOver label.
 - No guilt mechanics: no streaks, nagging or counts of days missed.
 - Text grows to the largest Dynamic Type size without clipping. Targets are at least 44 by 44 points.
