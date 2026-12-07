@@ -134,3 +134,17 @@ and Press are disabled on an empty poem), on New poem (white on #17171A), and on
 
 **Test-side:** this rerun used the walk from before #12, so Restore purchases again stopped it. The keyboard check now
 waits up to 3 seconds, since at XXXL the editor opens a little later. Small-phone was cancelled by GitHub again.
+
+## UX audit run 4: run 47906985199 (main after #13), 2026-12-07
+
+- **Pro iPhone (light, dark, Press looks):** all three tests completed with no stops; 51 checks passed. The 8 that
+  failed are test-side (poems below the fold, the help row looked up by the wrong element type, the old Ochre cover
+  name), fixed in #14 and this PR.
+- **Small phone:** 22 passed; the 5 failures were the same test-side ones.
+- **Big-text:** the simulator timed out launching the app (no checks ran); walk run 5 covers it.
+- Plum ink holds AA on the new screens; remaining contrast flags are the known Liquid Glass false alarms.
+
+| # | Sev | Where | What a person sees | Fix | Status |
+|---|---|---|---|---|---|
+| UX-30 | 2 | Unlock sheet (J6-02, J9-04) | The sheet opens half height, so its text and buttons run below the fold with no way to make it taller | The sheet can be pulled up to full height | Fixed on `fix/run4-polish` |
+| UX-31 | 2 | Form guide and Scansion sections (C-02) | Section headings and the note use the system gray, just under AA on our page | Headings and notes in the secondary text color | Fixed on `fix/run4-polish` |

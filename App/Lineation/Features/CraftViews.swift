@@ -262,12 +262,12 @@ struct FormGuideView: View {
                         }
                     }
                 } footer: {
-                    Text("Line counts and rhymes are checked; syllables are estimates.")
+                    Text("Line counts and rhymes are checked; syllables are estimates.").foregroundStyle(Color.lnSecondary)
                 }
                 .listRowBackground(Color.lnSurface)
 
                 if !notes.isEmpty {
-                    Section("To look at") {
+                    Section(header: SectionLabel("To look at")) {
                         ForEach(Array(notes.enumerated()), id: \.offset) { _, n in
                             Text("Line \(n.line): \(n.text)").font(.subheadline)
                         }
@@ -276,7 +276,7 @@ struct FormGuideView: View {
                 }
 
                 if form == .sestina, current.count >= 6 {
-                    Section("End words, stanza by stanza") {
+                    Section(header: SectionLabel("End words, stanza by stanza")) {
                         let ends = current.prefix(6).map { RhymeScheme.lastWord($0) ?? "?" }
                         ForEach(Array(PoemForm.sestinaOrder.enumerated()), id: \.offset) { i, order in
                             Text("Stanza \(i + 2): " + order.map { ends[$0 - 1] }.joined(separator: ", "))
@@ -289,7 +289,7 @@ struct FormGuideView: View {
 
                 ForEach(Array(form.stanzas.enumerated()), id: \.offset) { s, size in
                     let start = form.stanzas.prefix(s).reduce(0, +)
-                    Section("Stanza \(s + 1)") {
+                    Section(header: SectionLabel("Stanza \(s + 1)")) {
                         ForEach(0..<size, id: \.self) { j in
                             let i = start + j
                             HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -335,4 +335,11 @@ struct FormGuideView: View {
         }
         return "Empty"
     }
+}
+
+/// A list section heading in the readable secondary gray (the system's default gray is too faint on our page).
+struct SectionLabel: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+    var body: some View { Text(text).foregroundStyle(Color.lnSecondary) }
 }

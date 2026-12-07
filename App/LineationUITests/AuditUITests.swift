@@ -455,7 +455,7 @@ final class AuditUITests: XCTestCase {
         step("R-05-edit-notebook", audit: true)
         el("notebookBlurb").tap()
         el("notebookBlurb").typeText("Poems written by the water")
-        tapButton("Ochre cover")
+        tapButton("Sea cover")
         tap("notebookDone", "Done")
         sleep(1)
         step("R-06-notebook-cover", audit: true)
