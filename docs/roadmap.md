@@ -185,6 +185,32 @@ Epics approved 2026-11-30. Stories are shaped (criteria, edge cases, mockups) in
 4. **Widget (waiting).** A Lock Screen and Home Screen widget and a Control Center control that start a poem.
    Needs a new bundle ID (`com.grahamdeno.lineation.widget`, permanent) and an App Group to share the notebook.
 
+### 6c. Epic: Reasons to return (approved 2026-12-07)
+**Goal:** give writers calm reasons to come back, make every workflow feel finished, and never punish a missed day.
+Mockups: [design canvas](https://claude.ai/artifact/RXJ51AwePjv29ZazghvtC4). Drawn from the 2026 Apple Design
+Award and App Store Award winners and indie apps (grug, (Not Boring) Camera, Tide Guide, Gravity, Note-Self).
+
+1. **Morning line (create).** A card at the top of All poems shows one public-domain line each morning with
+   Begin a poem from it and Another line. No streaks, counts or reminders; skipping changes nothing. Lines come
+   from a bundled shelf of public-domain poems (data only). A Home Screen version waits on the widget decision.
+2. **Kept lines (lists).** A Kept lines filter gathers margin lines and quick captures from every poem, newest
+   first. Once a week one older line returns to the top of that list, never as a notification, with Put it back
+   in the poem and Let it rest.
+3. **Draft replay (edit).** The Versions slider has a notch per version with a haptic tick, kept versions marked,
+   and Play the drafts, which steps through versions one a second; Reduce Motion steps without movement.
+4. **Wastebasket (delete).** Deleting a poem or notebook moves it to a Wastebasket for 30 days with every
+   version, with Undo at once and Restore later. Adds a deleted date to stored poems and notebooks (a migration:
+   Opus reviews, Graham approves before a build reaches anyone else).
+5. **Pull to press (share and learn).** The Press inks the poem line by line as a handle is pulled down, with a
+   click per line and a firm haptic when the page lands; Share now does the same with one tap. The first press
+   sets up paper, ink and typeface in place of a tour.
+6. **Paper through the day.** The page's paper shifts in four steps (dawn, day, dusk, lamplight). Off in Options;
+   Dark Mode always wins; every paper keeps AA contrast.
+7. **Stanza ornaments.** Space, dots, star, rule or fleuron between stanzas, drawn, in the reading view and on
+   pressed pages. The poem's text keeps its blank line, so export and versions don't change.
+8. **Your year in poems.** In December, a private anthology: cover, counts (never comparisons), contents in the
+   order written, Choose poems and Save as PDF. Free, like export.
+
 ### 7. Epic: Practice and play (1.2)
 **Goal:** reasons to start a poem and to come back.
 
