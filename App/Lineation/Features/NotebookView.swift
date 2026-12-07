@@ -179,11 +179,7 @@ struct NotebookView: View {
                 .listRowSeparator(.hidden)
             }
 
-            if filter == .all && search.isEmpty && current == nil {
-                if showAnthologyCard { anthologyCard }
-                if morningLinesOn { morningCard }
-                if let item = resurfaced { resurfacedCard(item) }
-            }
+            topCards
             if filter == .kept {
                 keptSection
             } else if shown.isEmpty {
@@ -237,6 +233,15 @@ struct NotebookView: View {
     }
 
     // MARK: Morning line, kept lines and the year in poems
+
+    /// The cards at the top of All poems. Split out so the list type-checks in reasonable time.
+    @ViewBuilder private var topCards: some View {
+        if filter == .all && search.isEmpty && current == nil {
+            if showAnthologyCard { anthologyCard }
+            if morningLinesOn { morningCard }
+            if let item = resurfaced { resurfacedCard(item) }
+        }
+    }
 
     private var todaysLine: MorningLines.Line {
         let today = MorningLines.dayKey(.now)
