@@ -1,0 +1,97 @@
+import SwiftUI
+
+/// A notebook's name, a short description and a cover color.
+struct NotebookEditView: View {
+    @Bindable var notebook: Notebook
+    /// Other notebooks' names, so two can't share one.
+    let otherNames: [String]
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+    @State private var blurb = ""
+    @State private var cover = ""
+
+    static let blurbLimit = 140
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Name") {
+                    TextField("Name", text: $name, prompt: Text("Name").foregroundStyle(Color.lnSecondary))
+                        .accessibilityIdentifier("notebookName")
+                }
+                Section {
+                    TextField("Description", text: $blurb,
+                              prompt: Text("A line about what goes here").foregroundStyle(Color.lnSecondary),
+                              axis: .vertical)
+                        .lineLimit(2...5)
+                        .accessibilityIdentifier("notebookBlurb")
+                        .onChange(of: blurb) {
+                            if blurb.count > Self.blurbLimit { blurb = String(blurb.prefix(Self.blurbLimit)) }
+                        }
+                } header: {
+                    Text("Description")
+                } footer: {
+                    Text("\(blurb.count) of \(Self.blurbLimit) characters. Shown under the notebook's name.")
+                }
+                Section {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 88), spacing: 12)], spacing: 12) {
+                        coverChoice("", title: "None", color: .clear)
+                        ForEach(NotebookCover.allCases) { c in coverChoice(c.rawValue, title: c.title, color: c.color) }
+                    }
+                    .padding(.vertical, 6)
+                } header: {
+                    Text("Cover")
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .background(Color.lnGround)
+            .navigationTitle("Edit notebook")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { save() }
+                        .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .accessibilityIdentifier("notebookDone")
+                }
+            }
+            .onAppear {
+                name = notebook.name
+                blurb = notebook.blurb
+                cover = notebook.coverName
+            }
+        }
+    }
+
+    private func coverChoice(_ value: String, title: String, color: Color) -> some View {
+        let selected = cover == value
+        return Button { cover = value } label: {
+            VStack(spacing: 6) {
+                RoundedRectangle(cornerRadius: 8)
+                    .fill(color)
+                    .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(selected ? Color.lnText : Color.lnBorder,
+                                                                             lineWidth: selected ? 3 : 1))
+                    .overlay {
+                        if selected { Image(systemName: "checkmark").font(.headline).foregroundStyle(Color.lnText) }
+                    }
+                    .frame(height: 44)
+                Text(title).font(.footnote).foregroundStyle(Color.lnText)
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title == "None" ? "No cover color" : "\(title) cover")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private func save() {
+        let typed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !typed.isEmpty && typed != notebook.name {
+            notebook.name = NotebookView.uniqueName(typed, among: otherNames)
+        }
+        notebook.blurb = blurb.trimmingCharacters(in: .whitespacesAndNewlines)
+        notebook.coverName = cover
+        dismiss()
+    }
+}

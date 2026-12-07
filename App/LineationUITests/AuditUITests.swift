@@ -24,6 +24,7 @@ final class AuditUITests: XCTestCase {
         freeVersusPaid(["-LNAppearance", "light"])
         heavyData(["-LNAppearance", "light"])
         formsAndCraft(["-LNAppearance", "light"])
+        readingAndCapture(["-LNAppearance", "light"])
     }
 
     /// default-dark: the core set.
@@ -52,6 +53,7 @@ final class AuditUITests: XCTestCase {
         emptyStates(args)
         freeVersusPaid(args)
         heavyData(args)
+        readingAndCapture(args)
     }
 
     /// small-phone: the core set on the smallest iPhone the runner has (the workflow picks the device).
@@ -411,6 +413,44 @@ final class AuditUITests: XCTestCase {
         sleep(1)
         step("C-05-correct-syllables", audit: true)
         tapButton("Done")
+    }
+
+    /// Quick capture from a shortcut, the reading view, and a notebook's cover.
+    private func readingAndCapture(_ look: [String]) {
+        launch(look + ["-LNShowWelcome", "YES", "-LNSimulateCapture", "A line arrives on the stairs"])
+        guard wait("poemBody", "quick capture opens the editor") else { return }
+        check(!el("startWriting").exists, "quick capture skips the welcome")
+        check(app.keyboards.firstMatch.waitForExistence(timeout: 5), "quick capture puts the cursor in the poem")
+        step("R-01-quick-capture", audit: true)
+        tap("keyboardDone", "Done")
+        tap("openReading", "Read")
+        guard wait("closeReading", "reading view opens") else { return }
+        sleep(1)
+        step("R-02-reading-whole", audit: true)
+        tapButton("Line by line")
+        sleep(1)
+        step("R-03-reading-line-by-line", audit: true)
+        tap("closeReading", "Close reading")
+        back()
+        guard wait("notebooksMenu", "notebook appears") else { return }
+        tap("notebooksMenu", "Notebooks")
+        tapButton("New notebook\u{2026}")
+        let field = app.alerts.textFields.firstMatch
+        guard field.waitForExistence(timeout: 5) else { check(false, "new notebook alert"); return }
+        field.typeText("Harbor")
+        app.alerts.buttons["Create"].tap()
+        sleep(1)
+        step("R-04-notebook-no-cover")
+        tap("notebooksMenu", "Notebooks")
+        tapButton("Edit this notebook\u{2026}")
+        guard wait("notebookBlurb", "edit notebook opens") else { return }
+        step("R-05-edit-notebook", audit: true)
+        el("notebookBlurb").tap()
+        el("notebookBlurb").typeText("Poems written by the water")
+        tapButton("Ochre cover")
+        tap("notebookDone", "Done")
+        sleep(1)
+        step("R-06-notebook-cover", audit: true)
     }
 
     /// alt-look: every style in Story, square and PDF, with each typeface.

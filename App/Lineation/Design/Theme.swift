@@ -92,3 +92,21 @@ struct TextActionStyle: ButtonStyle {
             .opacity(configuration.isPressed ? 0.6 : 1)
     }
 }
+
+/// Cover colors for notebooks: muted cloth tones, so the one accent stays the only color that means "act".
+/// A cover is decoration; the notebook's name is always shown with it.
+enum NotebookCover: String, CaseIterable, Identifiable {
+    case linen, slate, moss, ochre, plum, ink
+    var id: String { rawValue }
+    var title: String { rawValue.capitalized }
+    var color: Color {
+        switch self {
+        case .linen: return Color(uiColor: Theme.dynamic(0xD9CFBC, 0x8C826F))
+        case .slate: return Color(uiColor: Theme.dynamic(0x6F7D8C, 0x8A98A8))
+        case .moss: return Color(uiColor: Theme.dynamic(0x6E7F5B, 0x8FA27A))
+        case .ochre: return Color(uiColor: Theme.dynamic(0xC08A3E, 0xD3A35E))
+        case .plum: return Color(uiColor: Theme.dynamic(0x7A5470, 0xA07895))
+        case .ink: return Color(uiColor: Theme.dynamic(0x2E3A52, 0x5B6B8C))
+        }
+    }
+}

@@ -59,6 +59,7 @@ struct RootView: View {
     @AppStorage("hasSeenWelcome") private var hasSeenWelcome = false
     @State private var showWelcome: Bool
     @State private var startAction: NotebookView.StartAction?
+    @ObservedObject private var capture = QuickCapture.shared
 
     init() {
         let d = UserDefaults.standard
@@ -67,6 +68,28 @@ struct RootView: View {
 
     var body: some View {
         NotebookView(startAction: $startAction)
+            .onReceive(capture.$pending.compactMap { $0 }) { _ in
+                // Starting a poem from a shortcut means the person already knows the app: skip the welcome.
+                // onReceive runs as the request arrives, before the notebook takes it.
+                if showWelcome {
+                    hasSeenWelcome = true
+                    showWelcome = false
+                }
+            }
+            .onAppear {
+                // A shortcut that launched the app arrives before this view does.
+                if capture.pending != nil && showWelcome {
+                    hasSeenWelcome = true
+                    showWelcome = false
+                }
+            }
+            #if DEBUG
+            .onAppear {
+                if let line = UserDefaults.standard.string(forKey: "LNSimulateCapture") {
+                    QuickCapture.shared.request(firstLine: line == "blank" ? nil : line)
+                }
+            }
+            #endif
             .onChange(of: hasSeenWelcome) {
                 // "Show the welcome again": wait for any open sheet to close first.
                 guard !hasSeenWelcome else { return }

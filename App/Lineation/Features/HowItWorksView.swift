@@ -37,6 +37,8 @@ struct HowItWorksView: View {
         Tool(name: "Keep this version", what: "Marks the current text as a version you want to find again.", whereToFind: "Options"),
         Tool(name: "Notebooks", what: "Separate collections of poems. A poem can be in one notebook or none; every poem is always in All poems.", whereToFind: "Notebooks at the top of the list"),
         Tool(name: "Press", what: "Typesets a poem as a Story image, a square image or PDF pages, with your name and the date it was first written. Select lines first to press only those.", whereToFind: "Press at the top of a poem"),
+        Tool(name: "Read", what: "The poem full screen with nothing else, whole or one line at a time.", whereToFind: "Read at the top of a poem, or press and hold a poem in the list"),
+        Tool(name: "Start a poem from anywhere", what: "Ask Siri to \u{201C}Start a poem in Lineation\u{201D}, search for it in Spotlight, or add Start a poem to the Action button or a shortcut. It opens a new poem in the notebook you last used.", whereToFind: "Siri, Spotlight, the Shortcuts app"),
         Tool(name: "Export", what: "A plain-text copy of every poem, free, to save anywhere.", whereToFind: "Settings"),
     ]
 

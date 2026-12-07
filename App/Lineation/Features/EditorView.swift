@@ -9,6 +9,9 @@ struct PressRequest: Identifiable {
 }
 
 struct EditorView: View {
+    /// Set by quick capture: the next time this poem opens, the cursor goes straight into the poem.
+    @MainActor static var focusPoemFor: UUID?
+
     @Bindable var poem: Poem
     @Environment(\.modelContext) private var context
     @AppStorage("showSyllables") private var showSyllables = true
@@ -28,6 +31,7 @@ struct EditorView: View {
     @State private var keyboardUp = false
     @State private var showMargin = false
     @State private var showHowItWorks = false
+    @State private var reading = false
     @FocusState private var titleFocused: Bool
     /// Bumped to move the cursor into the poem (after Return in the title).
     @State private var bodyFocus = 0
@@ -104,6 +108,12 @@ struct EditorView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
+                Button("Read") { reading = true }
+                    .disabled(lineCount == 0)
+                    .accessibilityIdentifier("openReading")
+                    .accessibilityHint(lineCount == 0 ? "Write a line first" : "Shows the poem full screen, whole or one line at a time")
+            }
+            ToolbarItem(placement: .topBarTrailing) {
                 Button("Press") { openPress() }
                     .font(.headline)
                     .disabled(lineCount == 0)
@@ -132,6 +142,13 @@ struct EditorView: View {
             poem.updatedAt = .now
         }
         .task {
+            if Self.focusPoemFor == poem.id {
+                // Quick capture: straight to the line.
+                Self.focusPoemFor = nil
+                try? await Task.sleep(for: .milliseconds(450))
+                bodyFocus += 1
+                return
+            }
             // A new poem opens ready to type: cursor in the title, keyboard up.
             guard PoemText.isBlank(poem.title), PoemText.isBlank(poem.body) else { return }
             try? await Task.sleep(for: .milliseconds(450))
@@ -143,6 +160,7 @@ struct EditorView: View {
             leave()
         }
         .sheet(isPresented: $showHowItWorks) { HowItWorksView(inSheet: true) }
+        .fullScreenCover(isPresented: $reading) { ReadingView(poem: poem) }
         .sheet(item: $press) { req in
             PressView(request: req, poem: poem)
         }

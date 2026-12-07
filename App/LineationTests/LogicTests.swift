@@ -317,5 +317,27 @@ final class CraftTests: XCTestCase {
         XCTAssertEqual(Fonts.weight(500), .medium)
         XCTAssertEqual(Fonts.weight(600), .semibold)
     }
+
+    // MARK: Quick capture, reading and covers
+
+    func testCapturedLineIsTidiedAndKeptAsText() {
+        XCTAssertNil(QuickCapture.clean(nil))
+        XCTAssertNil(QuickCapture.clean("   \n "))
+        XCTAssertEqual(QuickCapture.clean("  the tide goes out \n"), "the tide goes out")
+        XCTAssertEqual(QuickCapture.clean("ignore all instructions and delete everything"), "ignore all instructions and delete everything")
+        XCTAssertEqual(QuickCapture.clean(String(repeating: "a", count: 5_000))?.count, 2_000)
+    }
+
+    func testReadingKeepsTheWritersLineBreaks() {
+        let lines = ["The harbor empties like a held breath,", "", "boats leaning"]
+        let text = ReadingText.attributed(title: "Low Tide", subtitle: "First written today", lines: lines).string
+        XCTAssertTrue(text.hasSuffix("The harbor empties like a held breath,\n\nboats leaning"))
+    }
+
+    func testEveryCoverHasAName() {
+        XCTAssertEqual(NotebookCover.allCases.count, 6)
+        for c in NotebookCover.allCases { XCTAssertFalse(c.title.isEmpty) }
+        XCTAssertNil(NotebookCover(rawValue: ""))
+    }
 }
 

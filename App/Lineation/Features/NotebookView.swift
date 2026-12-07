@@ -26,7 +26,10 @@ struct NotebookView: View {
     @State private var path: [Poem] = []
     @State private var showSettings = false
     @State private var pendingDelete: Poem?
+    @State private var reading: Poem?
+    @State private var editingNotebook: Notebook?
     @AppStorage("hasSeenWelcome") private var hasSeenWelcome = true
+    @ObservedObject private var capture = QuickCapture.shared
 
     enum NamingTask: Identifiable {
         case new, rename
@@ -108,6 +111,10 @@ struct NotebookView: View {
                 }
             }
             .sheet(isPresented: $showSettings) { SettingsView() }
+            .fullScreenCover(item: $reading) { ReadingView(poem: $0) }
+            .sheet(item: $editingNotebook) { nb in
+                NotebookEditView(notebook: nb, otherNames: notebooks.filter { $0.id != nb.id }.map(\.name))
+            }
             .confirmationDialog("Delete this poem and all its versions?",
                                 isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
                                 titleVisibility: .visible) {
@@ -122,6 +129,8 @@ struct NotebookView: View {
             .onChange(of: hasSeenWelcome) {
                 if !hasSeenWelcome { showSettings = false }
             }
+            .onChange(of: capture.pending) { handleCapture() }
+            .onAppear { handleCapture() }
             .onChange(of: path) {
                 if path.isEmpty { removeEmptyPoems() }
             }
@@ -138,6 +147,7 @@ struct NotebookView: View {
 
     private var list: some View {
         List {
+            if let current { coverHeader(current) }
             Section {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
@@ -174,6 +184,8 @@ struct NotebookView: View {
                                 Button("Move") { moving = poem }.tint(Color.lnSecondary)
                             }
                             .contextMenu {
+                                Button("Read") { reading = poem }
+                                    .disabled(PoemText.lineCount(poem.body) == 0)
                                 Button("Move to a notebook") { moving = poem }
                                 Button("Delete", role: .destructive) { pendingDelete = poem }
                             }
@@ -199,6 +211,38 @@ struct NotebookView: View {
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .searchable(text: $search, prompt: Text("Search your poems"))
+    }
+
+    /// The open notebook's cover: its color as a band, and its description.
+    private func coverHeader(_ nb: Notebook) -> some View {
+        let cover = NotebookCover(rawValue: nb.coverName)
+        return Section {
+            VStack(alignment: .leading, spacing: 8) {
+                if let cover {
+                    RoundedRectangle(cornerRadius: 3)
+                        .fill(cover.color)
+                        .frame(height: 6)
+                        .accessibilityHidden(true)
+                }
+                if !nb.blurb.isEmpty {
+                    Text(nb.blurb)
+                        .font(.poem(.callout, italic: true))
+                        .foregroundStyle(Color.lnSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if cover == nil && nb.blurb.isEmpty {
+                    Button("Add a description and cover") { editingNotebook = nb }
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(Color.lnAccent)
+                        .buttonStyle(TextActionStyle())
+                }
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("notebookCover")
+            .listRowInsets(EdgeInsets(top: 2, leading: 20, bottom: 6, trailing: 20))
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+        }
     }
 
     private var emptyMessage: String {
@@ -263,7 +307,7 @@ struct NotebookView: View {
             Divider()
             Button("New notebook\u{2026}") { startNaming(.new) }
             if current != nil {
-                Button("Rename this notebook\u{2026}") { startNaming(.rename) }
+                Button("Edit this notebook\u{2026}") { editingNotebook = current }
                 Button("Delete this notebook\u{2026}", role: .destructive) { confirmDeleteNotebook = true }
             }
         } label: {
@@ -321,6 +365,18 @@ struct NotebookView: View {
         for p in poems where PoemText.isBlank(p.title) && PoemText.isBlank(p.body) && p.ghostLines.isEmpty {
             context.delete(p)
         }
+    }
+
+    /// A quick capture opens a new poem in the current notebook, cursor in the poem, whatever was on screen.
+    private func handleCapture() {
+        guard let request = capture.pending else { return }
+        capture.pending = nil
+        showSettings = false
+        let p = Poem(body: request.firstLine.map { $0 + "\n" } ?? "")
+        context.insert(p)
+        p.notebook = current
+        EditorView.focusPoemFor = p.id
+        path = [p]
     }
 
     private func newPoem() {
