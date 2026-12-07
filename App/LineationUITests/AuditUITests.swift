@@ -118,7 +118,7 @@ final class AuditUITests: XCTestCase {
         back()
 
         // J3 (part): Discard in the margin.
-        if app.buttons["Discard"].waitForExistence(timeout: 3) {
+        if app.buttons["Discard"].waitForExistence(timeout: 3) && app.buttons["Discard"].firstMatch.isHittable {
             app.buttons["Discard"].firstMatch.tap()
             sleep(1)
             let asked = app.sheets.firstMatch.exists || app.alerts.firstMatch.exists

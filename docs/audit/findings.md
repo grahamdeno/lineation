@@ -82,3 +82,15 @@ their rows are 48 points; listed by the target check, kept as they are.
 **Timings:** launch to welcome about 8 seconds on a cold simulator (60 to 73 at big text and on the 16e, which
 includes the simulator booting); Start writing to editor under 5 seconds; Press opens in about 4. Simulator times are
 recorded, not compared.
+
+## UX audit run 2, partial: run 47871908613 (main at 7c20c32), 2026-12-07
+
+Big-text finished; Pro still running; small-phone cancelled by GitHub (runner capacity). Big-text confirms UX-1 fixed
+(keyboard up; Return in the title moves to the poem) and found:
+
+| # | Sev | Where | What a person sees | Fix | Status |
+|---|---|---|---|---|---|
+| UX-26 | 3 | Editor at Accessibility XXXL (big-text J2-04) | With a margin line and the press hint showing, the hint, the margin panel and a three-row bottom bar fill the screen: no room for the poem, and the title is cut off | Press hint hidden at accessibility sizes (Press stays in the toolbar); the poem keeps at least 200 points; margin panel capped at 130; the bottom bar becomes one row that scrolls sideways | Fixed on `feature/reasons-to-return`; confirm in walk run 3 |
+
+**Test-side:** Discard was off screen at XXXL, which stopped the walk; it now taps Discard only when it's on screen.
+The system's Options menu breaks "Line numbers" mid-word at XXXL; that menu is drawn by iOS (noted, not ours to fix).

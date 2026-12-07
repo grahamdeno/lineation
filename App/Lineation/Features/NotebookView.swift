@@ -497,7 +497,7 @@ struct NotebookView: View {
                 .foregroundStyle(Color.lnOnAccent)
                 .padding(.horizontal, 24)
                 .frame(minHeight: 52)
-                .background(Capsule().fill(Color.lnAccentFill))
+                .background(RoundedRectangle(cornerRadius: 10).fill(Color.lnAccentFill))
                 .shadow(color: .black.opacity(0.15), radius: 8, y: 3)
         }
         .buttonStyle(.plain)
