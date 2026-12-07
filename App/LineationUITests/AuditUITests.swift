@@ -112,7 +112,13 @@ final class AuditUITests: XCTestCase {
         check(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'Version kept'")).firstMatch.exists,
               "J2 Keep this version says it did something")
 
-        tap("openVersions", "Versions")
+        if el("openVersions").exists {
+            tap("openVersions", "Versions")
+        } else {
+            // At the largest text sizes Versions is the first item in Options.
+            tap("editorOptions", "Options")
+            app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'version'")).firstMatch.tap()
+        }
         sleep(1)
         step("J2-07-versions", audit: true)
         back()
