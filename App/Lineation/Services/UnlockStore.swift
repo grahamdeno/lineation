@@ -85,7 +85,8 @@ final class UnlockStore: ObservableObject {
     /// Apple's sandbox, so a sandbox check would give the styles away to reviewers; testers use a free sandbox purchase.
     static func detectTestBuild() async -> Bool {
         #if DEBUG
-        return true
+        // The audit walk passes "-LNForceLocked YES" to see what a person who hasn't bought the unlock sees.
+        return !UserDefaults.standard.bool(forKey: "LNForceLocked")
         #else
         return false
         #endif

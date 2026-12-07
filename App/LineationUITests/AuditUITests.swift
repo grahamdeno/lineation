@@ -1,0 +1,562 @@
+import XCTest
+
+/// The UI/UX audit walk (playbook standards/ux-audit.md). Run by the ux-audit workflow, never on every PR.
+/// Every step leaves a picture; every main screen gets Apple's accessibility audit, a tap-target check and a copy
+/// check. A failed check is written down and the walk goes on. Results are printed as lines starting with
+/// "AUDIT|", "TARGET|", "COPY|", "CHECK|" and "TIME|" so they can be read from the log.
+final class AuditUITests: XCTestCase {
+    private var cfg = "light"
+    private var app = XCUIApplication()
+
+    override func setUp() {
+        continueAfterFailure = true
+    }
+
+    // MARK: Configs
+
+    /// default-light: every journey.
+    func testAuditDefaultLight() {
+        cfg = "default-light"
+        firstRunAndCoreLoop(["-LNAppearance", "light"])
+        removeAndCreate(["-LNAppearance", "light"])
+        settingsAndHelp(["-LNAppearance", "light"])
+        emptyStates(["-LNAppearance", "light"])
+        freeVersusPaid(["-LNAppearance", "light"])
+        heavyData(["-LNAppearance", "light"])
+        formsAndCraft(["-LNAppearance", "light"])
+    }
+
+    /// default-dark: the core set.
+    func testAuditDefaultDark() {
+        cfg = "default-dark"
+        firstRunAndCoreLoop(["-LNAppearance", "dark"])
+        removeAndCreate(["-LNAppearance", "dark"])
+        settingsAndHelp(["-LNAppearance", "dark"])
+        emptyStates(["-LNAppearance", "dark"])
+        freeVersusPaid(["-LNAppearance", "dark"])
+    }
+
+    /// alt-look: each Press style and typeface the product ships. The app's own screens have only light and dark.
+    func testAuditAltLook() {
+        cfg = "alt-look"
+        pressStyles(["-LNAppearance", "light"])
+    }
+
+    /// big-text: the core set at Accessibility XXXL.
+    func testAuditBigText() {
+        cfg = "big-text"
+        let args = ["-LNAppearance", "light", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        firstRunAndCoreLoop(args)
+        removeAndCreate(args)
+        settingsAndHelp(args)
+        emptyStates(args)
+        freeVersusPaid(args)
+        heavyData(args)
+    }
+
+    /// small-phone: the core set on the smallest iPhone the runner has (the workflow picks the device).
+    func testAuditSmallPhone() {
+        cfg = "small-phone"
+        firstRunAndCoreLoop(["-LNAppearance", "light"])
+        removeAndCreate(["-LNAppearance", "light"])
+        settingsAndHelp(["-LNAppearance", "light"])
+        freeVersusPaid(["-LNAppearance", "light"])
+        heavyData(["-LNAppearance", "light"])
+    }
+
+    // MARK: Journeys
+
+    /// J1 first run and J2 the core loop: write, stanza, margin, keep, versions, Press, back to the notebook.
+    private func firstRunAndCoreLoop(_ look: [String]) {
+        let t0 = Date()
+        launch(look + ["-LNShowWelcome", "YES"])
+        guard wait("startWriting", "welcome appears") else { return }
+        time("launch-to-welcome", since: t0)
+        step("J1-01-welcome", audit: true)
+
+        let t1 = Date()
+        tap("startWriting", "Start writing")
+        guard wait("poemTitle", "editor opens") else { return }
+        time("start-to-editor", since: t1)
+        step("J1-02-editor-new", audit: true)
+        check(app.keyboards.firstMatch.exists, "J1 new poem opens with the keyboard up (a place to type)")
+
+        let title = el("poemTitle")
+        title.tap()
+        title.typeText("Low Tide\n")
+        let titleValue = (title.value as? String) ?? ""
+        check(!titleValue.contains("\n"), "J1 Return in the title goes to the poem, not a new title line (title now: \(titleValue.debugDescription))")
+
+        let body = el("poemBody")
+        body.tap()
+        body.typeText("The harbor empties like a held breath,\nboats leaning on their own reflections,\ngulls rehearsing the same three notes")
+        tap("keyboardStanza", "Stanza")
+        body.typeText("I came down to the water to be told\nnothing")
+        step("J2-01-editor-typing")
+
+        tap("keyboardMore", "More")
+        step("J2-02-keyboard-more-menu")
+        tapButton("Move line to margin")
+        step("J2-03-line-in-margin")
+
+        tap("keyboardDone", "Done")
+        sleep(1)
+        step("J2-04-editor-resting", audit: true)
+
+        tap("editorOptions", "Options")
+        step("J2-05-options-menu")
+        tapButton("Keep this version")
+        step("J2-06-version-kept-notice")
+        check(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'Version kept'")).firstMatch.exists,
+              "J2 Keep this version says it did something")
+
+        tap("openVersions", "Versions")
+        sleep(1)
+        step("J2-07-versions", audit: true)
+        back()
+
+        // J3 (part): Discard in the margin.
+        if app.buttons["Discard"].waitForExistence(timeout: 3) {
+            app.buttons["Discard"].firstMatch.tap()
+            sleep(1)
+            let asked = app.sheets.firstMatch.exists || app.alerts.firstMatch.exists
+            check(asked || app.buttons["Undo"].exists, "J3 Discard in the margin asks first or offers Undo")
+            step("J3-01-margin-after-discard")
+        } else {
+            check(false, "J3 margin Discard is reachable")
+        }
+
+        let t2 = Date()
+        tap("openPress", "Press")
+        guard wait("closePress", "Press opens") else { return }
+        time("press-open", since: t2)
+        step("J2-08-press", audit: true)
+        app.swipeUp()
+        step("J2-09-press-lower", audit: true)
+        tap("closePress", "Close Press")
+
+        back()
+        guard wait("newPoem", "notebook shows after leaving the poem") else { return }
+        step("J2-10-notebook-one-poem", audit: true)
+    }
+
+    /// J3 every removal and J4 creating something new.
+    private func removeAndCreate(_ look: [String]) {
+        launch(look + ["-LNShowWelcome", "YES"])
+        guard wait("seeExample", "welcome appears") else { return }
+        tap("seeExample", "See an example poem first")
+        guard wait("poemTitle", "example opens") else { return }
+        back()
+        guard wait("newPoem", "notebook appears") else { return }
+
+        let card = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Low Tide'")).firstMatch
+        if card.waitForExistence(timeout: 5) {
+            card.swipeLeft()
+            sleep(1)
+            step("J3-02-swipe-actions")
+            tapButton("Delete")
+            sleep(1)
+            step("J3-03-delete-poem-confirm")
+            check(app.buttons["Delete poem"].exists, "J3 deleting a poem asks first")
+            tapButton("Cancel")
+            card.press(forDuration: 1.2)
+            sleep(1)
+            step("J3-04-poem-context-menu")
+            tapButton("Move to a notebook")
+            sleep(1)
+            step("J4-01-move-to-notebook-dialog")
+            tapButton("Cancel")
+        } else {
+            check(false, "J3 the example poem's card is in the notebook")
+        }
+
+        tap("notebooksMenu", "Notebooks")
+        step("J4-02-notebooks-menu")
+        tapButton("New notebook\u{2026}")
+        let field = app.alerts.textFields.firstMatch
+        if field.waitForExistence(timeout: 5) {
+            step("J4-03-new-notebook-alert")
+            field.typeText("Summer poems")
+            app.alerts.buttons["Create"].tap()
+            sleep(1)
+            step("J7-01-empty-notebook", audit: true)
+        } else {
+            check(false, "J4 New notebook asks for a name")
+        }
+
+        tap("notebooksMenu", "Notebooks")
+        tapButton("Delete this notebook\u{2026}")
+        sleep(1)
+        step("J3-05-delete-notebook-confirm")
+        check(app.buttons["Delete notebook"].exists, "J3 deleting a notebook asks first")
+        tapButton("Delete notebook")
+        sleep(1)
+        step("J3-06-after-notebook-deleted")
+    }
+
+    /// J6 Settings: every row opens its screen and comes back. J11 learning how it works. J9 Restore is findable.
+    private func settingsAndHelp(_ look: [String]) {
+        launch(look + ["-LNForceLocked", "YES", "-LNDemoData", "heavy"])
+        guard wait("newPoem", "notebook appears") else { return }
+        let t = Date()
+        tapButton("Settings")
+        guard app.buttons["Done"].waitForExistence(timeout: 10) else { check(false, "J6 Settings opens"); return }
+        time("settings-open", since: t)
+        step("J6-01-settings", audit: true)
+
+        check(app.buttons["Restore purchases"].exists, "J9 Restore purchases is findable in Settings")
+        let help = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'how' OR label CONTAINS[c] 'welcome' OR label CONTAINS[c] 'tips'")).firstMatch
+        check(help.exists, "J11 Settings has a way to learn how Lineation works, inside the app")
+
+        if app.buttons["Unlock every style and typeface"].exists {
+            app.buttons["Unlock every style and typeface"].tap()
+            sleep(2)
+            step("J6-02-unlock-sheet", audit: true)
+            dismissSheet()
+        }
+
+        app.buttons["Restore purchases"].firstMatch.tap()
+        sleep(3)
+        step("J6-03-after-restore")
+
+        if app.buttons["Export notebook as text"].exists {
+            app.buttons["Export notebook as text"].tap()
+            sleep(3)
+            step("J6-04-export-share-sheet")
+            dismissShareSheet()
+        } else {
+            check(false, "J6 Export is offered when there are poems")
+        }
+
+        app.swipeUp()
+        sleep(1)
+        step("J6-05-settings-lower", audit: true)
+        for row in ["Newsreader typeface (SIL Open Font License)", "CMU Pronouncing Dictionary"] {
+            if app.buttons[row].exists {
+                app.buttons[row].tap()
+                sleep(1)
+                step("J6-06-license-\(row.prefix(10).replacingOccurrences(of: " ", with: "-"))")
+                tapButton("Done")
+                sleep(1)
+            } else {
+                check(false, "J6 \(row) row exists")
+            }
+        }
+        // Privacy policy and Help and support open Safari; walked on the phone (the site isn't live yet).
+        check(app.links["Privacy policy"].exists || app.buttons["Privacy policy"].exists, "J6 Privacy policy row exists")
+        check(app.links["Help and support"].exists || app.buttons["Help and support"].exists, "J6 Help and support row exists")
+        tapButton("Done")
+    }
+
+    /// J7 empty states: a fresh notebook, a filter with nothing in it, a search with no match, a poem with no versions.
+    private func emptyStates(_ look: [String]) {
+        launch(look + ["-LNShowWelcome", "YES"])
+        guard wait("startWriting", "welcome appears") else { return }
+        tap("startWriting", "Start writing")
+        guard wait("openVersions", "editor opens") else { return }
+        step("J7-02-new-poem-no-versions")
+        back()
+        guard wait("newPoem", "empty notebook appears") else { return }
+        sleep(1)
+        step("J7-03-blank-notebook", audit: true)
+
+        tapButton("Add the example poem")
+        guard wait("poemTitle", "example opens") else { return }
+        back()
+        guard wait("newPoem", "notebook appears") else { return }
+        tapButton("Pressed")
+        sleep(1)
+        step("J7-04-pressed-filter-empty")
+        tapButton("All")
+
+        let search = app.searchFields.firstMatch
+        if !search.exists { app.swipeDown() }
+        if search.waitForExistence(timeout: 3) {
+            search.tap()
+            search.typeText("zzzz")
+            sleep(1)
+            step("J7-05-search-no-match")
+        } else {
+            check(false, "J5 search is visible on the notebook")
+        }
+    }
+
+    /// J9 free versus paid: a locked style opens the purchase sheet, never a dead end.
+    private func freeVersusPaid(_ look: [String]) {
+        launch(look + ["-LNShowWelcome", "YES", "-LNForceLocked", "YES"])
+        guard wait("seeExample", "welcome appears") else { return }
+        tap("seeExample", "See an example poem first")
+        guard wait("openPress", "example opens") else { return }
+        step("J9-01-example-editor", audit: true)
+        tap("openPress", "Press")
+        guard wait("closePress", "Press opens") else { return }
+        step("J9-02-press-free", audit: true)
+
+        let letterpress = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Letterpress'")).firstMatch
+        if letterpress.waitForExistence(timeout: 3) {
+            letterpress.tap()
+            sleep(1)
+            step("J9-03-locked-style-chosen")
+            let unlockButton = el("pressShare")
+            check((unlockButton.label).hasPrefix("Unlock"), "J9 choosing a locked style turns Share into an Unlock button (now \(unlockButton.label.debugDescription))")
+            unlockButton.tap()
+            sleep(2)
+            step("J9-04-unlock-sheet", audit: true)
+            check(app.buttons["Restore purchases"].exists, "J9 the unlock sheet offers Restore purchases")
+            check(app.buttons["Close"].exists || app.buttons["Not now"].exists, "J9 the unlock sheet has a word to close it")
+            dismissSheet()
+        } else {
+            check(false, "J9 the Letterpress style is in the style strip")
+        }
+        tap("closePress", "Close Press")
+    }
+
+    /// J8 heavy and odd data: hundreds of poems, long words and titles, other scripts, emoji, a long poem.
+    private func heavyData(_ look: [String]) {
+        let t = Date()
+        launch(look + ["-LNDemoData", "heavy"])
+        guard wait("newPoem", "heavy notebook appears") else { return }
+        time("heavy-launch-to-list", since: t)
+        step("J8-01-heavy-list", audit: true)
+        for _ in 0..<6 { app.swipeUp(velocity: .fast) }
+        step("J8-02-heavy-after-fast-scroll")
+        for _ in 0..<8 { app.swipeDown(velocity: .fast) }
+
+        let search = app.searchFields.firstMatch
+        if search.waitForExistence(timeout: 3) {
+            let ts = Date()
+            search.tap()
+            search.typeText("Отлив")
+            time("search-typed", since: ts)
+            sleep(1)
+            step("J8-03-search-russian")
+            tapButton("Cancel")
+        }
+
+        for (title, name) in [("جزر", "arabic"), ("Word", "long-word"), ("The longest title", "long-title"), ("干潮", "japanese")] {
+            let card = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
+            if card.waitForExistence(timeout: 3) {
+                card.tap()
+                if wait("poemTitle", "\(name) poem opens") {
+                    sleep(1)
+                    step("J8-04-editor-\(name)", audit: name == "arabic")
+                    back()
+                    _ = wait("newPoem", "back to the list")
+                }
+            } else {
+                check(false, "J8 the \(name) poem is in the list")
+            }
+        }
+
+        let longPoem = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'A very long poem'")).firstMatch
+        if longPoem.waitForExistence(timeout: 3) {
+            longPoem.tap()
+            if wait("openPress", "long poem opens") {
+                step("J8-05-long-poem-editor")
+                tap("openPress", "Press")
+                if wait("closePress", "Press opens") {
+                    sleep(1)
+                    step("J8-06-press-too-long")
+                    if app.buttons["Use PDF page"].exists {
+                        app.buttons["Use PDF page"].tap()
+                        sleep(1)
+                        step("J8-07-press-pdf-pages")
+                    } else {
+                        check(false, "J8 a too-long poem offers Use PDF page")
+                    }
+                    tap("closePress", "Close Press")
+                }
+                back()
+            }
+        }
+        tap("notebooksMenu", "Notebooks")
+        step("J8-08-notebooks-menu-long-name")
+        tapButton("All poems")
+    }
+
+    /// Forms, scansion and rhymes: the craft tools, and whether rewriting a poem can be undone.
+    private func formsAndCraft(_ look: [String]) {
+        launch(look + ["-LNShowWelcome", "YES"])
+        guard wait("seeExample", "welcome appears") else { return }
+        tap("seeExample", "See an example poem first")
+        guard wait("editorOptions", "example opens") else { return }
+        tap("editorOptions", "Options")
+        tapButton("Form")
+        tapButton("Villanelle")
+        sleep(1)
+        step("C-01-form-bar")
+        let guide = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Villanelle'")).firstMatch
+        if guide.waitForExistence(timeout: 3) {
+            guide.tap()
+            sleep(1)
+            step("C-02-form-guide", audit: true)
+            tapButton("Arrange my lines into the form's stanzas")
+            sleep(1)
+            step("C-03-after-arrange")
+            check(app.buttons["Undo"].exists || app.staticTexts.containing(NSPredicate(format: "label CONTAINS[c] 'version'")).firstMatch.exists,
+                  "C rearranging the poem offers Undo or says the earlier text is in Versions")
+            tapButton("Done")
+        }
+        tap("editorOptions", "Options")
+        tapButton("Scansion and line details")
+        sleep(1)
+        step("C-04-scansion", audit: true)
+        tapButton("Done")
+        tap("editorOptions", "Options")
+        tapButton("Correct a syllable count")
+        sleep(1)
+        step("C-05-correct-syllables", audit: true)
+        tapButton("Done")
+    }
+
+    /// alt-look: every style in Story, square and PDF, with each typeface.
+    private func pressStyles(_ look: [String]) {
+        launch(look + ["-LNShowWelcome", "YES"])
+        guard wait("seeExample", "welcome appears") else { return }
+        tap("seeExample", "See an example poem first")
+        guard wait("openPress", "example opens") else { return }
+        tap("openPress", "Press")
+        guard wait("closePress", "Press opens") else { return }
+        for style in ["Letterpress", "Night", "Plain", "Sea", "Blush"] {
+            let b = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", style)).firstMatch
+            if b.waitForExistence(timeout: 3) {
+                b.tap()
+                app.swipeDown()
+                sleep(1)
+                step("A-\(style.lowercased())", audit: style == "Night")
+            } else {
+                check(false, "alt-look \(style) is in the style strip")
+            }
+        }
+        for format in ["Square", "PDF page"] {
+            if app.buttons[format].exists {
+                app.buttons[format].tap()
+                sleep(1)
+                step("A-format-\(format.lowercased().replacingOccurrences(of: " ", with: "-"))")
+            }
+        }
+        for face in ["Typewriter", "Sans"] {
+            if app.buttons[face].exists {
+                app.buttons[face].tap()
+                sleep(1)
+                step("A-typeface-\(face.lowercased())")
+            }
+        }
+        tap("closePress", "Close Press")
+    }
+
+    // MARK: Helpers
+
+    private func launch(_ args: [String]) {
+        app.terminate()
+        app = XCUIApplication()
+        app.launchArguments = ["-LNInMemory", "YES"] + args
+        app.launch()
+    }
+
+    private func el(_ id: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: id).firstMatch
+    }
+
+    @discardableResult
+    private func wait(_ id: String, _ what: String, timeout: TimeInterval = 10) -> Bool {
+        let ok = el(id).waitForExistence(timeout: timeout)
+        check(ok, what)
+        return ok
+    }
+
+    private func tap(_ id: String, _ what: String) {
+        let e = el(id)
+        if e.waitForExistence(timeout: 5) && e.isHittable { e.tap() } else { check(false, "can tap \(what)") }
+    }
+
+    private func tapButton(_ label: String) {
+        let b = app.buttons[label].firstMatch
+        if b.waitForExistence(timeout: 5) { b.tap() } else { check(false, "button \(label.debugDescription) exists") }
+    }
+
+    private func back() {
+        let b = app.navigationBars.buttons.element(boundBy: 0)
+        if b.waitForExistence(timeout: 5) { b.tap() } else { check(false, "a back button exists") }
+        sleep(1)
+    }
+
+    private func dismissSheet() {
+        if app.buttons["Close"].exists { app.buttons["Close"].tap(); return }
+        let top = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        top.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 1.0)))
+        sleep(1)
+    }
+
+    private func dismissShareSheet() {
+        for label in ["Close", "Cancel"] where app.buttons[label].exists {
+            app.buttons[label].firstMatch.tap(); sleep(1); return
+        }
+        dismissSheet()
+    }
+
+    private func check(_ ok: Bool, _ what: String) {
+        print("CHECK|\(cfg)|\(ok ? "pass" : "FAIL")|\(what)")
+    }
+
+    private func time(_ step: String, since start: Date) {
+        print("TIME|\(cfg)|\(step)|\(String(format: "%.2f", Date().timeIntervalSince(start)))")
+    }
+
+    /// A picture, and for main screens the machine rule checks.
+    private func step(_ name: String, audit: Bool = false) {
+        let shotName = "\(cfg)-\(name)"
+        let s = app.screenshot()
+        let a = XCTAttachment(screenshot: s)
+        a.name = shotName
+        a.lifetime = .keepAlways
+        add(a)
+        if let dir = ProcessInfo.processInfo.environment["SHOTS_DIR"] {
+            let url = URL(fileURLWithPath: dir, isDirectory: true)
+            try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+            try? s.pngRepresentation.write(to: url.appendingPathComponent("\(shotName).png"))
+        }
+        guard audit else { return }
+        accessibilityAudit(name)
+        targets(name)
+        copy(name)
+    }
+
+    private func accessibilityAudit(_ screen: String) {
+        do {
+            try app.performAccessibilityAudit(for: .all) { issue in
+                let who = issue.element.map { "\($0.elementType.rawValue):\($0.label.prefix(60))" } ?? "-"
+                print("AUDIT|\(self.cfg)|\(screen)|\(issue.auditType.rawValue)|\(issue.compactDescription)|\(who)")
+                return true
+            }
+        } catch {
+            print("AUDIT|\(cfg)|\(screen)|error|\(error.localizedDescription)|-")
+        }
+    }
+
+    private func targets(_ screen: String) {
+        let kinds: [XCUIElement.ElementType] = [.button, .switch, .textField, .link, .segmentedControl, .slider]
+        for kind in kinds {
+            for e in app.descendants(matching: kind).allElementsBoundByIndex where e.exists && e.isHittable {
+                let f = e.frame
+                if f.width < 44 || f.height < 44 {
+                    print("TARGET|\(cfg)|\(screen)|\(kind.rawValue)|\(e.label.prefix(50))|\(Int(f.width))x\(Int(f.height))")
+                }
+            }
+        }
+    }
+
+    private func copy(_ screen: String) {
+        let banned = ["please", "click", "simply", "just", "easy", "oops", "awesome"]
+        var texts = app.staticTexts.allElementsBoundByIndex.map(\.label)
+        texts += app.buttons.allElementsBoundByIndex.map(\.label)
+        for t in Set(texts) where !t.isEmpty {
+            let lower = t.lowercased()
+            let words = Set(lower.components(separatedBy: CharacterSet.letters.inverted))
+            let hits = banned.filter { words.contains($0) }
+            if t.contains("!") || t.contains("\u{2014}") || !hits.isEmpty {
+                print("COPY|\(cfg)|\(screen)|\(t.prefix(80))")
+            }
+        }
+    }
+}

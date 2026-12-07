@@ -18,6 +18,9 @@ struct LineationApp: App {
         } catch {
             fatalError("Lineation couldn't open its notebook: \(error)")
         }
+        #if DEBUG
+        DemoData.seedIfAsked(container)
+        #endif
         switch defaults.string(forKey: "LNAppearance") {
         case "dark": forcedScheme = .dark
         case "light": forcedScheme = .light
