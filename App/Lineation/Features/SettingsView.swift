@@ -132,7 +132,7 @@ struct SettingsView: View {
             } message: {
                 Text("Counts go back to the dictionary's estimates. Your poems don't change.")
             }
-            .sheet(isPresented: $showUnlock) { UnlockView().presentationDetents([.medium]) }
+            .sheet(isPresented: $showUnlock) { UnlockView().presentationDetents([.medium, .large]) }
             .sheet(item: $license) { item in
                 NavigationStack {
                     ScrollView {

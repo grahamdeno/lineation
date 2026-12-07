@@ -34,6 +34,7 @@ struct EditorView: View {
     @State private var showMargin = false
     @State private var showHowItWorks = false
     @State private var reading = false
+    @State private var showVersions = false
     @FocusState private var titleFocused: Bool
     /// Bumped to move the cursor into the poem (after Return in the title).
     @State private var bodyFocus = 0
@@ -78,6 +79,7 @@ struct EditorView: View {
         content
         .sheet(isPresented: $showHowItWorks) { HowItWorksView(inSheet: true) }
         .fullScreenCover(isPresented: $reading) { ReadingView(poem: poem) }
+        .navigationDestination(isPresented: $showVersions) { VersionsView(poem: poem) }
         .sheet(item: $press) { req in
             PressView(request: req, poem: poem)
         }
@@ -384,9 +386,8 @@ struct EditorView: View {
     private var bottomBar: some View {
         Group {
             if typeSize.isAccessibilitySize {
-                // Two equal word buttons; the margin is reached from Options, so nothing sits off screen.
-                HStack(spacing: 8) { barItems }
-                    .labelStyle(.titleOnly)
+                // One full-width word button; Versions and the margin are its first items, so no word breaks.
+                optionsMenu(big: true)
             } else {
                 FlowLayout(spacing: 8) { barItems }
             }
@@ -398,28 +399,14 @@ struct EditorView: View {
         .overlay(alignment: .top) { Rectangle().fill(Color.lnRule).frame(height: 1) }
     }
 
-    @ViewBuilder private var barItems: some View {
-        Group {
-            NavigationLink {
-                VersionsView(poem: poem)
-            } label: {
-                Label(versionCount == 0 ? "Versions" : (versionCount == 1 ? "1 version" : "\(versionCount) versions"),
-                      systemImage: "clock.arrow.circlepath")
-            }
-            .buttonStyle(ChipStyle(selected: false))
-            .accessibilityIdentifier("openVersions")
-
-            if !poem.ghostLines.isEmpty && !typeSize.isAccessibilitySize {
-                Button {
-                    withAnimation(.easeOut(duration: 0.2)) { showMargin.toggle() }
-                } label: {
-                    Label("Margin \(poem.ghostLines.count)", systemImage: "text.badge.minus")
+    private func optionsMenu(big: Bool) -> some View {
+        Menu {
+                if big {
+                    Button(versionCount == 0 ? "Versions" : (versionCount == 1 ? "1 version" : "\(versionCount) versions")) {
+                        showVersions = true
+                    }
                 }
-                .buttonStyle(ChipStyle(selected: showMargin))
-            }
-
-            Menu {
-                if !poem.ghostLines.isEmpty && typeSize.isAccessibilitySize {
+                if !poem.ghostLines.isEmpty && big {
                     Button(showMargin ? "Hide the margin" : "Show the margin (\(poem.ghostLines.count))") {
                         showMargin.toggle()
                     }
@@ -455,13 +442,37 @@ struct EditorView: View {
                 }
             } label: {
                 Label("Options", systemImage: "slider.horizontal.3")
+                    .labelStyle(big ? AnyLabelStyle(.titleOnly) : AnyLabelStyle(.titleAndIcon))
                     .font(.subheadline.weight(.medium))
                     .padding(.horizontal, 14)
-                    .frame(minHeight: 44)
+                    .frame(maxWidth: big ? .infinity : nil, minHeight: 44)
                     .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.lnBorder))
             }
             .foregroundStyle(Color.lnText)
             .accessibilityIdentifier("editorOptions")
+    }
+
+    @ViewBuilder private var barItems: some View {
+        Group {
+            NavigationLink {
+                VersionsView(poem: poem)
+            } label: {
+                Label(versionCount == 0 ? "Versions" : (versionCount == 1 ? "1 version" : "\(versionCount) versions"),
+                      systemImage: "clock.arrow.circlepath")
+            }
+            .buttonStyle(ChipStyle(selected: false))
+            .accessibilityIdentifier("openVersions")
+
+            if !poem.ghostLines.isEmpty && !typeSize.isAccessibilitySize {
+                Button {
+                    withAnimation(.easeOut(duration: 0.2)) { showMargin.toggle() }
+                } label: {
+                    Label("Margin \(poem.ghostLines.count)", systemImage: "text.badge.minus")
+                }
+                .buttonStyle(ChipStyle(selected: showMargin))
+            }
+
+            optionsMenu(big: false)
         }
     }
 
@@ -578,4 +589,11 @@ struct FixSyllablesView: View {
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
     }
+}
+
+/// Lets one view pick a label style at run time.
+struct AnyLabelStyle: LabelStyle {
+    private let make: (Configuration) -> AnyView
+    init<S: LabelStyle>(_ style: S) { make = { AnyView(style.makeBody(configuration: $0)) } }
+    func makeBody(configuration: Configuration) -> some View { make(configuration) }
 }

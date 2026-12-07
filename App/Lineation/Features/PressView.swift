@@ -201,7 +201,7 @@ struct PressView: View {
             .onDisappear {
                 if let previous = openedOnPDFFrom { formatRaw = previous }
             }
-            .sheet(isPresented: $showUnlock) { UnlockView().presentationDetents([.medium]) }
+            .sheet(isPresented: $showUnlock) { UnlockView().presentationDetents([.medium, .large]) }
             .alert("Couldn't make the file", isPresented: Binding(get: { errorText != nil }, set: { if !$0 { errorText = nil } })) {
                 Button("OK", role: .cancel) {}
             } message: { Text(errorText ?? "") }

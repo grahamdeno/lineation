@@ -249,3 +249,5 @@ Fail sounds like "a social app for poetry" or "a reading app".
 | 2026-12-07 | audit/ux-1.0 (run 47843171399) | Code and first-use review: UX-1 to UX-21. Walk: 69 pictures in five configs; stopped at iOS 26's delete popover in every config (test-side, fixed). Found UX-22 to UX-25. Four findings at severity 3 before the walk, five after. |
 | 2026-12-07 | main at 7c20c32 (run 47871908613) | Dark all passed; light 51 passed, 7 test-side; big-text found UX-26 (fixed in #11); small-phone cancelled by GitHub. |
 | 2026-12-07 | main at e1cde1f (run 3, started) | First walk of Plum ink and Epic 6c. |
+| 2026-12-07 | main after #13 (run 47906985199) | Pro: all tests completed, 51 checks passed, failures test-side; small phone 22 passed; big-text simulator timed out. Found UX-30, UX-31. |
+| 2026-12-07 | main at ee413ab (run 47927558407) | Pro 48 passed, small phone 22 passed, failures test-side; big-text lost the simulator. UX-26 and UX-28 confirmed in CoreFlow XXXL pictures; UX-29 redone. |

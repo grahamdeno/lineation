@@ -130,7 +130,29 @@ and Press are disabled on an empty poem), on New poem (white on #17171A), and on
 | # | Sev | Where | What a person sees | Fix | Status |
 |---|---|---|---|---|---|
 | UX-28 | 3 | Editor at Accessibility XXXL, typing (big-text J2-01) | With the keyboard up the title is cut off at the top and the poem's lines overlap the three-line status | Status hides while typing at accessibility sizes; the title keeps at most two lines; the poem's minimum shrinks while the keyboard is up | Fixed on `fix/xxxl-editor`; confirm in run 4 |
-| UX-29 | 2 | Editor bottom bar at Accessibility XXXL (big-text J2-04) | Only Versions shows; Margin and Options are off the right edge with their words cut off | At accessibility sizes the bar is two word buttons, Versions and Options; the margin opens from Options | Fixed on `fix/xxxl-editor`; confirm in run 4 |
+| UX-29 | 2 | Editor bottom bar at Accessibility XXXL (big-text J2-04) | Only Versions shows; Margin and Options are off the right edge with their words cut off | At accessibility sizes the bar is one full-width Options button; Versions and the margin are its first items (two buttons still broke "Op-tions" mid-word in the CoreFlow XXXL picture) | Fixed on `fix/run4-polish` |
 
 **Test-side:** this rerun used the walk from before #12, so Restore purchases again stopped it. The keyboard check now
 waits up to 3 seconds, since at XXXL the editor opens a little later. Small-phone was cancelled by GitHub again.
+
+## UX audit run 4: run 47906985199 (main after #13), 2026-12-07
+
+- **Pro iPhone (light, dark, Press looks):** all three tests completed with no stops; 51 checks passed. The 8 that
+  failed are test-side (poems below the fold, the help row looked up by the wrong element type, the old Ochre cover
+  name), fixed in #14 and this PR.
+- **Small phone:** 22 passed; the 5 failures were the same test-side ones.
+- **Big-text:** the simulator timed out launching the app (no checks ran); walk run 5 covers it.
+- Plum ink holds AA on the new screens; remaining contrast flags are the known Liquid Glass false alarms.
+
+| # | Sev | Where | What a person sees | Fix | Status |
+|---|---|---|---|---|---|
+| UX-30 | 2 | Unlock sheet (J6-02, J9-04) | The sheet opens half height, so its text and buttons run below the fold with no way to make it taller | The sheet can be pulled up to full height | Fixed on `fix/run4-polish` |
+| UX-31 | 2 | Form guide and Scansion sections (C-02) | Section headings and the note use the system gray, just under AA on our page | Headings and notes in the secondary text color | Fixed on `fix/run4-polish` |
+
+## UX audit run 5: run 47927558407 (main at ee413ab), 2026-12-07
+
+- Pro iPhone: all three tests completed, 48 checks passed. Small phone: 22 passed. The remaining failures are
+  test-side: the help-row lookup and poems below the fold still miss on these screens (the walk needs another pass).
+- Big-text lost its connection to the simulator mid-walk (no app crash: CoreFlow's own XXXL test passes on the same
+  code). UX-26 and UX-28 are confirmed fixed in CoreFlow's XXXL pictures from the PR #15 build: the title stays visible
+  while typing and nothing overlaps. Those pictures also showed "Op-tions" breaking mid-word, so UX-29 was redone.
