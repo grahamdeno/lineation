@@ -69,7 +69,7 @@ struct HowItWorksView: View {
                 .foregroundStyle(Color.lnAccent)
                 .disabled(tipsReset)
             } footer: {
-                Text("Everything in Lineation stays on this iPhone. Nothing here needs a connection.")
+                Text("Everything in Lineation stays on this iPhone. Nothing here needs a connection.").foregroundStyle(Color.lnSecondary)
             }
         }
         .scrollContentBackground(.hidden)
