@@ -108,3 +108,19 @@ The system's Options menu breaks "Line numbers" mid-word at XXXL; that menu is d
   open in about 4.5; 310 poems load in about 10 seconds on a cold simulator, search typing 7.
 - **Fixed and confirmed by pictures:** UX-1, UX-4, UX-5, UX-6, UX-10, UX-23, UX-24. Plum ink (#11) changes every
   screen's colors, so contrast and the remaining confirmations come from run 3.
+
+## UX audit run 3, partial: run 47890444637 (main at e1cde1f, Plum ink), 2026-12-07
+
+Pro iPhone finished (light, dark, Press looks); big-text and small-phone were cancelled by GitHub and rerun. Plum ink
+reads well in light and dark on every screen walked; the new cards, toast and Press handle render as designed.
+
+| # | Sev | Where | What a person sees | Fix | Status |
+|---|---|---|---|---|---|
+| UX-27 | 2 | Settings, Wastebasket, How it works (J6) | Section headers and notes ("The page", "Your poems" and the text under them) use iOS's default gray, too faint on Lineation's page color | Headers and notes set in the secondary text color (4.5:1 or better) | Fixed on `docs/walk-run-2` (#12); confirm in run 4 |
+
+**Test-side:** Settings is now longer, so Restore purchases sits below the fold and the walk stopped trying to tap it;
+the walk now scrolls to it first. Blush, the last style, sits past the edge of the style strip and needs a sideways
+scroll in the walk.
+
+**Known false alarms (checked on the pictures):** contrast on toolbar Read, Press and Close (Liquid Glass; also Read
+and Press are disabled on an empty poem), on New poem (white on #17171A), and on the style labels over thumbnails.

@@ -22,22 +22,26 @@ struct WastebasketView: View {
                     .listRowBackground(Color.lnSurface)
             }
             if !poems.isEmpty {
-                Section("Poems") {
+                Section {
                     ForEach(poems) { p in
                         row(title: p.displayTitle,
                             detail: "\(plural(PoemText.lineCount(p.body), "line")), \(plural(p.versions.count, "version")) · \(left(p.deletedAt))",
                             restore: { Wastebasket.restore(p) })
                     }
+                } header: {
+                    Text("Poems").foregroundStyle(Color.lnSecondary)
                 }
                 .listRowBackground(Color.lnSurface)
             }
             if !notebooks.isEmpty {
-                Section("Notebooks") {
+                Section {
                     ForEach(notebooks) { nb in
                         row(title: nb.name,
                             detail: "Its poems stayed in All poems · \(left(nb.deletedAt))",
                             restore: { Wastebasket.restore(nb) })
                     }
+                } header: {
+                    Text("Notebooks").foregroundStyle(Color.lnSecondary)
                 }
                 .listRowBackground(Color.lnSurface)
             }

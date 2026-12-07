@@ -42,16 +42,16 @@ struct SettingsView: View {
                         ForEach(StanzaOrnament.allCases) { o in Text(o.title).tag(o.rawValue) }
                     }
                 } header: {
-                    Text("The page")
+                    Text("The page").foregroundStyle(Color.lnSecondary)
                 } footer: {
-                    Text("Morning line shows one public-domain line a day at the top of All poems. The paper steps through four grays across the day; Dark Mode always wins. The stanza mark shows when reading and on pressed pages.")
+                    Text("Morning line shows one public-domain line a day at the top of All poems. The paper steps through four grays across the day; Dark Mode always wins. The stanza mark shows when reading and on pressed pages.").foregroundStyle(Color.lnSecondary)
                 }
 
                 Section {
                     TextField("Your name", text: $writerName, prompt: Text("Your name").foregroundStyle(Color.lnSecondary))
                         .textContentType(.name)
                 } header: {
-                    Text("Name on pressed cards")
+                    Text("Name on pressed cards").foregroundStyle(Color.lnSecondary)
                 }
 
                 Section {
@@ -61,9 +61,9 @@ struct SettingsView: View {
                         Button("Export notebook as text") { export() }
                     }
                 } header: {
-                    Text("Your poems")
+                    Text("Your poems").foregroundStyle(Color.lnSecondary)
                 } footer: {
-                    Text("Your poems are stored on this iPhone only and included in your iPhone backup. Export makes a plain-text copy of every poem that you can save anywhere. Export is always free.")
+                    Text("Your poems are stored on this iPhone only and included in your iPhone backup. Export makes a plain-text copy of every poem that you can save anywhere. Export is always free.").foregroundStyle(Color.lnSecondary)
                 }
 
                 Section {
@@ -77,9 +77,9 @@ struct SettingsView: View {
                     }
                     Button("Restore purchases") { Task { await unlock.restore() } }
                 } header: {
-                    Text("Press styles")
+                    Text("Press styles").foregroundStyle(Color.lnSecondary)
                 } footer: {
-                    if let m = unlock.message { Text(m) }
+                    if let m = unlock.message { Text(m).foregroundStyle(Color.lnSecondary) }
                 }
 
                 Section {
@@ -89,18 +89,18 @@ struct SettingsView: View {
                         Button("Clear my syllable corrections", role: .destructive) { confirmClear = true }
                     }
                 } header: {
-                    Text("Syllable counts")
+                    Text("Syllable counts").foregroundStyle(Color.lnSecondary)
                 } footer: {
-                    Text("Counts are estimates. You've corrected \(overrides.counts.count) \(overrides.counts.count == 1 ? "word" : "words").")
+                    Text("Counts are estimates. You've corrected \(overrides.counts.count) \(overrides.counts.count == 1 ? "word" : "words").").foregroundStyle(Color.lnSecondary)
                 }
 
                 Section {
                     Button("Newsreader typeface (SIL Open Font License)") { license = LicenseText(title: "Newsreader", file: "Newsreader-OFL") }
                     Button("CMU Pronouncing Dictionary") { license = LicenseText(title: "CMU Pronouncing Dictionary", file: "CMUdict-LICENSE") }
                 } header: {
-                    Text("Acknowledgements")
+                    Text("Acknowledgements").foregroundStyle(Color.lnSecondary)
                 } footer: {
-                    Text("Syllables, stress and rhymes come from the Carnegie Mellon University Pronouncing Dictionary, stored on this iPhone.")
+                    Text("Syllables, stress and rhymes come from the Carnegie Mellon University Pronouncing Dictionary, stored on this iPhone.").foregroundStyle(Color.lnSecondary)
                 }
 
                 Section {
@@ -110,9 +110,9 @@ struct SettingsView: View {
                         .font(.footnote)
                         .foregroundStyle(Color.lnSecondary)
                 } header: {
-                    Text("Privacy")
+                    Text("Privacy").foregroundStyle(Color.lnSecondary)
                 } footer: {
-                    Text(versionText)
+                    Text(versionText).foregroundStyle(Color.lnSecondary)
                 }
             }
             .scrollContentBackground(.hidden)

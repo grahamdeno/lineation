@@ -207,6 +207,9 @@ final class AuditUITests: XCTestCase {
         time("settings-open", since: t)
         step("J6-01-settings", audit: true)
 
+        // Settings is a long list: scroll until Restore purchases comes into view, as a person would.
+        var tries = 0
+        while !app.buttons["Restore purchases"].isHittable && tries < 4 { app.swipeUp(); tries += 1 }
         check(app.buttons["Restore purchases"].exists, "J9 Restore purchases is findable in Settings")
         let help = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'how' OR label CONTAINS[c] 'welcome' OR label CONTAINS[c] 'tips'")).firstMatch
         check(help.exists, "J11 Settings has a way to learn how Lineation works, inside the app")
@@ -218,7 +221,7 @@ final class AuditUITests: XCTestCase {
             dismissSheet()
         }
 
-        app.buttons["Restore purchases"].firstMatch.tap()
+        if app.buttons["Restore purchases"].firstMatch.isHittable { app.buttons["Restore purchases"].firstMatch.tap() }
         sleep(3)
         step("J6-03-after-restore")
 
