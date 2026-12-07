@@ -4,7 +4,10 @@ import SwiftUI
 struct SettingsView: View {
     @EnvironmentObject private var unlock: UnlockStore
     @Environment(\.dismiss) private var dismiss
-    @Query(sort: \Poem.firstWritten) private var poems: [Poem]
+    @Query(filter: #Predicate<Poem> { $0.deletedAt == nil }, sort: \Poem.firstWritten) private var poems: [Poem]
+    @AppStorage("morningLinesOn") private var morningLinesOn = true
+    @AppStorage("paperFollowsDay") private var paperFollowsDay = true
+    @AppStorage("stanzaOrnament") private var ornament = StanzaOrnament.space.rawValue
     @AppStorage("writerName") private var writerName = ""
     @ObservedObject private var overrides = SyllableOverrides.shared
     @State private var shareItem: ShareItem?
@@ -26,6 +29,22 @@ struct SettingsView: View {
                 Section {
                     NavigationLink("How Lineation works") { HowItWorksView() }
                         .accessibilityIdentifier("howItWorks")
+                    NavigationLink("Your year in poems") { AnthologyView(inSheet: false) }
+                        .accessibilityIdentifier("yearInPoems")
+                    NavigationLink("Wastebasket") { WastebasketView() }
+                        .accessibilityIdentifier("wastebasket")
+                }
+
+                Section {
+                    Toggle("Morning line", isOn: $morningLinesOn)
+                    Toggle("Paper follows the time of day", isOn: $paperFollowsDay)
+                    Picker("Between stanzas", selection: $ornament) {
+                        ForEach(StanzaOrnament.allCases) { o in Text(o.title).tag(o.rawValue) }
+                    }
+                } header: {
+                    Text("The page")
+                } footer: {
+                    Text("Morning line shows one public-domain line a day at the top of All poems. The paper steps through four grays across the day; Dark Mode always wins. The stanza mark shows when reading and on pressed pages.")
                 }
 
                 Section {

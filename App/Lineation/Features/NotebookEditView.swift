@@ -58,7 +58,7 @@ struct NotebookEditView: View {
             .onAppear {
                 name = notebook.name
                 blurb = notebook.blurb
-                cover = notebook.coverName
+                cover = NotebookCover.named(notebook.coverName)?.rawValue ?? ""
             }
         }
     }

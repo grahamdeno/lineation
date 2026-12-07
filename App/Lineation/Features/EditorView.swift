@@ -11,6 +11,8 @@ struct PressRequest: Identifiable {
 struct EditorView: View {
     /// Set by quick capture: the next time this poem opens, the cursor goes straight into the poem.
     @MainActor static var focusPoemFor: UUID?
+    /// Set by Begin a poem from it: the poem opens with its margin showing the morning's line.
+    @MainActor static var showMarginFor: UUID?
 
     @Bindable var poem: Poem
     @Environment(\.modelContext) private var context
@@ -19,7 +21,7 @@ struct EditorView: View {
     @AppStorage("pressHintDismissed") private var pressHintDismissed = false
     @AppStorage("showRhymes") private var showRhymes = false
     @AppStorage("showSound") private var showSound = false
-    @Query(sort: \Notebook.createdAt) private var notebooks: [Notebook]
+    @Query(filter: #Predicate<Notebook> { $0.deletedAt == nil }, sort: \Notebook.createdAt) private var notebooks: [Notebook]
     @State private var wordRequest: WordRequest?
     @State private var showScansion = false
     @State private var showFormGuide = false
@@ -61,7 +63,8 @@ struct EditorView: View {
     }
 
     private var showHint: Bool {
-        !pressHintDismissed && poem.pressedAt == nil && lineCount >= 2 && !keyboardUp
+        // At the largest text sizes the hint would crowd out the poem; Press is always in the toolbar.
+        !pressHintDismissed && poem.pressedAt == nil && lineCount >= 2 && !keyboardUp && !typeSize.isAccessibilitySize
     }
 
     var body: some View {
@@ -113,6 +116,8 @@ struct EditorView: View {
             .padding(.top, 4)
             .padding(.bottom, 6)
             .frame(maxWidth: .infinity, alignment: .leading)
+            // The title and status always keep their height; the poem gives way first, never the title.
+            .fixedSize(horizontal: false, vertical: true)
 
             if let form = poem.poemForm { formBar(form) }
             if showSound && !keyboardUp { soundLegend }
@@ -127,7 +132,7 @@ struct EditorView: View {
                          onMoveToMargin: cutLine,
                          onWords: { word, range in wordRequest = WordRequest(word: word, range: range) })
                 .accessibilityIdentifier("poemBody")
-                .frame(maxHeight: .infinity)
+                .frame(minHeight: typeSize.isAccessibilitySize ? 200 : 140, maxHeight: .infinity)
 
             if showMargin && (!poem.ghostLines.isEmpty || discarded != nil) {
                 margin.transition(.opacity)
@@ -179,6 +184,10 @@ struct EditorView: View {
                 try? await Task.sleep(for: .milliseconds(450))
                 bodyFocus += 1
                 return
+            }
+            if Self.showMarginFor == poem.id {
+                Self.showMarginFor = nil
+                showMargin = true
             }
             // A new poem opens ready to type: cursor in the title, keyboard up.
             guard PoemText.isBlank(poem.title), PoemText.isBlank(poem.body) else { return }
@@ -355,7 +364,7 @@ struct EditorView: View {
                     }
                 }
             }
-            .frame(maxHeight: stacked ? 220 : 160)
+            .frame(maxHeight: stacked ? 130 : 160)
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 10)
@@ -364,8 +373,25 @@ struct EditorView: View {
     }
 
     /// Wraps onto a second row at large text sizes instead of clipping.
+    /// One row that scrolls sideways at the largest text sizes, so the bar never takes the poem's room;
+    /// otherwise it wraps onto a second row instead of clipping.
     private var bottomBar: some View {
-        FlowLayout(spacing: 8) {
+        Group {
+            if typeSize.isAccessibilitySize {
+                ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 8) { barItems } }
+            } else {
+                FlowLayout(spacing: 8) { barItems }
+            }
+        }
+        .labelStyle(.titleAndIcon)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .background(Color.lnGround)
+        .overlay(alignment: .top) { Rectangle().fill(Color.lnRule).frame(height: 1) }
+    }
+
+    @ViewBuilder private var barItems: some View {
+        Group {
             NavigationLink {
                 VersionsView(poem: poem)
             } label: {
@@ -419,16 +445,11 @@ struct EditorView: View {
                     .font(.subheadline.weight(.medium))
                     .padding(.horizontal, 14)
                     .frame(minHeight: 44)
-                    .overlay(Capsule().strokeBorder(Color.lnBorder))
+                    .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.lnBorder))
             }
             .foregroundStyle(Color.lnText)
             .accessibilityIdentifier("editorOptions")
         }
-        .labelStyle(.titleAndIcon)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 8)
-        .background(Color.lnGround)
-        .overlay(alignment: .top) { Rectangle().fill(Color.lnRule).frame(height: 1) }
     }
 
     private func openPress() {

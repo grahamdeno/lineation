@@ -9,6 +9,8 @@ struct VersionsView: View {
     @State private var confirmRestore = false
     /// Lines put back from an earlier version during this visit, so the button can say it worked.
     @State private var putBack: Set<String> = []
+    @State private var playing = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var versions: [PoemVersion] { poem.sortedVersions }
 
@@ -31,6 +33,8 @@ struct VersionsView: View {
                 } else {
                     timeline
                     card(for: index)
+                        .id(index)
+                        .transition(reduceMotion ? .identity : .opacity)
                     actions
                 }
             }
@@ -61,6 +65,19 @@ struct VersionsView: View {
                     Text("Now").font(.caption).foregroundStyle(Color.lnSecondary)
                 }
                 .accessibilityValue("Version \(index + 1) of \(versions.count)")
+                .sensoryFeedback(.selection, trigger: index)
+                .disabled(playing)
+                // A notch per version under the slider; kept versions are marked in plum and taller.
+                HStack(spacing: 0) {
+                    ForEach(Array(versions.enumerated()), id: \.offset) { i, v in
+                        Rectangle()
+                            .fill(v.kept ? Color.lnAccent : Color.lnBorder)
+                            .frame(width: 2, height: v.kept ? 14 : 8)
+                        if i < versions.count - 1 { Spacer(minLength: 0) }
+                    }
+                }
+                .padding(.horizontal, 44)
+                .accessibilityHidden(true)
             }
             Text("Version \(index + 1) of \(versions.count)\(index == versions.count - 1 ? " · current" : "")")
                 .font(.subheadline.weight(.semibold))
@@ -99,7 +116,7 @@ struct VersionsView: View {
                             }
                             Text(line.text)
                                 .font(.poem(.body))
-                                .foregroundStyle(Color.lnText)
+                                .foregroundStyle(Color.lnInk)
                                 .padding(.horizontal, isNew ? 3 : 0)
                                 .background(isNew ? Color.lnHighlight : Color.clear)
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -142,8 +159,31 @@ struct VersionsView: View {
         .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Color.lnRule))
     }
 
+    /// Steps from the first version to now, one a second. With Reduce Motion the versions change without a fade.
+    private func playDrafts() {
+        guard versions.count > 1 else { return }
+        playing = true
+        Task {
+            for i in 0..<versions.count {
+                guard playing else { break }
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.35)) { position = Double(i) }
+                try? await Task.sleep(for: .seconds(1))
+            }
+            playing = false
+            position = -1
+        }
+    }
+
     private var actions: some View {
-        HStack(spacing: 10) {
+        FlowLayout(spacing: 10) {
+            if versions.count > 1 {
+                Button(playing ? "Stop" : "Play the drafts") {
+                    if playing { playing = false } else { playDrafts() }
+                }
+                .buttonStyle(PrimaryButtonStyle())
+                .fixedSize()
+                .accessibilityIdentifier("playDrafts")
+            }
             Button(versions[index].kept ? "Kept" : "Keep this version") {
                 versions[index].kept = true
             }

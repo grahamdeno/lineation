@@ -118,7 +118,7 @@ final class AuditUITests: XCTestCase {
         back()
 
         // J3 (part): Discard in the margin.
-        if app.buttons["Discard"].waitForExistence(timeout: 3) {
+        if app.buttons["Discard"].waitForExistence(timeout: 3) && app.buttons["Discard"].firstMatch.isHittable {
             app.buttons["Discard"].firstMatch.tap()
             sleep(1)
             let asked = app.sheets.firstMatch.exists || app.alerts.firstMatch.exists
@@ -158,9 +158,10 @@ final class AuditUITests: XCTestCase {
             step("J3-02-swipe-actions")
             tapButton("Delete")
             sleep(1)
-            step("J3-03-delete-poem-confirm")
-            check(app.buttons["Delete poem"].exists, "J3 deleting a poem asks first")
-            cancelDialog()
+            step("J3-03-delete-poem-undo")
+            check(el("toastAction").exists, "J3 deleting a poem offers Undo")
+            if el("toastAction").exists { el("toastAction").tap() }
+            sleep(1)
             guard card.waitForExistence(timeout: 3), card.isHittable else { check(false, "J3 the card is back after Cancel"); return }
             card.press(forDuration: 1.2)
             sleep(1)
@@ -188,11 +189,10 @@ final class AuditUITests: XCTestCase {
         }
 
         tap("notebooksMenu", "Notebooks")
-        tapButton("Delete this notebook\u{2026}")
+        tapButton("Delete this notebook")
         sleep(1)
-        step("J3-05-delete-notebook-confirm")
-        check(app.buttons["Delete notebook"].exists, "J3 deleting a notebook asks first")
-        tapButton("Delete notebook")
+        step("J3-05-notebook-deleted-undo")
+        check(el("toastAction").exists, "J3 deleting a notebook offers Undo")
         sleep(1)
         step("J3-06-after-notebook-deleted")
     }
@@ -494,7 +494,7 @@ final class AuditUITests: XCTestCase {
     private func launch(_ args: [String]) {
         app.terminate()
         app = XCUIApplication()
-        app.launchArguments = ["-LNInMemory", "YES", "-LNHideTips", "YES"] + args
+        app.launchArguments = ["-LNInMemory", "YES", "-LNHideTips", "YES", "-LNSkipPressSetup", "YES"] + args
         app.launch()
     }
 

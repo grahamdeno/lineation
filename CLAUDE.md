@@ -70,7 +70,7 @@ The design system is docs/design-system/ (README.md and tokens.json). In one lin
 
 - Line breaks are the writer's. Never reflow a poem; long lines wrap with a hanging indent.
 - Poems are set in the serif; everything else is in the sans.
-- One accent color (printer's red), used for primary actions and the Press rule. Never the only signal.
+- Plum ink: graphite neutrals, near-black buttons, one plum accent, poems set in plum. Never the only signal. No browns.
 - Actions are words. Icon-only buttons need a word alternative and a VoiceOver label.
 - No guilt mechanics: no streaks, no nagging, no counts of days missed.
 - Text grows to the largest Dynamic Type size without clipping; targets are at least 44 by 44 points.

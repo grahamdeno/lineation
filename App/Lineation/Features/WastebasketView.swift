@@ -1,0 +1,133 @@
+import SwiftData
+import SwiftUI
+
+/// Deleted poems and notebooks, each with the days it has left and Restore.
+struct WastebasketView: View {
+    @Environment(\.modelContext) private var context
+    @Query(filter: #Predicate<Poem> { $0.deletedAt != nil }, sort: \Poem.updatedAt, order: .reverse) private var poems: [Poem]
+    @Query(filter: #Predicate<Notebook> { $0.deletedAt != nil }, sort: \Notebook.createdAt) private var notebooks: [Notebook]
+    @State private var confirmEmpty = false
+
+    var body: some View {
+        List {
+            Section {
+                Text("Deleted poems and notebooks wait here for 30 days, with every version. Restore puts them back exactly as they were.")
+                    .font(.subheadline)
+                    .foregroundStyle(Color.lnSecondary)
+                    .listRowBackground(Color.clear)
+            }
+            if poems.isEmpty && notebooks.isEmpty {
+                Text("The wastebasket is empty.")
+                    .foregroundStyle(Color.lnSecondary)
+                    .listRowBackground(Color.lnSurface)
+            }
+            if !poems.isEmpty {
+                Section("Poems") {
+                    ForEach(poems) { p in
+                        row(title: p.displayTitle,
+                            detail: "\(plural(PoemText.lineCount(p.body), "line")), \(plural(p.versions.count, "version")) · \(left(p.deletedAt))",
+                            restore: { Wastebasket.restore(p) })
+                    }
+                }
+                .listRowBackground(Color.lnSurface)
+            }
+            if !notebooks.isEmpty {
+                Section("Notebooks") {
+                    ForEach(notebooks) { nb in
+                        row(title: nb.name,
+                            detail: "Its poems stayed in All poems · \(left(nb.deletedAt))",
+                            restore: { Wastebasket.restore(nb) })
+                    }
+                }
+                .listRowBackground(Color.lnSurface)
+            }
+            if !poems.isEmpty || !notebooks.isEmpty {
+                Section {
+                    Button("Delete these now\u{2026}", role: .destructive) { confirmEmpty = true }
+                        .accessibilityIdentifier("emptyWastebasket")
+                }
+                .listRowBackground(Color.lnSurface)
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(Color.lnGround)
+        .navigationTitle("Wastebasket")
+        .navigationBarTitleDisplayMode(.inline)
+        .confirmationDialog("Delete everything in the wastebasket?", isPresented: $confirmEmpty, titleVisibility: .visible) {
+            Button("Delete for good", role: .destructive) { Wastebasket.emptyNow(in: context) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("These poems and their versions can't be brought back. Notebooks' poems stay in All poems.")
+        }
+    }
+
+    private func plural(_ n: Int, _ word: String) -> String { "\(n) \(word)\(n == 1 ? "" : "s")" }
+
+    private func left(_ date: Date?) -> String {
+        guard let date else { return "" }
+        let d = Wastebasket.daysLeft(deletedAt: date)
+        return d == 1 ? "1 day left" : "\(d) days left"
+    }
+
+    private func row(title: String, detail: String, restore: @escaping () -> Void) -> some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.poem(.headline)).foregroundStyle(Color.lnText)
+                Text(detail).font(.footnote).foregroundStyle(Color.lnSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Button("Restore", action: restore)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Color.lnAccent)
+                .buttonStyle(TextActionStyle())
+                .accessibilityLabel("Restore \(title)")
+        }
+    }
+}
+
+/// A short message at the bottom of the screen with one action, such as Undo. Read aloud by VoiceOver.
+struct Toast: Equatable, Identifiable {
+    let id = UUID()
+    let message: String
+    let actionTitle: String
+    let action: () -> Void
+    static func == (a: Toast, b: Toast) -> Bool { a.id == b.id }
+}
+
+struct ToastView: View {
+    let toast: Toast
+    let dismiss: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Text(toast.message)
+                .font(.subheadline)
+                .foregroundStyle(Color.lnGround)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button(toast.actionTitle) {
+                toast.action()
+                dismiss()
+            }
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(Color.lnText)
+            .padding(.horizontal, 14)
+            .frame(minHeight: 44)
+            .background(RoundedRectangle(cornerRadius: 8).fill(Color.lnGround))
+            .accessibilityIdentifier("toastAction")
+        }
+        .padding(.leading, 16)
+        .padding(.trailing, 6)
+        .padding(.vertical, 6)
+        .background(RoundedRectangle(cornerRadius: 12).fill(Color.lnText))
+        .padding(.horizontal, 16)
+        .accessibilityElement(children: .contain)
+        .onAppear { AccessibilityNotification.Announcement(toast.message).post() }
+        .task(id: toast.id) {
+            try? await Task.sleep(for: .seconds(6))
+            dismiss()
+        }
+        .transition(.opacity)
+    }
+}

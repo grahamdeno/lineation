@@ -7,18 +7,27 @@ enum Theme {
         UIColor { $0.userInterfaceStyle == .dark ? UIColor(hex: dark) : UIColor(hex: light) }
     }
 
-    static let ground = dynamic(0xF6F3EC, 0x161A22)
-    static let surface = dynamic(0xFFFFFF, 0x1F2430)
-    static let groundDeep = dynamic(0xECE7DC, 0x10131A)
-    static let text = dynamic(0x1F2430, 0xECE6D8)
-    static let textSecondary = dynamic(0x5E6472, 0xA7ADB8)
-    static let rule = dynamic(0xDDD7CA, 0x2E3442)
-    static let controlBorder = dynamic(0x8A8478, 0x6B7280)
-    static let accent = dynamic(0xB3261E, 0xE8675C)
-    /// Filled buttons. White text on it passes contrast in both modes.
-    static let accentFill = dynamic(0xB3261E, 0xC0392B)
+    // Plum ink (chosen 2026-12-07): graphite neutrals, near-black buttons, and plum as the color of the poems.
+
+    /// The page. In light mode it can follow the time of day (dawn, day, dusk, night), in grays only.
+    static let ground = UIColor { t in
+        if t.userInterfaceStyle == .dark { return UIColor(hex: 0x0E0F11) }
+        return UIColor(hex: PaperTime.lightGround(at: Date()))
+    }
+    static let surface = dynamic(0xFFFFFF, 0x191A1D)
+    static let groundDeep = dynamic(0xEBEBED, 0x08090B)
+    static let text = dynamic(0x111214, 0xEDEDEF)
+    static let textSecondary = dynamic(0x5D5F64, 0xA2A4AA)
+    static let rule = dynamic(0xE3E3E5, 0x2A2B2F)
+    static let controlBorder = dynamic(0x8C8E93, 0x6E7076)
+    /// Accent text and marks: plum.
+    static let accent = dynamic(0x4F2463, 0xA891D6)
+    /// Filled buttons: near-black by day, deep plum at night. White text passes contrast on both.
+    static let accentFill = dynamic(0x17171A, 0x3D1F4D)
     static let onAccent = UIColor.white
-    static let highlight = dynamic(0xF3D9D6, 0x4A2522)
+    static let highlight = dynamic(0xEDE4F2, 0x3A2A45)
+    /// The poems themselves are set in plum ink.
+    static let poemInk = dynamic(0x4A1C5C, 0xD8C6EA)
 
     /// The poem typeface (Newsreader), sized by Dynamic Type.
     static func poemFont(_ style: UIFont.TextStyle = .body, weight: UIFont.Weight = .regular) -> UIFont {
@@ -52,6 +61,7 @@ extension Color {
     static let lnOnAccent = Color.white
     static let lnAccentFill = Color(uiColor: Theme.accentFill)
     static let lnHighlight = Color(uiColor: Theme.highlight)
+    static let lnInk = Color(uiColor: Theme.poemInk)
 }
 
 /// A pill-shaped choice used for filters and editor toggles.
@@ -63,10 +73,10 @@ struct ChipStyle: ButtonStyle {
             .padding(.horizontal, 14)
             .frame(minHeight: 44)
             .foregroundStyle(selected ? Color.lnGround : Color.lnText)
-            .background(Capsule().fill(selected ? Color.lnText : Color.clear))
-            .overlay(Capsule().strokeBorder(selected ? Color.lnText : Color.lnBorder, lineWidth: 1))
+            .background(RoundedRectangle(cornerRadius: 8).fill(selected ? Color.lnText : Color.clear))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(selected ? Color.lnText : Color.lnBorder, lineWidth: 1))
             .opacity(configuration.isPressed ? 0.7 : 1)
-            .contentShape(Capsule())
+            .contentShape(RoundedRectangle(cornerRadius: 8))
     }
 }
 
@@ -78,7 +88,7 @@ struct PrimaryButtonStyle: ButtonStyle {
             .frame(minHeight: 48)
             .frame(maxWidth: .infinity)
             .foregroundStyle(Color.lnOnAccent)
-            .background(Capsule().fill(Color.lnAccentFill))
+            .background(RoundedRectangle(cornerRadius: 10).fill(Color.lnAccentFill))
             .opacity(configuration.isPressed ? 0.8 : 1)
     }
 }
@@ -96,17 +106,53 @@ struct TextActionStyle: ButtonStyle {
 /// Cover colors for notebooks: muted cloth tones, so the one accent stays the only color that means "act".
 /// A cover is decoration; the notebook's name is always shown with it.
 enum NotebookCover: String, CaseIterable, Identifiable {
-    case linen, slate, moss, ochre, plum, ink
+    case stone, slate, moss, sea, plum, ink
     var id: String { rawValue }
     var title: String { rawValue.capitalized }
+
+    /// Reads a stored cover name. Linen and Ochre (build 1007) became Stone and Sea when browns were dropped.
+    static func named(_ name: String) -> NotebookCover? {
+        switch name {
+        case "linen": return .stone
+        case "ochre": return .sea
+        default: return NotebookCover(rawValue: name)
+        }
+    }
+
     var color: Color {
         switch self {
-        case .linen: return Color(uiColor: Theme.dynamic(0xD9CFBC, 0x8C826F))
+        case .stone: return Color(uiColor: Theme.dynamic(0xB9BBC0, 0x7D8086))
         case .slate: return Color(uiColor: Theme.dynamic(0x6F7D8C, 0x8A98A8))
         case .moss: return Color(uiColor: Theme.dynamic(0x6E7F5B, 0x8FA27A))
-        case .ochre: return Color(uiColor: Theme.dynamic(0xC08A3E, 0xD3A35E))
-        case .plum: return Color(uiColor: Theme.dynamic(0x7A5470, 0xA07895))
-        case .ink: return Color(uiColor: Theme.dynamic(0x2E3A52, 0x5B6B8C))
+        case .sea: return Color(uiColor: Theme.dynamic(0x4E7C7A, 0x6FA29F))
+        case .plum: return Color(uiColor: Theme.dynamic(0x6A3A7C, 0x9C78B0))
+        case .ink: return Color(uiColor: Theme.dynamic(0x24262B, 0x5E6270))
+        }
+    }
+}
+
+/// The light-mode page steps through four grays across the day, if the writer leaves it on. Never a tint.
+enum PaperTime {
+    static var enabled: Bool { UserDefaults.standard.object(forKey: "paperFollowsDay") as? Bool ?? true }
+
+    enum Step: String { case dawn, day, dusk, night }
+
+    static func step(at date: Date, calendar: Calendar = .current) -> Step {
+        switch calendar.component(.hour, from: date) {
+        case 5..<9: return .dawn
+        case 9..<17: return .day
+        case 17..<20: return .dusk
+        default: return .night
+        }
+    }
+
+    static func lightGround(at date: Date) -> UInt32 {
+        guard enabled else { return 0xF6F6F6 }
+        switch step(at: date) {
+        case .dawn: return 0xF8F8F7
+        case .day: return 0xF6F6F6
+        case .dusk: return 0xF0F0F2
+        case .night: return 0xEBEBEE
         }
     }
 }

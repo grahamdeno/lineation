@@ -130,6 +130,27 @@ struct PressOptions: Equatable {
     var showCredit = true
     var name = ""
     var font: PressFont = .newsreader
+    var ornament: StanzaOrnament = .space
+}
+
+/// A printer's mark set on the blank line between stanzas. The poem's text keeps its plain blank line.
+enum StanzaOrnament: String, CaseIterable, Identifiable {
+    case space, dots, star, rule, fleuron
+    var id: String { rawValue }
+    var title: String { self == .space ? "Space only" : rawValue.capitalized }
+    /// What's drawn on the stanza break, or nil for empty space.
+    var glyph: String? {
+        switch self {
+        case .space: return nil
+        case .dots: return "\u{00B7}   \u{00B7}   \u{00B7}"
+        case .star: return "\u{273B}"
+        case .rule: return "\u{2500}\u{2500}\u{2500}\u{2500}"
+        case .fleuron: return "\u{2766}"
+        }
+    }
+    static var current: StanzaOrnament {
+        StanzaOrnament(rawValue: UserDefaults.standard.string(forKey: "stanzaOrnament") ?? "") ?? .space
+    }
 }
 
 struct CardContent: Equatable {
@@ -157,16 +178,34 @@ enum PressCard {
     }
 
     static func poemString(_ lines: [String], size: CGFloat, color: UIColor,
-                           font: PressFont = .newsreader, breathColor: UIColor? = nil) -> NSAttributedString {
+                           font: PressFont = .newsreader, breathColor: UIColor? = nil,
+                           ornament: StanzaOrnament = .space) -> NSAttributedString {
         let para = NSMutableParagraphStyle()
         para.headIndent = size * 1.2
         para.firstLineHeadIndent = 0
         para.lineHeightMultiple = 1.18
         para.lineBreakMode = .byWordWrapping
-        let text = lines.map { $0.trimmingCharacters(in: .whitespaces).isEmpty ? " " : $0 }.joined(separator: "\n")
+        let mark = ornament.glyph
+        let text = lines.map { $0.trimmingCharacters(in: .whitespaces).isEmpty ? (mark ?? " ") : $0 }.joined(separator: "\n")
         let out = NSMutableAttributedString(string: text, attributes: [
             .font: font.font(size), .foregroundColor: color, .paragraphStyle: para,
         ])
+        // Stanza marks sit centered and faint on the blank line, in the poem's own type size, so the layout barely moves.
+        if let mark {
+            let centered = NSMutableParagraphStyle()
+            centered.setParagraphStyle(para)
+            centered.alignment = .center
+            centered.headIndent = 0
+            var location = 0
+            for line in lines {
+                let length = (line.trimmingCharacters(in: .whitespaces).isEmpty ? mark : line).utf16.count
+                if line.trimmingCharacters(in: .whitespaces).isEmpty {
+                    let r = NSRange(location: location, length: length)
+                    out.addAttributes([.paragraphStyle: centered, .foregroundColor: breathColor ?? color.withAlphaComponent(0.45)], range: r)
+                }
+                location += length + 1
+            }
+        }
         // Breath marks print faintly.
         let ns = text as NSString
         var search = NSRange(location: 0, length: ns.length)
@@ -232,7 +271,7 @@ enum PressCard {
             let title = titleString(content.title, size: s * 1.6, color: .black, font: options.font)
             let titleH = height(title, width: width)
             let gap = content.title.isEmpty ? 0 : s * 1.2
-            let poemH = height(poemString(content.lines, size: s, color: .black, font: options.font), width: width)
+            let poemH = height(poemString(content.lines, size: s, color: .black, font: options.font, ornament: options.ornament), width: width)
             if titleH + gap + poemH <= available { return Layout(poemSize: s, fits: true) }
             s -= 0.5
         }
@@ -257,7 +296,8 @@ enum PressCard {
         let title = titleString(content.title, size: lay.poemSize * 1.6, color: style.ink, font: options.font)
         let titleH = content.title.isEmpty ? 0 : height(title, width: width)
         let gap = content.title.isEmpty ? 0 : lay.poemSize * 1.2
-        let poem = poemString(content.lines, size: lay.poemSize, color: style.ink, font: options.font, breathColor: style.secondary)
+        let poem = poemString(content.lines, size: lay.poemSize, color: style.ink, font: options.font, breathColor: style.secondary,
+                              ornament: options.ornament)
         let poemH = height(poem, width: width)
         let spare = max(0, footerTop - m.top - titleH - gap - poemH - 16 * k)
         var y = m.top + (lay.fits ? spare * format.verticalPlacement : 0)
@@ -394,7 +434,20 @@ enum PressCard {
         }
         let blocks = layout.pages[safe: index] ?? []
         for (i, block) in blocks.enumerated() {
-            if i > 0 { y += s * 1.4 }
+            if i > 0 {
+                // Blocks on one page are separate stanzas: the stanza mark sits centered in the gap.
+                if let mark = options.ornament.glyph {
+                    let para = NSMutableParagraphStyle()
+                    para.alignment = .center
+                    let a = NSAttributedString(string: mark, attributes: [
+                        .font: UIFont.systemFont(ofSize: s * 0.8), .foregroundColor: style.secondary, .paragraphStyle: para,
+                    ])
+                    let mh = height(a, width: width)
+                    a.draw(with: CGRect(x: m.left, y: y + (s * 1.4 - mh) / 2, width: width, height: mh + 2),
+                           options: [.usesLineFragmentOrigin, .usesFontLeading], context: nil)
+                }
+                y += s * 1.4
+            }
             let text = poemString(block, size: s, color: style.ink, font: options.font, breathColor: style.secondary)
             let bh = height(text, width: width)
             text.draw(with: CGRect(x: m.left, y: y, width: width, height: bh + 2),

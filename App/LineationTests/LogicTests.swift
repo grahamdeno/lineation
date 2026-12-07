@@ -338,6 +338,88 @@ final class CraftTests: XCTestCase {
         XCTAssertEqual(NotebookCover.allCases.count, 6)
         for c in NotebookCover.allCases { XCTAssertFalse(c.title.isEmpty) }
         XCTAssertNil(NotebookCover(rawValue: ""))
+        // Brown covers from build 1007 read as their replacements.
+        XCTAssertEqual(NotebookCover.named("linen"), .stone)
+        XCTAssertEqual(NotebookCover.named("ochre"), .sea)
+        XCTAssertEqual(NotebookCover.named("moss"), .moss)
+    }
+
+    // MARK: Reasons to return
+
+    func testWastebasketKeepsThirtyDays() {
+        let deleted = Date(timeIntervalSince1970: 1_800_000_000)
+        XCTAssertEqual(Wastebasket.daysLeft(deletedAt: deleted, now: deleted), 30)
+        XCTAssertEqual(Wastebasket.daysLeft(deletedAt: deleted, now: deleted.addingTimeInterval(86_400 * 29.5)), 1)
+        XCTAssertEqual(Wastebasket.daysLeft(deletedAt: deleted, now: deleted.addingTimeInterval(86_400 * 40)), 0)
+        XCTAssertFalse(Wastebasket.isExpired(deletedAt: deleted, now: deleted.addingTimeInterval(86_400 * 29.9)))
+        XCTAssertTrue(Wastebasket.isExpired(deletedAt: deleted, now: deleted.addingTimeInterval(86_400 * 30)))
+    }
+
+    func testMorningLineIsStableForADayAndChangesDaily() {
+        let cal = Calendar(identifier: .gregorian)
+        let morning = cal.date(from: DateComponents(year: 2026, month: 12, day: 7, hour: 7))!
+        let night = cal.date(from: DateComponents(year: 2026, month: 12, day: 7, hour: 23))!
+        let tomorrow = cal.date(from: DateComponents(year: 2026, month: 12, day: 8, hour: 7))!
+        XCTAssertEqual(MorningLines.line(on: morning, calendar: cal), MorningLines.line(on: night, calendar: cal))
+        XCTAssertNotEqual(MorningLines.line(on: morning, calendar: cal), MorningLines.line(on: tomorrow, calendar: cal))
+        XCTAssertNotEqual(MorningLines.line(on: morning, offset: 1, calendar: cal), MorningLines.line(on: morning, calendar: cal))
+        XCTAssertGreaterThanOrEqual(MorningLines.all.count, 30)
+        for l in MorningLines.all {
+            XCTAssertFalse(l.text.isEmpty); XCTAssertFalse(l.poet.isEmpty)
+            let year = Int(l.year.filter(\.isNumber)) ?? 9999
+            XCTAssertLessThan(year, 1929, "Only lines published before 1929: \(l.text)")
+        }
+    }
+
+    func testKeptLinesNewestFirstAndOneComesBackWeekly() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let a = UUID(), b = UUID()
+        let items = KeptLines.items(from: [
+            (id: a, title: "Old", ghostLines: ["an old line"], updatedAt: now.addingTimeInterval(-86_400 * 30)),
+            (id: b, title: "New", ghostLines: ["a new line", "another"], updatedAt: now.addingTimeInterval(-86_400)),
+        ])
+        XCTAssertEqual(items.count, 3)
+        XCTAssertEqual(items.first?.poemTitle, "New")
+        XCTAssertEqual(KeptLines.resurfacing(items, now: now)?.line, "an old line", "Only lines left alone two weeks come back")
+        XCTAssertNil(KeptLines.resurfacing(Array(items.prefix(2)), now: now))
+    }
+
+    func testStanzaMarkSitsOnTheBlankLineOnly() {
+        let lines = ["One", "", "Two"]
+        let plain = PressCard.poemString(lines, size: 18, color: .black)
+        XCTAssertEqual(plain.string, "One\n \nTwo")
+        let marked = PressCard.poemString(lines, size: 18, color: .black, ornament: .fleuron)
+        XCTAssertEqual(marked.string, "One\n\u{2766}\nTwo")
+        let para = marked.attribute(.paragraphStyle, at: 4, effectiveRange: nil) as? NSParagraphStyle
+        XCTAssertEqual(para?.alignment, .center)
+        let first = marked.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle
+        XCTAssertNotEqual(first?.alignment, .center)
+    }
+
+    func testPaperStepsThroughTheDay() {
+        let cal = Calendar(identifier: .gregorian)
+        func at(_ h: Int) -> Date { cal.date(from: DateComponents(year: 2026, month: 12, day: 7, hour: h))! }
+        XCTAssertEqual(PaperTime.step(at: at(6), calendar: cal), .dawn)
+        XCTAssertEqual(PaperTime.step(at: at(12), calendar: cal), .day)
+        XCTAssertEqual(PaperTime.step(at: at(18), calendar: cal), .dusk)
+        XCTAssertEqual(PaperTime.step(at: at(23), calendar: cal), .night)
+        XCTAssertEqual(PaperTime.step(at: at(3), calendar: cal), .night)
+    }
+
+    func testAnthologyTakesTheYearsPoemsInOrderWritten() {
+        let cal = Calendar(identifier: .gregorian)
+        func d(_ y: Int, _ m: Int) -> Date { cal.date(from: DateComponents(year: y, month: m, day: 1))! }
+        let entries = Anthology.entries([
+            (title: "Later", body: "b\nc", firstWritten: d(2026, 11), isExample: false),
+            (title: "", body: "a", firstWritten: d(2026, 2), isExample: false),
+            (title: "Last year", body: "x", firstWritten: d(2025, 6), isExample: false),
+            (title: "Low Tide", body: "example", firstWritten: d(2026, 3), isExample: true),
+            (title: "Blank", body: "  ", firstWritten: d(2026, 4), isExample: false),
+        ], year: 2026, calendar: cal)
+        XCTAssertEqual(entries.map(\.title), ["Untitled", "Later"])
+        XCTAssertEqual(Anthology.lineCount(entries), 3)
+        let pdf = Anthology.pdf(entries, year: 2026, name: "G", style: .plain, options: PressOptions())
+        XCTAssertGreaterThan(pdf.count, 1000)
     }
 }
 

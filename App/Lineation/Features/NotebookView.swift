@@ -5,14 +5,14 @@ struct NotebookView: View {
     enum StartAction: Equatable { case newPoem, example }
 
     enum Filter: String, CaseIterable, Identifiable {
-        case all = "All", drafts = "Drafts", pressed = "Pressed"
+        case all = "All", drafts = "Drafts", pressed = "Pressed", kept = "Kept lines"
         var id: String { rawValue }
     }
 
     @Binding var startAction: StartAction?
     @Environment(\.modelContext) private var context
-    @Query(sort: \Poem.updatedAt, order: .reverse) private var poems: [Poem]
-    @Query(sort: \Notebook.createdAt) private var notebooks: [Notebook]
+    @Query(filter: #Predicate<Poem> { $0.deletedAt == nil }, sort: \Poem.updatedAt, order: .reverse) private var poems: [Poem]
+    @Query(filter: #Predicate<Notebook> { $0.deletedAt == nil }, sort: \Notebook.createdAt) private var notebooks: [Notebook]
     /// The notebook being shown; empty means All poems.
     @AppStorage("currentNotebook") private var currentID = ""
     @State private var naming: NamingTask?
@@ -20,12 +20,17 @@ struct NotebookView: View {
     @State private var moving: Poem?
     /// A poem waiting to go into a notebook that's being created.
     @State private var pendingMove: Poem?
-    @State private var confirmDeleteNotebook = false
     @State private var filter: Filter = .all
     @State private var search = ""
     @State private var path: [Poem] = []
     @State private var showSettings = false
-    @State private var pendingDelete: Poem?
+    @State private var toast: Toast?
+    @State private var showAnthology = false
+    @AppStorage("morningLinesOn") private var morningLinesOn = true
+    @AppStorage("morningDay") private var morningDay = ""
+    @AppStorage("morningOffset") private var morningOffset = 0
+    @AppStorage("keptRestedWeek") private var keptRestedWeek = ""
+    @AppStorage("anthologyDismissedYear") private var anthologyDismissedYear = 0
     @State private var reading: Poem?
     @State private var editingNotebook: Notebook?
     @AppStorage("hasSeenWelcome") private var hasSeenWelcome = true
@@ -49,6 +54,7 @@ struct NotebookView: View {
         case .all: base = inScope
         case .drafts: base = inScope.filter { $0.pressedAt == nil }
         case .pressed: base = inScope.filter { $0.pressedAt != nil }
+        case .kept: base = []
         }
         let q = search.trimmingCharacters(in: .whitespaces)
         guard !q.isEmpty else { return base }
@@ -106,12 +112,6 @@ struct NotebookView: View {
             } message: {
                 Text(naming == .rename ? "Give this notebook a new name." : "Keep a separate notebook of poems, like a collection or a season.")
             }
-            .confirmationDialog("Delete the notebook \u{201C}\(current?.name ?? "")\u{201D}?", isPresented: $confirmDeleteNotebook, titleVisibility: .visible) {
-                Button("Delete notebook", role: .destructive) { deleteCurrentNotebook() }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("Its poems aren't deleted. They stay in All poems.")
-            }
             .confirmationDialog("Move \u{201C}\(moving?.displayTitle ?? "")\u{201D} to", isPresented: Binding(get: { moving != nil }, set: { if !$0 { moving = nil } }), titleVisibility: .visible) {
                 ForEach(notebooks) { nb in
                     Button(nb.name) { moving?.notebook = nb; moving = nil }
@@ -120,21 +120,17 @@ struct NotebookView: View {
                 Button("New notebook\u{2026}") { pendingMove = moving; startNaming(.new) }
                 Button("Cancel", role: .cancel) { moving = nil }
             }
-            .confirmationDialog("Delete this poem and all its versions?",
-                                isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
-                                titleVisibility: .visible) {
-                Button("Delete poem", role: .destructive) {
-                    if let p = pendingDelete { context.delete(p) }
-                    pendingDelete = nil
-                }
-                Button("Cancel", role: .cancel) { pendingDelete = nil }
-            } message: {
-                Text("This can't be undone. Export your notebook in Settings first if you want a copy.")
-            }
     }
 
     private func presentations(_ content: some View) -> some View {
         content
+            .overlay(alignment: .bottom) {
+                if let t = toast {
+                    ToastView(toast: t) { withAnimation(.easeOut(duration: 0.2)) { toast = nil } }
+                        .padding(.bottom, 76)
+                }
+            }
+            .sheet(isPresented: $showAnthology) { AnthologyView() }
             .sheet(isPresented: $showSettings) { SettingsView() }
             .fullScreenCover(item: $reading) { ReadingView(poem: $0) }
             .sheet(item: $editingNotebook) { nb in
@@ -148,7 +144,10 @@ struct NotebookView: View {
                 if !hasSeenWelcome { showSettings = false }
             }
             .onChange(of: capture.pending) { handleCapture() }
-            .onAppear { handleCapture() }
+            .onAppear {
+                handleCapture()
+                Wastebasket.purge(in: context)
+            }
             .onChange(of: path) {
                 if path.isEmpty { removeEmptyPoems() }
             }
@@ -180,7 +179,10 @@ struct NotebookView: View {
                 .listRowSeparator(.hidden)
             }
 
-            if shown.isEmpty {
+            topCards
+            if filter == .kept {
+                keptSection
+            } else if shown.isEmpty {
                 Text(emptyMessage)
                     .foregroundStyle(Color.lnSecondary)
                     .listRowBackground(Color.clear)
@@ -197,14 +199,14 @@ struct NotebookView: View {
                             .listRowBackground(Color.clear)
                             .listRowSeparator(.hidden)
                             .swipeActions {
-                                Button("Delete", role: .destructive) { pendingDelete = poem }
+                                Button("Delete", role: .destructive) { delete(poem) }
                                 Button("Move") { moving = poem }.tint(Color.lnSecondary)
                             }
                             .contextMenu {
                                 Button("Read") { reading = poem }
                                     .disabled(PoemText.lineCount(poem.body) == 0)
                                 Button("Move to a notebook") { moving = poem }
-                                Button("Delete", role: .destructive) { pendingDelete = poem }
+                                Button("Delete", role: .destructive) { delete(poem) }
                             }
                     }
                 } header: {
@@ -230,9 +232,204 @@ struct NotebookView: View {
         .searchable(text: $search, prompt: Text("Search your poems"))
     }
 
+    // MARK: Morning line, kept lines and the year in poems
+
+    /// The cards at the top of All poems. Split out so the list type-checks in reasonable time.
+    @ViewBuilder private var topCards: some View {
+        if filter == .all && search.isEmpty && current == nil {
+            if showAnthologyCard { anthologyCard }
+            if morningLinesOn { morningCard }
+            if let item = resurfaced { resurfacedCard(item) }
+        }
+    }
+
+    private var todaysLine: MorningLines.Line {
+        let today = MorningLines.dayKey(.now)
+        return MorningLines.line(on: .now, offset: morningDay == today ? morningOffset : 0)
+    }
+
+    private func cardStyle<V: View>(_ content: V) -> some View {
+        content
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 10).fill(Color.lnSurface))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.lnRule))
+            .overlay(alignment: .leading) { Rectangle().fill(Color.lnAccent).frame(width: 3).padding(.vertical, 1) }
+            .clipShape(RoundedRectangle(cornerRadius: 10))
+            .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+    }
+
+    private var morningCard: some View {
+        let line = todaysLine
+        return cardStyle(VStack(alignment: .leading, spacing: 8) {
+            Text("THIS MORNING'S LINE")
+                .font(.caption.weight(.semibold)).tracking(1)
+                .foregroundStyle(Color.lnSecondary)
+            Text(line.text)
+                .font(.poem(.title3, italic: true))
+                .foregroundStyle(Color.lnInk)
+                .fixedSize(horizontal: false, vertical: true)
+            Text("\(line.poet), \(line.year) · public domain")
+                .font(.caption).foregroundStyle(Color.lnSecondary)
+            HStack(spacing: 8) {
+                Button("Begin a poem from it") { beginFrom(line) }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.lnOnAccent)
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 44)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(Color.lnAccentFill))
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("beginFromLine")
+                Button("Another line") { anotherLine() }
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(Color.lnAccent)
+                    .buttonStyle(TextActionStyle())
+                    .accessibilityIdentifier("anotherLine")
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("morningLine"))
+    }
+
+    private func anotherLine() {
+        let today = MorningLines.dayKey(.now)
+        if morningDay != today { morningDay = today; morningOffset = 0 }
+        morningOffset += 1
+    }
+
+    /// A new poem with the morning's line waiting in its margin, so the writer starts beside it, not inside it.
+    private func beginFrom(_ line: MorningLines.Line) {
+        let p = Poem()
+        p.ghostLines = [line.text.replacingOccurrences(of: "\n", with: " / ") + " (\(line.poet))"]
+        context.insert(p)
+        p.notebook = current
+        EditorView.showMarginFor = p.id
+        path.append(p)
+    }
+
+    private var keptItems: [KeptLines.Item] {
+        KeptLines.items(from: poems.map { (id: $0.id, title: $0.displayTitle, ghostLines: $0.ghostLines, updatedAt: $0.updatedAt) })
+    }
+
+    private var resurfaced: KeptLines.Item? {
+        guard keptRestedWeek != KeptLines.weekKey(.now) else { return nil }
+        return KeptLines.resurfacing(keptItems, now: .now)
+    }
+
+    private func resurfacedCard(_ item: KeptLines.Item) -> some View {
+        cardStyle(VStack(alignment: .leading, spacing: 8) {
+            Text("BACK FROM \(item.updatedAt.formatted(.dateTime.month(.wide)).uppercased())")
+                .font(.caption.weight(.semibold)).tracking(1)
+                .foregroundStyle(Color.lnSecondary)
+            Text(item.line).font(.poem(.title3, italic: true)).foregroundStyle(Color.lnInk)
+                .fixedSize(horizontal: false, vertical: true)
+            Text("From the margin of \u{201C}\(item.poemTitle)\u{201D}").font(.caption).foregroundStyle(Color.lnSecondary)
+            HStack(spacing: 8) {
+                Button("Put it back in the poem") { putBack(item) }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.lnOnAccent)
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 44)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(Color.lnAccentFill))
+                    .buttonStyle(.plain)
+                Button("Let it rest") { keptRestedWeek = KeptLines.weekKey(.now) }
+                    .font(.subheadline)
+                    .foregroundStyle(Color.lnSecondary)
+                    .buttonStyle(TextActionStyle())
+            }
+        }
+        .accessibilityElement(children: .contain))
+    }
+
+    @ViewBuilder private var keptSection: some View {
+        let items = keptItems
+        Text("Lines you moved to a margin, from every poem. The newest sit at the top; one older line comes back each week.")
+            .font(.footnote)
+            .foregroundStyle(Color.lnSecondary)
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+        if items.isEmpty {
+            Text("No kept lines yet. In a poem, More on the keyboard bar moves a line to the margin.")
+                .foregroundStyle(Color.lnSecondary)
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+        }
+        ForEach(items) { item in
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(item.line).font(.poem(.body, italic: true)).foregroundStyle(Color.lnInk)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text("Margin of \u{201C}\(item.poemTitle)\u{201D} · \(item.updatedAt.formatted(.dateTime.month(.abbreviated).day()))")
+                        .font(.caption).foregroundStyle(Color.lnSecondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Button("Put back") { putBack(item) }
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(Color.lnAccent)
+                    .buttonStyle(TextActionStyle())
+                Button("Use") { startWith(item) }
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(Color.lnAccent)
+                    .buttonStyle(TextActionStyle())
+                    .accessibilityLabel("Start a new poem with this line")
+            }
+            .listRowInsets(EdgeInsets(top: 6, leading: 20, bottom: 6, trailing: 12))
+            .listRowBackground(Color.clear)
+        }
+    }
+
+    private func putBack(_ item: KeptLines.Item) {
+        guard let poem = poems.first(where: { $0.id == item.poemID }), poem.ghostLines.indices.contains(item.index),
+              poem.ghostLines[item.index] == item.line else { return }
+        poem.ghostLines.remove(at: item.index)
+        poem.body = PoemEditing.putBack(item.line, into: poem.body)
+        poem.updatedAt = .now
+        toast = Toast(message: "Back in \u{201C}\(poem.displayTitle)\u{201D}", actionTitle: "Open") { path.append(poem) }
+    }
+
+    private func startWith(_ item: KeptLines.Item) {
+        let p = Poem(body: item.line + "\n")
+        context.insert(p)
+        p.notebook = current
+        EditorView.focusPoemFor = p.id
+        path.append(p)
+    }
+
+    /// In December, once there's a poem from this year: the year's anthology, until the writer says not now.
+    private var showAnthologyCard: Bool {
+        let cal = Calendar.current
+        let now = Date.now
+        let year = cal.component(.year, from: now)
+        return cal.component(.month, from: now) == 12 && anthologyDismissedYear != year
+            && poems.contains { cal.component(.year, from: $0.firstWritten) == year && !$0.isExample }
+    }
+
+    private var anthologyCard: some View {
+        cardStyle(VStack(alignment: .leading, spacing: 8) {
+            Text("YOUR YEAR IN POEMS").font(.caption.weight(.semibold)).tracking(1).foregroundStyle(Color.lnSecondary)
+            Text("This year's poems, typeset as a small book you can keep.")
+                .font(.poem(.title3)).foregroundStyle(Color.lnText)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 8) {
+                Button("Open it") { showAnthology = true }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.lnOnAccent)
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 44)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(Color.lnAccentFill))
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("openAnthology")
+                Button("Not now") { anthologyDismissedYear = Calendar.current.component(.year, from: .now) }
+                    .font(.subheadline).foregroundStyle(Color.lnSecondary).buttonStyle(TextActionStyle())
+            }
+        })
+    }
+
     /// The open notebook's cover: its color as a band, and its description.
     private func coverHeader(_ nb: Notebook) -> some View {
-        let cover = NotebookCover(rawValue: nb.coverName)
+        let cover = NotebookCover.named(nb.coverName)
         return Section {
             VStack(alignment: .leading, spacing: 8) {
                 if let cover {
@@ -268,6 +465,7 @@ struct NotebookView: View {
         case .pressed: return "No pressed poems yet. A poem shows here once you share it from the Press."
         case .drafts: return "No drafts. Every poem here has been shared from the Press."
         case .all: return current == nil ? "Nothing here yet." : "This notebook is empty. New poems you write here go in it."
+        case .kept: return ""
         }
     }
 
@@ -299,7 +497,7 @@ struct NotebookView: View {
                 .foregroundStyle(Color.lnOnAccent)
                 .padding(.horizontal, 24)
                 .frame(minHeight: 52)
-                .background(Capsule().fill(Color.lnAccentFill))
+                .background(RoundedRectangle(cornerRadius: 10).fill(Color.lnAccentFill))
                 .shadow(color: .black.opacity(0.15), radius: 8, y: 3)
         }
         .buttonStyle(.plain)
@@ -325,7 +523,7 @@ struct NotebookView: View {
             Button("New notebook\u{2026}") { startNaming(.new) }
             if current != nil {
                 Button("Edit this notebook\u{2026}") { editingNotebook = current }
-                Button("Delete this notebook\u{2026}", role: .destructive) { confirmDeleteNotebook = true }
+                Button("Delete this notebook", role: .destructive) { deleteCurrentNotebook() }
             }
         } label: {
             // A word, not an icon: the iOS 26 toolbar shows a Label's icon alone.
@@ -370,11 +568,22 @@ struct NotebookView: View {
         return "\(name) \(n)"
     }
 
+    /// Deleting moves to the Wastebasket at once, with Undo; nothing is removed for 30 days.
+    private func delete(_ poem: Poem) {
+        Wastebasket.move(poem)
+        toast = Toast(message: "\u{201C}\(poem.displayTitle)\u{201D} moved to the wastebasket", actionTitle: "Undo") {
+            Wastebasket.restore(poem)
+        }
+    }
+
     private func deleteCurrentNotebook() {
         guard let nb = current else { return }
-        for p in nb.poems { p.notebook = nil }
+        Wastebasket.move(nb)
         currentID = ""
-        context.delete(nb)
+        toast = Toast(message: "\u{201C}\(nb.name)\u{201D} moved to the wastebasket. Its poems stay in All poems.", actionTitle: "Undo") {
+            Wastebasket.restore(nb)
+            currentID = nb.id.uuidString
+        }
     }
 
     /// A poem left with no title, no lines and nothing in the margin isn't kept.
@@ -445,7 +654,7 @@ struct PoemCard: View {
         parts.append(poem.updatedAt.formatted(.dateTime.month(.abbreviated).day()))
         parts.append("\(lines) \(lines == 1 ? "line" : "lines")")
         if poem.pressedAt != nil { parts.append("Pressed") }
-        if showNotebook, let nb = poem.notebook { parts.append(nb.name) }
+        if showNotebook, let nb = poem.notebook, nb.deletedAt == nil { parts.append(nb.name) }
         return parts.joined(separator: " · ")
     }
 
@@ -461,7 +670,7 @@ struct PoemCard: View {
                     ForEach(Array(opening.enumerated()), id: \.offset) { _, line in
                         Text(line)
                             .font(.poem(.callout))
-                            .foregroundStyle(Color.lnText)
+                            .foregroundStyle(Color.lnInk)
                             .lineLimit(1)
                     }
                 }

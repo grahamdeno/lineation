@@ -28,7 +28,8 @@ final class CoreFlowUITests: XCTestCase {
 
     private func launch(_ appearance: String, extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-LNInMemory", "YES", "-LNAppearance", appearance, "-LNShowWelcome", "YES"] + extra
+        app.launchArguments = ["-LNInMemory", "YES", "-LNAppearance", appearance, "-LNShowWelcome", "YES",
+                               "-LNSkipPressSetup", "YES"] + extra
         app.launch()
         return app
     }
@@ -254,7 +255,8 @@ final class CoreFlowUITests: XCTestCase {
         let how = element(app, "howItWorks")
         XCTAssertTrue(how.waitForExistence(timeout: 10))
         how.tap()
-        XCTAssertTrue(app.staticTexts["Margin"].waitForExistence(timeout: 5), "How it works should explain the margin")
+        let first = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Morning line'")).firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout: 5), "How it works should list the tools")
         shot(app, "light-33-how-it-works")
         app.swipeUp()
         shot(app, "light-34-how-it-works-lower")
@@ -322,6 +324,92 @@ final class CoreFlowUITests: XCTestCase {
         sleep(1)
         XCTAssertTrue(app.staticTexts["Poems written by the water"].waitForExistence(timeout: 5), "The description should show under the name")
         shot(app, "light-44-notebook-cover")
+    }
+
+    /// Wastebasket: delete moves a poem out with Undo; Undo brings it back; Restore works from Settings.
+    func testDeleteUndoAndRestore() {
+        let app = launch("light", extra: ["-LNHideTips", "YES"])
+        XCTAssertTrue(element(app, "seeExample").waitForExistence(timeout: 10))
+        element(app, "seeExample").tap()
+        XCTAssertTrue(element(app, "poemTitle").waitForExistence(timeout: 10))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        let card = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Low Tide'")).firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        card.swipeLeft()
+        app.buttons["Delete"].firstMatch.tap()
+        let undo = element(app, "toastAction")
+        XCTAssertTrue(undo.waitForExistence(timeout: 5), "Deleting should offer Undo")
+        shot(app, "light-50-deleted-with-undo")
+        undo.tap()
+        XCTAssertTrue(card.waitForExistence(timeout: 5), "Undo should bring the poem back")
+        card.swipeLeft()
+        app.buttons["Delete"].firstMatch.tap()
+        sleep(1)
+        app.buttons["Settings"].tap()
+        let basket = element(app, "wastebasket")
+        XCTAssertTrue(basket.waitForExistence(timeout: 10))
+        basket.tap()
+        let restore = app.buttons["Restore Low Tide"]
+        XCTAssertTrue(restore.waitForExistence(timeout: 5), "The deleted poem should wait in the wastebasket")
+        shot(app, "light-51-wastebasket")
+        restore.tap()
+        sleep(1)
+        XCTAssertFalse(app.buttons["Restore Low Tide"].exists)
+    }
+
+    /// Morning line: shown at the top of All poems; Begin a poem from it opens a poem with the line in its margin.
+    func testMorningLineAndKeptLines() {
+        let app = launch("light", extra: ["-LNHideTips", "YES"])
+        XCTAssertTrue(element(app, "seeExample").waitForExistence(timeout: 10))
+        element(app, "seeExample").tap()
+        XCTAssertTrue(element(app, "poemTitle").waitForExistence(timeout: 10))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        let begin = element(app, "beginFromLine")
+        XCTAssertTrue(begin.waitForExistence(timeout: 10), "The morning line should be at the top of All poems")
+        shot(app, "light-52-morning-line")
+        element(app, "anotherLine").tap()
+        begin.tap()
+        XCTAssertTrue(app.buttons["Put back"].waitForExistence(timeout: 10), "The line should wait in the new poem's margin")
+        shot(app, "light-53-begin-from-line")
+        element(app, "poemTitle").typeText("Answer")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.buttons["Kept lines"].tap()
+        sleep(1)
+        XCTAssertTrue(app.buttons["Start a new poem with this line"].waitForExistence(timeout: 5), "Kept lines should list the margin line")
+        shot(app, "light-54-kept-lines")
+    }
+
+    /// Pull to press: the first Press asks to set up the press; then the handle is there beside the preview.
+    func testPressSetupAndHandle() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-LNInMemory", "YES", "-LNAppearance", "light", "-LNShowWelcome", "YES",
+                               "-LNHideTips", "YES", "-LNResetPressSetup", "YES"]
+        app.launch()
+        XCTAssertTrue(element(app, "seeExample").waitForExistence(timeout: 10))
+        element(app, "seeExample").tap()
+        element(app, "openPress").tap()
+        let start = element(app, "startPressing")
+        XCTAssertTrue(start.waitForExistence(timeout: 10), "The first Press should start with Set up your press")
+        shot(app, "light-55-press-setup")
+        start.tap()
+        XCTAssertTrue(element(app, "pressHandle").waitForExistence(timeout: 5), "The press handle should be beside the preview")
+        shot(app, "light-56-press-handle")
+    }
+
+    /// Your year in poems opens from Settings.
+    func testYearInPoems() {
+        let app = launch("light", extra: ["-LNHideTips", "YES"])
+        XCTAssertTrue(element(app, "startWriting").waitForExistence(timeout: 10))
+        element(app, "startWriting").tap()
+        app.typeText("First Snow\nThe yard forgets its edges")
+        element(app, "keyboardDone").tap()
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.buttons["Settings"].tap()
+        let year = element(app, "yearInPoems")
+        XCTAssertTrue(year.waitForExistence(timeout: 10))
+        year.tap()
+        XCTAssertTrue(element(app, "saveAnthology").waitForExistence(timeout: 5), "This year's poem should make a book")
+        shot(app, "light-57-year-in-poems")
     }
 }
 
