@@ -1,17 +1,20 @@
-# Lineation design system (0.1.0)
+# Lineation design system (0.2.0)
 
-The look is a letterpress page: warm paper, dark blue-gray ink, one printer's red. Poems are set in a serif; the app
-around them uses a plain sans. Values live in [tokens.json](tokens.json). The approved mockup is the
-[design canvas](https://claude.ai/artifact/QVSRpxoFRRbj9cu8xLwKEp) (approved 2026-11-21).
+The look is Plum ink (chosen 2026-12-07): clean graphite neutrals, near-black buttons, and plum as the color the
+poems are written in, like a fountain pen. Poems are set in a serif; the app around them uses a plain sans. Shapes
+are a little square (8 to 10 point corners) and small labels are tracked capitals. Values live in
+[tokens.json](tokens.json). Mockups: the [ideas and palettes canvas](https://claude.ai/artifact/RXJ51AwePjv29ZazghvtC4)
+(board H).
 
 ## Rules
 
 - Line breaks are the writer's. Never reflow a poem. A wrapped line gets a hanging indent of 1.2em and keeps its line
   number.
 - Poems and pressed cards are set in Newsreader (Open Font License, bundled). The interface uses the system font, which scales with Dynamic Type.
-- One accent color, printer's red, for primary actions and the rule on pressed cards. Color is never the only signal.
-- Notebook covers use six muted cloth tones (Linen, Slate, Moss, Ochre, Plum, Ink, in `NotebookCover`). They're
-  decoration, never a control, and always shown with the notebook's name.
+- One accent color, plum, for accent text, card edges and selected marks; the poems are set in plum ink. Filled
+  buttons are near-black by day and deep plum at night. Color is never the only signal. No browns.
+- Notebook covers use six muted tones (Stone, Slate, Moss, Sea, Plum, Ink, in `NotebookCover`). They're decoration,
+  never a control, and always shown with the notebook's name.
 - Actions are words. An icon-only control has a word alternative and a VoiceOver label.
 - No guilt mechanics: no streaks, nagging or counts of days missed.
 - Text grows to the largest Dynamic Type size without clipping. Targets are at least 44 by 44 points.
@@ -22,16 +25,17 @@ around them uses a plain sans. Values live in [tokens.json](tokens.json). The ap
 
 | Role | Light | Dark | Use |
 |---|---|---|---|
-| ground | #F6F3EC | #161A22 | Page background |
-| surface | #FFFFFF | #1F2430 | Cards, sheets |
-| groundDeep | #ECE7DC | #10131A | Behind the Press preview |
-| text | #1F2430 | #ECE6D8 | Poem and primary text (14:1) |
-| textSecondary | #5E6472 | #A7ADB8 | Labels, dates, counts (4.8:1 or better) |
-| rule | #DDD7CA | #2E3442 | Dividers only, never a control edge |
-| controlBorder | #8A8478 | #6B7280 | Unselected control outlines (3.3:1 or better) |
-| accent | #B3261E | #E8675C | Accent text, toggles, Press rule (5.4:1 or better) |
-| accentFill | #B3261E | #C0392B | Filled buttons with white text (5.4:1 or better) |
-| highlight | #F3D9D6 | #4A2522 | Added text in Versions, always paired with a strikethrough or label |
+| ground | #F6F6F6 (steps through the day) | #0E0F11 | Page background |
+| surface | #FFFFFF | #191A1D | Cards, sheets |
+| groundDeep | #EBEBED | #08090B | Behind the Press preview |
+| text | #111214 | #EDEDEF | Interface text and titles |
+| poemInk | #4A1C5C | #D8C6EA | The poems themselves |
+| textSecondary | #5D5F64 | #A2A4AA | Labels, dates, counts |
+| rule | #E3E3E5 | #2A2B2F | Dividers only, never a control edge |
+| controlBorder | #8C8E93 | #6E7076 | Unselected control outlines (3:1 or better) |
+| accent | #4F2463 | #A891D6 | Plum: accent text, card edges, selected marks |
+| accentFill | #17171A | #3D1F4D | Filled buttons with white text |
+| highlight | #EDE4F2 | #3A2A45 | Added text in Versions, always with a + mark |
 | warning | #8A5A00 | #E0A64A | The one warning color, always with words |
 
 ## Type
@@ -51,9 +55,9 @@ around them uses a plain sans. Values live in [tokens.json](tokens.json). The ap
 
 Each component has default, pressed, disabled and focused states, at least 44 by 44 points.
 
-- **Primary button:** accentFill, white text, radius 22. VoiceOver: its word, trait button.
-- **Secondary button:** transparent, controlBorder outline, text color, radius 22.
-- **Filter chip:** radius 18; selected is text-color fill with ground text; unselected is a controlBorder outline.
+- **Primary button:** accentFill, white text, radius 10. VoiceOver: its word, trait button.
+- **Secondary button:** transparent, controlBorder outline, text color, radius 10.
+- **Filter chip:** radius 8; selected is text-color fill with ground text; unselected is a controlBorder outline.
   VoiceOver: "[name], selected" or "[name]".
 - **Poem row:** title (poem title style), first line (italic), meta line (label style: lines, versions, Pressed or
   Draft). The whole row is one button. VoiceOver reads title, first line, then meta.

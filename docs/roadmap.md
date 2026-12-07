@@ -58,6 +58,7 @@ Newest first. Refined decisions only, never Graham's own words. The full history
 
 | Date | Decision | Why |
 |---|---|---|
+| 2026-12-07 | Palette: Plum ink (graphite neutrals, near-black buttons, plum accent, poems in plum, squarer shapes); no browns anywhere; Epic 6c built for the next test build | Graham chose board H after comparing nine palettes |
 | 2026-12-07 | 1.0 scope widened to include Epic 6b's quick capture (App Shortcuts), reading view and notebook covers; the Lock Screen and Home Screen widget waits for a separate go on its new bundle ID and App Group | Graham asked for the next most valuable work in this test build; a widget needs a permanent new bundle ID |
 | 2026-12-07 | UX audit fixes approved as proposed (four groups plus polish), with wording as written in docs/audit/findings.md; UX-18 moves to 1.1; merge and one test build approved for them | Graham's go to build everything through TestFlight |
 | 2026-11-30 | Playbook exception: build and put the app on Graham's phone without stopping for the usual gates; reviews and audits happen before release | Graham's call, to get the app into his hands |
@@ -186,6 +187,7 @@ Epics approved 2026-11-30. Stories are shaped (criteria, edge cases, mockups) in
    Needs a new bundle ID (`com.grahamdeno.lineation.widget`, permanent) and an App Group to share the notebook.
 
 ### 6c. Epic: Reasons to return (approved 2026-12-07)
+**Status (2026-12-07):** all eight built on `feature/reasons-to-return`. Stanza marks print on Story, square and PDF.
 **Goal:** give writers calm reasons to come back, make every workflow feel finished, and never punish a missed day.
 Mockups: [design canvas](https://claude.ai/artifact/RXJ51AwePjv29ZazghvtC4). Drawn from the 2026 Apple Design
 Award and App Store Award winners and indie apps (grug, (Not Boring) Camera, Tide Guide, Gravity, Note-Self).
