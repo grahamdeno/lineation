@@ -202,4 +202,62 @@ final class CoreFlowUITests: XCTestCase {
         XCTAssertTrue(element(app, "closePress").waitForExistence(timeout: 10))
         shot(app, "light-11-example-press")
     }
+
+    /// UX-1: a new poem opens with the cursor in the title, and Return moves to the poem.
+    func testNewPoemOpensReadyToType() {
+        let app = launch("light", extra: ["-LNHideTips", "YES"])
+        let start = element(app, "startWriting")
+        XCTAssertTrue(start.waitForExistence(timeout: 10))
+        start.tap()
+        XCTAssertTrue(element(app, "poemTitle").waitForExistence(timeout: 10))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "A new poem should open with the keyboard up")
+        // The First line prompt is hidden from VoiceOver (the poem's hint says it), so it's checked in the picture.
+        shot(app, "light-30-new-poem-ready")
+        app.typeText("Low Tide\n")
+        app.typeText("The harbor empties")
+        let title = (element(app, "poemTitle").value as? String) ?? ""
+        XCTAssertEqual(title, "Low Tide", "Return in the title should move to the poem")
+        let body = (element(app, "poemBody").value as? String) ?? ""
+        XCTAssertTrue(body.contains("The harbor empties"), "Typing after Return should go into the poem")
+        shot(app, "light-31-title-then-poem")
+    }
+
+    /// UX-5: the gutter key shows once, clears on Got it, and stays gone.
+    func testGutterTipShowsOnce() {
+        let app = launch("light", extra: ["-LNResetTips", "YES"])
+        let example = element(app, "seeExample")
+        XCTAssertTrue(example.waitForExistence(timeout: 10))
+        example.tap()
+        let gotIt = element(app, "tipGotIt")
+        XCTAssertTrue(gotIt.waitForExistence(timeout: 10), "The gutter tip should appear the first time numbers show")
+        shot(app, "light-32-gutter-tip")
+        gotIt.tap()
+        sleep(1)
+        XCTAssertFalse(gotIt.exists, "Got it should clear the tip")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        let card = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Low Tide'")).firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        card.tap()
+        XCTAssertTrue(element(app, "poemTitle").waitForExistence(timeout: 10))
+        sleep(1)
+        XCTAssertFalse(element(app, "tipGotIt").exists, "The tip should stay gone")
+    }
+
+    /// UX-2: How Lineation works opens from Settings and lists the hidden tools.
+    func testHowItWorksFromSettings() {
+        let app = launch("light", extra: ["-LNHideTips", "YES"])
+        XCTAssertTrue(element(app, "seeExample").waitForExistence(timeout: 10))
+        element(app, "seeExample").tap()
+        XCTAssertTrue(element(app, "poemTitle").waitForExistence(timeout: 10))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.buttons["Settings"].tap()
+        let how = element(app, "howItWorks")
+        XCTAssertTrue(how.waitForExistence(timeout: 10))
+        how.tap()
+        XCTAssertTrue(app.staticTexts["Margin"].waitForExistence(timeout: 5), "How it works should explain the margin")
+        shot(app, "light-33-how-it-works")
+        app.swipeUp()
+        shot(app, "light-34-how-it-works-lower")
+    }
 }
+

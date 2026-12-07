@@ -158,14 +158,15 @@ final class AuditUITests: XCTestCase {
             sleep(1)
             step("J3-03-delete-poem-confirm")
             check(app.buttons["Delete poem"].exists, "J3 deleting a poem asks first")
-            tapButton("Cancel")
+            cancelDialog()
+            guard card.waitForExistence(timeout: 3), card.isHittable else { check(false, "J3 the card is back after Cancel"); return }
             card.press(forDuration: 1.2)
             sleep(1)
             step("J3-04-poem-context-menu")
             tapButton("Move to a notebook")
             sleep(1)
             step("J4-01-move-to-notebook-dialog")
-            tapButton("Cancel")
+            cancelDialog()
         } else {
             check(false, "J3 the example poem's card is in the notebook")
         }
@@ -330,7 +331,10 @@ final class AuditUITests: XCTestCase {
             time("search-typed", since: ts)
             sleep(1)
             step("J8-03-search-russian")
-            tapButton("Cancel")
+            if app.buttons["Cancel"].exists { app.buttons["Cancel"].firstMatch.tap() }
+            else if search.buttons.firstMatch.exists { search.buttons.firstMatch.tap() }
+            if app.keyboards.firstMatch.exists { app.keyboards.buttons.element(boundBy: app.keyboards.buttons.count - 1).tap() }
+            sleep(1)
         }
 
         for (title, name) in [("جزر", "arabic"), ("Word", "long-word"), ("The longest title", "long-title"), ("干潮", "japanese")] {
@@ -450,7 +454,7 @@ final class AuditUITests: XCTestCase {
     private func launch(_ args: [String]) {
         app.terminate()
         app = XCUIApplication()
-        app.launchArguments = ["-LNInMemory", "YES"] + args
+        app.launchArguments = ["-LNInMemory", "YES", "-LNHideTips", "YES"] + args
         app.launch()
     }
 
@@ -482,7 +486,9 @@ final class AuditUITests: XCTestCase {
     }
 
     private func dismissSheet() {
-        if app.buttons["Close"].exists { app.buttons["Close"].tap(); return }
+        for label in ["Not now", "Close"] where app.buttons[label].exists {
+            app.buttons[label].firstMatch.tap(); sleep(1); return
+        }
         let top = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         top.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 1.0)))
         sleep(1)
@@ -493,6 +499,17 @@ final class AuditUITests: XCTestCase {
             app.buttons[label].firstMatch.tap(); sleep(1); return
         }
         dismissSheet()
+    }
+
+    /// iOS 26 shows a confirmation dialog as a popover with no Cancel button; a tap outside it cancels.
+    private func cancelDialog() {
+        let cancel = app.buttons["Cancel"].firstMatch
+        if cancel.exists && cancel.isHittable {
+            cancel.tap()
+        } else {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.66)).tap()
+        }
+        sleep(1)
     }
 
     private func check(_ ok: Bool, _ what: String) {

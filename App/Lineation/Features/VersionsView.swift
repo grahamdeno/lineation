@@ -7,6 +7,8 @@ struct VersionsView: View {
     @Environment(\.modelContext) private var context
     @State private var position: Double = -1
     @State private var confirmRestore = false
+    /// Lines put back from an earlier version during this visit, so the button can say it worked.
+    @State private var putBack: Set<String> = []
 
     private var versions: [PoemVersion] { poem.sortedVersions }
 
@@ -90,7 +92,11 @@ struct VersionsView: View {
                         Spacer().frame(height: 6)
                     } else {
                         let isNew = previous != nil && change.added.contains(line.text)
-                        HStack(alignment: .firstTextBaseline) {
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            if isNew {
+                                Text("+").font(.body.weight(.semibold)).foregroundStyle(Color.lnAccent)
+                                    .accessibilityHidden(true)
+                            }
                             Text(line.text)
                                 .font(.poem(.body))
                                 .foregroundStyle(Color.lnText)
@@ -98,12 +104,19 @@ struct VersionsView: View {
                                 .background(isNew ? Color.lnHighlight : Color.clear)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .accessibilityLabel(isNew ? "Added: \(line.text)" : line.text)
-                            if i < versions.count - 1, !currentLines.contains(line.text) {
+                            if i < versions.count - 1, putBack.contains(line.text) {
+                                Text("Back in the poem")
+                                    .font(.footnote)
+                                    .foregroundStyle(Color.lnSecondary)
+                            } else if i < versions.count - 1, !currentLines.contains(line.text) {
                                 Button("Put back") {
                                     poem.body = PoemEditing.putBack(line.text, into: poem.body)
+                                    putBack.insert(line.text)
+                                    AccessibilityNotification.Announcement("Back in the poem").post()
                                 }
                                 .font(.footnote.weight(.medium))
-                                .frame(minHeight: 44)
+                                .foregroundStyle(Color.lnAccent)
+                                .buttonStyle(TextActionStyle())
                             }
                         }
                     }

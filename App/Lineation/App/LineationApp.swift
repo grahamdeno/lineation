@@ -20,6 +20,7 @@ struct LineationApp: App {
         }
         #if DEBUG
         DemoData.seedIfAsked(container)
+        if defaults.bool(forKey: "LNResetTips") { defaults.removeObject(forKey: "tipGutterSeen") }
         #endif
         switch defaults.string(forKey: "LNAppearance") {
         case "dark": forcedScheme = .dark
@@ -35,8 +36,11 @@ struct LineationApp: App {
     /// Serif titles in the navigation bar, to match the page.
     private static func styleNavigationBars() {
         let bar = UINavigationBar.appearance()
-        bar.largeTitleTextAttributes = [.font: Theme.serif(34, weight: .medium), .foregroundColor: Theme.text]
-        bar.titleTextAttributes = [.font: Theme.serif(17, weight: .semibold), .foregroundColor: Theme.text]
+        // Scaled to the person's text size, so titles grow with everything else.
+        let large = UIFontMetrics(forTextStyle: .largeTitle).scaledFont(for: Theme.serif(34, weight: .medium))
+        let inline = UIFontMetrics(forTextStyle: .headline).scaledFont(for: Theme.serif(17, weight: .semibold), maximumPointSize: 28)
+        bar.largeTitleTextAttributes = [.font: large, .foregroundColor: Theme.text]
+        bar.titleTextAttributes = [.font: inline, .foregroundColor: Theme.text]
     }
 
     var body: some Scene {
@@ -63,6 +67,14 @@ struct RootView: View {
 
     var body: some View {
         NotebookView(startAction: $startAction)
+            .onChange(of: hasSeenWelcome) {
+                // "Show the welcome again": wait for any open sheet to close first.
+                guard !hasSeenWelcome else { return }
+                Task {
+                    try? await Task.sleep(for: .milliseconds(700))
+                    showWelcome = true
+                }
+            }
             .fullScreenCover(isPresented: $showWelcome) {
                 WelcomeView { action in
                     hasSeenWelcome = true

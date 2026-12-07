@@ -301,4 +301,20 @@ final class CraftTests: XCTestCase {
         XCTAssertFalse(PressFont.newsreader.needsUnlock)
         XCTAssertTrue(PressFont.typewriter.needsUnlock)
     }
+
+    // MARK: UX audit fixes
+
+    func testNotebookNamesStayUnique() {
+        XCTAssertEqual(NotebookView.uniqueName("Summer", among: []), "Summer")
+        XCTAssertEqual(NotebookView.uniqueName("Summer", among: ["Winter"]), "Summer")
+        XCTAssertEqual(NotebookView.uniqueName("Summer", among: ["summer"]), "Summer 2")
+        XCTAssertEqual(NotebookView.uniqueName("Summer", among: ["Summer", "Summer 2"]), "Summer 3")
+    }
+
+    func testPoemWeightsMapToFontWeights() {
+        XCTAssertEqual(Fonts.weight(400), .regular)
+        XCTAssertEqual(Fonts.weight(500), .medium)
+        XCTAssertEqual(Fonts.weight(600), .semibold)
+    }
 }
+

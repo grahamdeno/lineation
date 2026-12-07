@@ -214,8 +214,19 @@ struct FormGuideView: View {
     @Bindable var poem: Poem
     let overrides: [String: Int]
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var context
+    /// The poem as it was before the last reshaping, for Undo.
+    @State private var before: String?
 
     private var lines: [String] { PoemText.lines(poem.body).filter { !$0.isStanzaBreak }.map(\.text) }
+
+    /// Keeps the current text as a version, then reshapes it, so the earlier layout is never lost.
+    private func reshape(_ newBody: String) {
+        guard newBody != poem.body else { return }
+        VersionKeeper.save(poem, in: context, force: true)
+        before = poem.body
+        poem.body = newBody
+    }
 
     var body: some View {
         let current = lines
@@ -227,14 +238,29 @@ struct FormGuideView: View {
                     Text(form.summary).font(.subheadline).foregroundStyle(Color.lnText)
                     if form == .villanelle || form == .pantoum {
                         Button("Fill in the repeated lines") {
-                            poem.body = form.body(from: form.fillRefrains(current))
+                            reshape(form.body(from: form.fillRefrains(current)))
                         }
                         .disabled(current.count < (form == .villanelle ? 3 : 4))
                     }
                     Button("Arrange my lines into the form's stanzas") {
-                        poem.body = form.body(from: current)
+                        reshape(form.body(from: current))
                     }
                     .disabled(current.isEmpty)
+                    if let previous = before {
+                        HStack(spacing: 12) {
+                            Text("Done. Your earlier layout is saved in Versions.")
+                                .font(.footnote)
+                                .foregroundStyle(Color.lnSecondary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            Button("Undo") {
+                                poem.body = previous
+                                before = nil
+                            }
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Color.lnAccent)
+                            .buttonStyle(TextActionStyle())
+                        }
+                    }
                 } footer: {
                     Text("Line counts and rhymes are checked; syllables are estimates.")
                 }

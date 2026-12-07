@@ -18,6 +18,9 @@ struct PressView: View {
     @State private var shareItem: ShareItem?
     @State private var showUnlock = false
     @State private var errorText: String?
+    /// The format the writer last used, when the Press opened on PDF page because the poem didn't fit it.
+    /// Put back on close unless the writer picks a format themselves.
+    @State private var openedOnPDFFrom: String?
 
     init(request: PressRequest, poem: Poem) {
         self.request = request
@@ -75,6 +78,13 @@ struct PressView: View {
                     .pickerStyle(.segmented)
                     .accessibilityLabel("Format")
 
+                    if openedOnPDFFrom != nil && format.isPDF {
+                        Text("This poem is longer than one image, so the Press opened on PDF page.")
+                            .font(.footnote)
+                            .foregroundStyle(Color.lnSecondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+
                     if !layout.fits {
                         VStack(alignment: .leading, spacing: 10) {
                             Label("This poem is too long for one \(format.title.lowercased()). A PDF runs onto as many pages as it needs. To share part of it as an image, select those lines in the editor, then tap Press.",
@@ -83,7 +93,8 @@ struct PressView: View {
                                 .foregroundStyle(Color.lnText)
                             Button("Use PDF page") { formatRaw = PressFormat.pdfPage.rawValue }
                                 .font(.subheadline.weight(.semibold))
-                                .frame(minHeight: 44)
+                                .foregroundStyle(Color.lnAccent)
+                                .buttonStyle(TextActionStyle())
                         }
                         .padding(12)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -147,7 +158,24 @@ struct PressView: View {
                     Button("Close") { dismiss() }.accessibilityIdentifier("closePress")
                 }
             }
-            .sheet(item: $shareItem) { item in ShareSheet(items: [item.url]) }
+            .sheet(item: $shareItem) { item in
+                // A poem counts as pressed only once it's actually shared or saved.
+                ShareSheet(items: [item.url]) { completed in
+                    if completed { poem.pressedAt = .now }
+                }
+            }
+            .onAppear {
+                if !format.isPDF && !layout.fits {
+                    openedOnPDFFrom = formatRaw
+                    formatRaw = PressFormat.pdfPage.rawValue
+                }
+            }
+            .onChange(of: formatRaw) { old, new in
+                if openedOnPDFFrom != nil && old == PressFormat.pdfPage.rawValue && new != old { openedOnPDFFrom = nil }
+            }
+            .onDisappear {
+                if let previous = openedOnPDFFrom { formatRaw = previous }
+            }
             .sheet(isPresented: $showUnlock) { UnlockView().presentationDetents([.medium]) }
             .alert("Couldn't make the file", isPresented: Binding(get: { errorText != nil }, set: { if !$0 { errorText = nil } })) {
                 Button("OK", role: .cancel) {}
@@ -242,7 +270,6 @@ struct PressView: View {
                 guard let data = img.pngData() else { throw CocoaError(.fileWriteUnknown) }
                 url = try NotebookExport.temporaryFile(named: "\(base).png", data: data)
             }
-            poem.pressedAt = .now
             shareItem = ShareItem(url: url)
         } catch {
             errorText = "Something went wrong writing the file. Try again."
@@ -257,8 +284,12 @@ struct ShareItem: Identifiable {
 
 struct ShareSheet: UIViewControllerRepresentable {
     let items: [Any]
+    /// Called with true when the person shared or saved, false when they closed the sheet.
+    var onFinish: (Bool) -> Void = { _ in }
     func makeUIViewController(context: Context) -> UIActivityViewController {
-        UIActivityViewController(activityItems: items, applicationActivities: nil)
+        let vc = UIActivityViewController(activityItems: items, applicationActivities: nil)
+        vc.completionWithItemsHandler = { _, completed, _, _ in onFinish(completed) }
+        return vc
     }
     func updateUIViewController(_ vc: UIActivityViewController, context: Context) {}
 }
@@ -277,15 +308,26 @@ struct UnlockView: View {
                 .foregroundStyle(Color.lnText)
             if let message = unlock.message {
                 Text(message).font(.footnote).foregroundStyle(Color.lnSecondary)
+            } else if unlock.product == nil {
+                Text("The unlock isn't available yet. Plain works in every format.")
+                    .font(.footnote).foregroundStyle(Color.lnSecondary)
             }
-            Button(unlock.product.map { "Unlock for \($0.displayPrice)" } ?? "Unlock") {
-                Task { await unlock.buy(); if unlock.isUnlocked { dismiss() } }
-            }
-            .buttonStyle(PrimaryButtonStyle())
-            .disabled(unlock.busy)
-            Button("Restore purchases") { Task { await unlock.restore() } }
-                .frame(maxWidth: .infinity, minHeight: 44)
+            if let product = unlock.product {
+                Button("Unlock for \(product.displayPrice)") {
+                    Task { await unlock.buy(); if unlock.isUnlocked { dismiss() } }
+                }
+                .buttonStyle(PrimaryButtonStyle())
                 .disabled(unlock.busy)
+            }
+            Button("Restore purchases") { Task { await unlock.restore() } }
+                .foregroundStyle(Color.lnAccent)
+                .buttonStyle(TextActionStyle())
+                .frame(maxWidth: .infinity)
+                .disabled(unlock.busy)
+            Button("Not now") { dismiss() }
+                .foregroundStyle(Color.lnSecondary)
+                .buttonStyle(TextActionStyle())
+                .frame(maxWidth: .infinity)
         }
         .padding(24)
         }

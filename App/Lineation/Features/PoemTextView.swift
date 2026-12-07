@@ -16,6 +16,8 @@ struct PoemTextView: UIViewRepresentable {
     @Binding var selection: NSRange
     var display: EditorDisplay
     var overrides: [String: Int]
+    /// Changing this number puts the cursor in the poem and raises the keyboard.
+    var focusRequest: Int = 0
     /// Moves the line holding the cursor to the margin.
     var onMoveToMargin: () -> Void = {}
     /// Opens rhymes and sound-alikes for a word, with its range in the text.
@@ -40,6 +42,10 @@ struct PoemTextView: UIViewRepresentable {
             v.text = text
         }
         apply(to: v)
+        if focusRequest != context.coordinator.lastFocusRequest {
+            context.coordinator.lastFocusRequest = focusRequest
+            DispatchQueue.main.async { _ = v.becomeFirstResponder() }
+        }
     }
 
     private func apply(to v: PoemUITextView) {
@@ -53,7 +59,11 @@ struct PoemTextView: UIViewRepresentable {
     final class Coordinator: NSObject, UITextViewDelegate {
         var parent: PoemTextView
         weak var textView: PoemUITextView?
-        init(_ parent: PoemTextView) { self.parent = parent }
+        var lastFocusRequest = 0
+        init(_ parent: PoemTextView) {
+            self.parent = parent
+            self.lastFocusRequest = parent.focusRequest
+        }
 
         func makeKeyboardBar() -> UIToolbar {
             let bar = UIToolbar(frame: CGRect(x: 0, y: 0, width: 320, height: 44))
@@ -123,6 +133,8 @@ struct PoemTextView: UIViewRepresentable {
 
 final class PoemUITextView: UITextView {
     let gutter: GutterView
+    /// "First line", shown in an empty poem so a new writer knows where the poem goes.
+    private let placeholder = UILabel()
     private let ownedStorage: NSTextStorage
     private var lastGutterSize: CGSize = .zero
     var display = EditorDisplay()
@@ -157,6 +169,11 @@ final class PoemUITextView: UITextView {
         gutter.isUserInteractionEnabled = false
         gutter.isAccessibilityElement = false
         addSubview(gutter)
+        placeholder.text = "First line"
+        placeholder.textColor = Theme.textSecondary
+        placeholder.adjustsFontForContentSizeCategory = true
+        placeholder.isAccessibilityElement = false
+        addSubview(placeholder)
         accessibilityCustomRotors = [linesRotor()]
     }
 
@@ -226,6 +243,22 @@ final class PoemUITextView: UITextView {
     func refreshGutter() {
         layoutGutterFrame()
         gutter.setNeedsDisplay()
+        layoutPlaceholder()
+    }
+
+    private func layoutPlaceholder() {
+        placeholder.isHidden = !text.isEmpty
+        guard text.isEmpty else { return }
+        placeholder.font = poemFont
+        let inset = textContainerInset
+        let x = inset.left + textContainer.lineFragmentPadding
+        let width = max(0, bounds.width - x - inset.right)
+        placeholder.frame = CGRect(x: x, y: inset.top, width: width, height: placeholder.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height)
+    }
+
+    override var accessibilityHint: String? {
+        get { text.isEmpty ? "Empty. Type the first line of the poem." : super.accessibilityHint }
+        set { super.accessibilityHint = newValue }
     }
 
     private func layoutGutterFrame() {
