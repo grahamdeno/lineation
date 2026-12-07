@@ -204,7 +204,7 @@ Award and App Store Award winners and indie apps (grug, (Not Boring) Camera, Tid
 5. **Pull to press (share and learn).** The Press inks the poem line by line as a handle is pulled down, with a
    click per line and a firm haptic when the page lands; Share now does the same with one tap. The first press
    sets up paper, ink and typeface in place of a tour.
-6. **Paper through the day.** The page's paper shifts in four steps (dawn, day, dusk, lamplight). Off in Options;
+6. **Paper through the day.** The page's paper shifts in four steps (dawn, day, dusk, night), in cool neutrals and ink blue with no browns (Graham, 2026-12-07). Off in Options;
    Dark Mode always wins; every paper keeps AA contrast.
 7. **Stanza ornaments.** Space, dots, star, rule or fleuron between stanzas, drawn, in the reading view and on
    pressed pages. The poem's text keeps its blank line, so export and versions don't change.
