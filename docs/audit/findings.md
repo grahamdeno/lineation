@@ -29,30 +29,56 @@ when the run is reviewed. Severity: 4 blocks or loses data, 3 people will stumbl
 
 | # | Sev | Where | What a person sees | Fix | Status |
 |---|---|---|---|---|---|
-| UX-1 | 3 | Editor, new poem (J1) | Start writing opens a page with the keyboard down and an empty body with no prompt. Nothing says where the poem goes | Open a new poem with the cursor in the title and the keyboard up; show "First line" in the empty body; Return in the title moves to the first line | Open |
-| UX-2 | 3 | Whole app (J11) | No way to learn the tools inside the app. Rhymes, Move line to margin, Join with next line, Breath mark, forms, scansion and correcting counts are found only by accident; the welcome can't be seen again | A "How Lineation works" screen in Settings, offline: each tool, what it does and where it lives, plus Show the welcome again | Open |
-| UX-3 | 2 | Form guide (C) | Arrange my lines and Fill in the repeated lines reshape the poem in one tap. Words aren't lost, but the writer's stanza breaks are, and the text before may not be in Versions | Save a version first, then show "Your earlier layout is in Versions" with Undo | Open |
-| UX-4 | 2 | Editor, new poem (J1, J2) | "0 versions" and no "Saved" for five minutes; reads as not saved | Status shows "Saved on this iPhone" once there's text; the chip reads "Versions" until the first one | Open |
-| UX-5 | 3 | Editor gutter, Options (J1) | Two columns of numbers with no key; syllable counts aren't labeled as estimates (a product rule) | Status line explains once: "Numbers on the right are estimated syllables"; toggle reads "Syllable counts (estimates)" | Open |
-| UX-6 | 2 | Editor status (J2) | "Version kept" shows for 2 seconds and VoiceOver never hears it | Announce it; keep it on screen 3 seconds | Open |
-| UX-7 | 2 | Notebook filters (J7) | Drafts or Pressed with nothing in them says "Nothing here yet." | "No pressed poems yet. Poems you share from the Press show here." and the Drafts equivalent | Open |
-| UX-8 | 2 | Press, Notebook (J2, J5) | A poem is marked Pressed when the file is made, even if the share sheet is cancelled | Mark it only when the share completes | Open |
-| UX-9 | 2 | Settings (J6, J12) | Export failing says nothing; Clear my syllable corrections clears with no question | An alert when export fails; ask before clearing | Open |
-| UX-10 | 2 | Navigation bars, Welcome (big-text) | Navigation titles are fixed at 34 and 17 points and the welcome title at 44, so they don't grow with text size | Scale them with the person's text size | Open |
-| UX-11 | 2 | Unlock sheet (J9) | No word to close it; before the purchase exists it shows "Unlock" with no price, then an error | Add "Not now"; show the price, or say the unlock isn't available yet before the tap | Open |
-| UX-12 | 2 | Press, long poem (J8) | The first Press of a long poem opens on Story with Share turned off | When the poem doesn't fit the last format used, open on PDF page and say why | Open |
-| UX-13 | 1 | Editor, empty poem | Press is greyed with no reason | Hint reads "Write a line to press it" for VoiceOver; keep the button | Open |
-| UX-14 | 1 | Empty notebook | Add the example poem adds another copy each time | Open the existing example if there is one | Open |
-| UX-15 | 1 | New notebook alert (J4) | A blank name does nothing, silently; two notebooks can share a name | Turn off Create until there's a name; add a number to a repeated name | Open |
-| UX-16 | 1 | Settings | No app version shown, which support needs | Version and build at the bottom of Settings | Open |
-| UX-17 | 2 | Margin panel (J3) | Discard removes the line at once, with no question or Undo (it can still be found in earlier versions) | Undo for a few seconds, or ask | Open |
+| UX-1 | 3 | Editor, new poem (J1) | Start writing opens a page with the keyboard down and an empty body with no prompt. Nothing says where the poem goes | Open a new poem with the cursor in the title and the keyboard up; show "First line" in the empty body; Return in the title moves to the first line | Fixed on `fix/ux-audit`; confirm in walk run 2 |
+| UX-2 | 3 | Whole app (J11) | No way to learn the tools inside the app. Rhymes, Move line to margin, Join with next line, Breath mark, forms, scansion and correcting counts are found only by accident; the welcome can't be seen again | A "How Lineation works" screen in Settings, offline: each tool, what it does and where it lives, plus Show the welcome again | Fixed on `fix/ux-audit`; confirm in walk run 2 |
+| UX-3 | 2 | Form guide (C) | Arrange my lines and Fill in the repeated lines reshape the poem in one tap. Words aren't lost, but the writer's stanza breaks are, and the text before may not be in Versions | Save a version first, then show "Your earlier layout is in Versions" with Undo | Fixed on `fix/ux-audit`; confirm in walk run 2 |
+| UX-4 | 2 | Editor, new poem (J1, J2) | "0 versions" and no "Saved" for five minutes; reads as not saved | Status shows "Saved on this iPhone" once there's text; the chip reads "Versions" until the first one | Fixed on `fix/ux-audit`; confirm in walk run 2 |
+| UX-5 | 3 | Editor gutter, Options (J1) | Two columns of numbers with no key; syllable counts aren't labeled as estimates (a product rule) | Status line explains once: "Numbers on the right are estimated syllables"; toggle reads "Syllable counts (estimates)" | Fixed on `fix/ux-audit`; confirm in walk run 2 |
+| UX-6 | 2 | Editor status (J2) | "Version kept" shows for 2 seconds and VoiceOver never hears it | Announce it; keep it on screen 3 seconds | Fixed on `fix/ux-audit`; confirm in walk run 2 |
+| UX-7 | 2 | Notebook filters (J7) | Drafts or Pressed with nothing in them says "Nothing here yet." | "No pressed poems yet. Poems you share from the Press show here." and the Drafts equivalent | Fixed on `fix/ux-audit`; confirm in walk run 2 |
+| UX-8 | 2 | Press, Notebook (J2, J5) | A poem is marked Pressed when the file is made, even if the share sheet is cancelled | Mark it only when the share completes | Fixed on `fix/ux-audit`; confirm in walk run 2 |
+| UX-9 | 2 | Settings (J6, J12) | Export failing says nothing; Clear my syllable corrections clears with no question | An alert when export fails; ask before clearing | Fixed on `fix/ux-audit`; confirm in walk run 2 |
+| UX-10 | 2 | Navigation bars, Welcome (big-text) | Navigation titles are fixed at 34 and 17 points and the welcome title at 44, so they don't grow with text size | Scale them with the person's text size | Fixed on `fix/ux-audit`; confirm in walk run 2 |
+| UX-11 | 2 | Unlock sheet (J9) | No word to close it; before the purchase exists it shows "Unlock" with no price, then an error | Add "Not now"; show the price, or say the unlock isn't available yet before the tap | Fixed on `fix/ux-audit`; confirm in walk run 2 |
+| UX-12 | 2 | Press, long poem (J8) | The first Press of a long poem opens on Story with Share turned off | When the poem doesn't fit the last format used, open on PDF page and say why | Fixed on `fix/ux-audit`; confirm in walk run 2 |
+| UX-13 | 1 | Editor, empty poem | Press is greyed with no reason | Hint reads "Write a line to press it" for VoiceOver; keep the button | Fixed on `fix/ux-audit`; confirm in walk run 2 |
+| UX-14 | 1 | Empty notebook | Add the example poem adds another copy each time | Open the existing example if there is one | Fixed on `fix/ux-audit`; confirm in walk run 2 |
+| UX-15 | 1 | New notebook alert (J4) | A blank name does nothing, silently; two notebooks can share a name | Turn off Create until there's a name; add a number to a repeated name | Fixed on `fix/ux-audit`; confirm in walk run 2 |
+| UX-16 | 1 | Settings | No app version shown, which support needs | Version and build at the bottom of Settings | Fixed on `fix/ux-audit`; confirm in walk run 2 |
+| UX-17 | 2 | Margin panel (J3) | Discard removes the line at once, with no question or Undo (it can still be found in earlier versions) | Undo for a few seconds, or ask | Fixed on `fix/ux-audit`; confirm in walk run 2 |
 | UX-18 | 2 | Launch (J12) | If the notebook can't be opened the app closes with no message | A screen that says so and how to get help; for 1.1 | Open, proposed for 1.1 |
-| UX-19 | 1 | Versions (J2) | Put back gives no sign it worked; added lines are shown by shading alone | "Put back" becomes "Back in the poem"; add a small "+" mark to added lines | Open |
-| UX-20 | 1 | Margin panel | Opens with the default animation, which may slide | Fade only | Open |
+| UX-19 | 1 | Versions (J2) | Put back gives no sign it worked; added lines are shown by shading alone | "Put back" becomes "Back in the poem"; add a small "+" mark to added lines | Fixed on `fix/ux-audit`; confirm in walk run 2 |
+| UX-20 | 1 | Margin panel | Opens with the default animation, which may slide | Fade only | Fixed on `fix/ux-audit`; confirm in walk run 2 |
 | UX-21 | 3 | Settings links (J6, J11) | Privacy policy and Help and support open pages that aren't live yet | Deploy the site (needs Graham's approval of the page text, Grok's Pages and DNS setup, and a ship go) | Open, waiting on the site |
 
 **Holds:** the welcome; every poem and notebook delete asks first; restoring a version saves the current text first;
 a locked look opens the purchase sheet, never a dead end; Plain works free in every format; no guilt mechanics; no
 copy-rule words anywhere; privacy statements match what the code does.
 
-**Test-side:** none yet; added after the walk is reviewed.
+## UX audit run 1, walk results: run 47843171399 (audit/ux-1.0), 2026-12-07
+
+Pro iPhone light, dark and Press looks; Pro iPhone at Accessibility XXXL; iPhone 16e. 69 pictures. Every config
+stopped at the delete dialog (test-side, below), so J4 to J9 were walked from code this run and are walked in run 2.
+
+The walk confirmed UX-1 (no keyboard; Return in the title adds a second title line), UX-10 (navigation titles and the
+welcome don't grow) and UX-17 (Discard with no Undo), and found:
+
+| # | Sev | Where | What a person sees | Fix | Status |
+|---|---|---|---|---|---|
+| UX-22 | 3 | Editor at Accessibility XXXL (big-text J2-04) | The press hint and the margin rows break words mid-word and clip: "Hap- py w...", "Pres s", "Dis-" | Stack the text above its buttons at accessibility sizes; the margin header wraps | Fixed on `fix/ux-audit`; confirm in walk run 2 |
+| UX-23 | 2 | Welcome, press hint, margin, Versions (all configs) | Word buttons ("See an example poem first", "Put back", "Discard", "Not now") are 18 points tall to tap | A text button style with a 44 by 44 point tap area | Fixed on `fix/ux-audit`; confirm in walk run 2 |
+| UX-24 | 2 | Notebook toolbar (all configs) | The Notebooks button shows only a books icon on iOS 26 (36 by 36), breaking "actions are words" | The word "Notebooks" | Fixed on `fix/ux-audit`; confirm in walk run 2 |
+| UX-25 | 2 | Every poem-font text (Apple's audit, all configs) | Poem titles, cards and the welcome don't follow a text-size change made while the app is open | Poem fonts built relative to a text style | Fixed on `fix/ux-audit`; confirm in walk run 2 |
+
+**Test-side:** iOS 26 shows confirmation dialogs as popovers with no Cancel button, so "Cancel" wasn't found and the
+next gesture stopped the walk. The walk now taps outside the popover and checks the screen before each gesture.
+
+**Known false alarms (checked by eye on the pictures):** contrast on the toolbar's Press, Close and Settings (iOS 26
+glass behind accent text; the words read clearly); contrast on "New poem" (white on #B3261E is 6.5:1; the shadow
+confuses the check) and the "Sea" style label; "Text clipped" on the editor status line at default size (the picture
+shows the whole line). Segmented controls (31 points) and switches (28 points) are Apple's standard controls, and
+their rows are 48 points; listed by the target check, kept as they are.
+
+**Timings:** launch to welcome about 8 seconds on a cold simulator (60 to 73 at big text and on the 16e, which
+includes the simulator booting); Start writing to editor under 5 seconds; Press opens in about 4. Simulator times are
+recorded, not compared.

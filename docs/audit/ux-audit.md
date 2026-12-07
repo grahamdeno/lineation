@@ -246,4 +246,4 @@ Fail sounds like "a social app for poetry" or "a reading app".
 
 | Date | Commit | Result |
 |---|---|---|
-| 2026-12-07 | audit/ux-1.0 (first walk, run 47843171399) | Code review and first-use review done: 21 findings, 4 at severity 3. Walk started; pictures and machine checks to be reviewed. |
+| 2026-12-07 | audit/ux-1.0 (run 47843171399) | Code and first-use review: UX-1 to UX-21. Walk: 69 pictures in five configs; stopped at iOS 26's delete popover in every config (test-side, fixed). Found UX-22 to UX-25. Four findings at severity 3 before the walk, five after. |

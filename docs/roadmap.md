@@ -58,6 +58,7 @@ Newest first. Refined decisions only, never Graham's own words. The full history
 
 | Date | Decision | Why |
 |---|---|---|
+| 2026-12-07 | UX audit fixes approved as proposed (four groups plus polish), with wording as written in docs/audit/findings.md; UX-18 moves to 1.1; merge and one test build approved for them | Graham's go to build everything through TestFlight |
 | 2026-11-30 | Playbook exception: build and put the app on Graham's phone without stopping for the usual gates; reviews and audits happen before release | Graham's call, to get the app into his hands |
 | 2026-11-30 | Repo created: public grahamdeno/lineation | No server, no data about real people; free Actions minutes |
 | 2026-11-30 | Name: Lineation | Clean on the App Store; craft term for line breaks |
@@ -69,7 +70,8 @@ Newest first. Refined decisions only, never Graham's own words. The full history
 
 ## Release scope
 
-- **1.0:** frozen 2026-12-03 as built (Epics 1 to 6) plus the pre-release fixes in docs/audit/findings.md.
+- **1.0:** frozen 2026-12-03 as built (Epics 1 to 6) plus the pre-release fixes in docs/audit/findings.md, plus the
+  UX audit fixes approved 2026-12-07 (UX-1 to UX-25 except UX-18 and UX-21).
 - **Purchases approved:** the unlock (2026-12-03): $5.99 one-time, Family Sharing, `com.grahamdeno.lineation.unlock`. Grok creates it. Lean: one non-consumable unlock at $5.99, Family Sharing on (confirmed at Stage 3).
   The app code uses the proposed Product ID `com.grahamdeno.lineation.unlock`; it is not created until Graham approves it.
 - **Go-aheads:** merge and test build under the 2026-11-30 exception.
@@ -190,6 +192,8 @@ Epics approved 2026-11-30. Stories are shaped (criteria, edge cases, mockups) in
 - Ordering a printed broadside or postcard. Needs a print partner, payments and shipping.
 
 ## Small follow-ups
+
+- 1.1: UX-18, a screen that explains when the notebook can't be opened, instead of closing.
 
 - None yet.
 
