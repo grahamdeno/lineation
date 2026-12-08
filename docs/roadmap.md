@@ -82,7 +82,8 @@ Newest first. Refined decisions only, never Graham's own words. The full history
 
 ## Dated checks
 
-- None yet.
+- **Before 2027-04-01:** build with the iOS 27 SDK (Xcode 27) on the CI runner; Apple warned on build 1009 that
+  uploads made with the iOS 26 SDK stop being accepted then. Sonnet, in Poem Build.
 
 ## Backlog
 
