@@ -165,7 +165,7 @@ struct NotebookView: View {
             .fullScreenCover(item: $reading) { ReadingView(poem: $0) }
             .sheet(item: $editingNotebook, onDismiss: finishNotebookSheet) { nb in
                 NotebookEditView(notebook: nb, otherNames: notebooks.filter { $0.id != nb.id }.map(\.name),
-                                 isNew: nb.name.isEmpty,
+                                 isNew: nb.name.isEmpty || nb.id == newNotebookID,
                                  onCancelNew: { cancelNewNotebook(nb) })
             }
     }
@@ -179,6 +179,7 @@ struct NotebookView: View {
             .onAppear {
                 handleCapture()
                 Wastebasket.purge(in: context)
+                removeUnnamedNotebooks()
             }
             .onChange(of: path) {
                 if path.isEmpty { removeEmptyPoems() }
@@ -638,6 +639,16 @@ struct NotebookView: View {
         newNotebookID = nil
         previousNotebookID = nil
         movedPoem = nil
+    }
+
+    /// A notebook left without a name (the app was closed while its sheet was open) was never made.
+    private func removeUnnamedNotebooks() {
+        guard editingNotebook == nil else { return }
+        let all = (try? context.fetch(FetchDescriptor<Notebook>())) ?? []
+        for nb in all where nb.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            if currentID == nb.id.uuidString { currentID = "" }
+            context.delete(nb)
+        }
     }
 
     private func cancelNewNotebook(_ nb: Notebook) {
