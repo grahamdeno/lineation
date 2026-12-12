@@ -580,7 +580,7 @@ struct EditorView: View {
                 .frame(maxWidth: full ? .infinity : nil, minHeight: 44)
                 // The same capsules as the keyboard bar, so the editor has one bar style.
                 .background(.regularMaterial, in: Capsule())
-                .overlay(Capsule().strokeBorder(Color.lnRule))
+                .overlay(Capsule().strokeBorder(Color.lnBorder))
                 .contentShape(Capsule())
         }
         .foregroundStyle(Color.lnText)
@@ -621,6 +621,7 @@ struct EditorView: View {
                     Label("Margin \u{00B7} \(poem.ghostLines.count) \(poem.ghostLines.count == 1 ? "line" : "lines")", systemImage: "text.badge.minus")
                 }
                 .buttonStyle(BarButtonStyle(selected: showMargin))
+                .accessibilityAddTraits(showMargin ? .isSelected : [])
             }
 
             barMenu("View", icon: "eye", id: "editorView") { viewItems }
@@ -777,7 +778,7 @@ struct BarButtonStyle: ButtonStyle {
             .background {
                 if selected { Capsule().fill(Color.lnAccentFill) } else { Capsule().fill(.regularMaterial) }
             }
-            .overlay(Capsule().strokeBorder(selected ? Color.clear : Color.lnRule))
+            .overlay(Capsule().strokeBorder(selected ? Color.clear : Color.lnBorder))
             .opacity(configuration.isPressed ? 0.6 : 1)
             .contentShape(Capsule())
     }

@@ -36,6 +36,8 @@ struct NotebookView: View {
     @State private var pressing: Poem?
     @State private var galleryPage: PressedPages.Page?
     @State private var showShelf = false
+    /// Set when New notebook is chosen from the shelf or the Move dialog; the sheet opens once those have closed.
+    @State private var newNotebookAfterShelf = false
     @Namespace private var zoom
     /// A notebook just made from New notebook, so Cancel in its sheet can take it away again.
     @State private var newNotebookID: UUID?
@@ -157,13 +159,15 @@ struct NotebookView: View {
             }
             .animation(.easeOut(duration: 0.25), value: toast?.id)
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: filter)
-            .sheet(isPresented: $showShelf) {
+            .sheet(isPresented: $showShelf, onDismiss: {
+                if newNotebookAfterShelf { newNotebookAfterShelf = false; createNotebook(moving: nil) }
+            }) {
                 NotebookShelf(notebooks: notebooks, poems: poems, currentID: currentID) { id in
                     currentID = id
                     showShelf = false
                 } onNew: {
+                    newNotebookAfterShelf = true
                     showShelf = false
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { createNotebook(moving: nil) }
                 }
             }
             .fullScreenCover(item: $galleryPage) { page in
@@ -892,7 +896,8 @@ struct NotebookShelf: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     private func count(_ nb: Notebook?) -> Int {
-        poems.filter { $0.notebook?.id == nb?.id || nb == nil }.count
+        guard let nb else { return poems.count }
+        return poems.filter { $0.notebook?.id == nb.id }.count
     }
 
     var body: some View {
@@ -929,11 +934,19 @@ struct NotebookShelf: View {
                 // The cover: a small book with a spine.
                 ZStack(alignment: .bottomLeading) {
                     RoundedRectangle(cornerRadius: 6).fill(color)
+                    if selected {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.title3)
+                            .foregroundStyle(Color.lnText, Color.lnSurface)
+                            .padding(8)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                    }
                     Rectangle().fill(Color.black.opacity(0.12)).frame(width: 8).frame(maxHeight: .infinity, alignment: .leading)
                     // On a colored cover the name sits on a paper label, so it reads on every cover.
                     Text(title)
                         .font(.poem(.headline, weight: 600))
                         .foregroundStyle(Color.lnText)
+                        .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, onCover ? 6 : 0)
                         .padding(.vertical, onCover ? 3 : 0)
                         .background(onCover ? Color.lnSurface : Color.clear, in: RoundedRectangle(cornerRadius: 3))
@@ -941,7 +954,8 @@ struct NotebookShelf: View {
                         .padding(12)
                         .padding(.leading, 6)
                 }
-                .frame(height: 120)
+                .frame(minHeight: 120)
+                .clipShape(RoundedRectangle(cornerRadius: 6))
                 .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(selected ? Color.lnText : Color.lnRule,
                                                                          lineWidth: selected ? 2 : 1))
                 .shadow(color: .black.opacity(0.08), radius: 4, y: 2)
@@ -952,8 +966,7 @@ struct NotebookShelf: View {
             }
         }
         .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(title), \(count == 1 ? "1 poem" : "\(count) poems")\(blurb.isEmpty ? "" : ", \(blurb)")")
-        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

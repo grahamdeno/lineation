@@ -425,16 +425,22 @@ final class CoreFlowUITests: XCTestCase {
         let body = element(app, "poemBody")
         body.tap()
         sleep(1)
-        let focused = (body.value(forKey: "hasKeyboardFocus") as? Bool) ?? false
-        print("GUTTER|\(name)|\(focused ? "pass" : "fail")")
+        // What the test sees: how many elements carry the poem's id, where it is, and what has focus.
+        let matches = app.descendants(matching: .any).matching(identifier: "poemBody")
+        let holder = app.descendants(matching: .any).matching(NSPredicate(format: "hasKeyboardFocus == true")).firstMatch
+        let focusedID = holder.exists ? "\(holder.identifier)/\(holder.elementType.rawValue)" : "none"
+        let focused = focusedID.hasPrefix("poemBody")
+        print("GUTTER|\(name)|\(focused ? "pass" : "fail")|matches=\(matches.count)|frame=\(body.frame)|hittable=\(body.isHittable)|focus=\(focusedID)")
         if focused { body.typeText("The harbor empties") }
         app.terminate()
     }
 
     func testGutterVariants() {
+        gutterVariant("none", [])
         gutterVariant("strips-and-gestures", ["-gutterGestures", "YES"])
         gutterVariant("strips-only", ["-LNGutterStripsOnly", "YES"])
         gutterVariant("light-touch", ["-LNGutterLightTouch", "YES"])
+        gutterVariant("delegate-no-views", ["-LNGutterDelegate", "YES"])
     }
 
     /// A titled poem's title can be edited: tapping it focuses the field.
