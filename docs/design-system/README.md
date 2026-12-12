@@ -1,40 +1,48 @@
-# Lineation design system (0.2.0)
+# Lineation design system (0.3.0)
 
 The look is Plum ink (chosen 2026-12-07): clean graphite neutrals, near-black buttons, and plum as the color the
-poems are written in, like a fountain pen. Poems are set in a serif; the app around them uses a plain sans. Shapes
-are a little square (8 to 10 point corners) and small labels are tracked capitals. Values live in
-[tokens.json](tokens.json). Mockups: the [ideas and palettes canvas](https://claude.ai/artifact/RXJ51AwePjv29ZazghvtC4)
-(board H).
+poems are written in, like a fountain pen. Poems are set in a serif; the app around them uses the system sans. Shapes
+are a little square and small labels are tracked capitals. Values live in [tokens.json](tokens.json). Mockups: the
+[ideas and palettes canvas](https://claude.ai/artifact/RXJ51AwePjv29ZazghvtC4) (board H). 0.3.0 (2026-12-12) follows
+the fresh-eyes design review in docs/audit/fable-design-review.md.
 
 ## Rules
 
 - Line breaks are the writer's. Never reflow a poem. A wrapped line gets a hanging indent of 1.2em and keeps its line
   number.
-- Poems and pressed cards are set in Newsreader (Open Font License, bundled). The interface uses the system font, which scales with Dynamic Type.
+- Poems are set in Newsreader (Open Font License, bundled). Pressed pages can also use Libre Caslon Text and Courier
+  Prime (both Open Font License, bundled) or the system sans. The interface uses the system font, which scales with
+  Dynamic Type.
+- The poem sits on paper: the writing page is the surface color, edge to edge, under the title.
 - One accent color, plum, for accent text, card edges and selected marks; the poems are set in plum ink. Filled
-  buttons are near-black by day and deep plum at night. Color is never the only signal. No browns.
+  buttons are near-black by day and mid plum at night. Color is never the only signal. No browns. Destructive actions
+  are system red, never plum.
+- One note above the poem at a time, and one card above the poem list at a time.
 - Notebook covers use six muted tones (Stone, Slate, Moss, Sea, Plum, Ink, in `NotebookCover`). They're decoration,
   never a control, and always shown with the notebook's name.
 - Actions are words. An icon-only control has a word alternative and a VoiceOver label.
-- No guilt mechanics: no streaks, nagging or counts of days missed.
-- Text grows to the largest Dynamic Type size without clipping. Targets are at least 44 by 44 points.
-- Light and dark both follow the system. Contrast is checked to WCAG AA (values in tokens.json).
+- No guilt mechanics: no streaks, nagging or counts of days missed. Small counts are not shown large.
+- Text grows to the largest Dynamic Type size without clipping. Targets are at least 44 by 44 points. The poem's own
+  size can also be set apart from the system size, so lines stay readable at the largest sizes.
+- Light and dark both follow the system. Contrast is checked to WCAG AA: tokens.json lists the pairs, and a unit test
+  computes them from the app's own colors.
 - Reduce Motion: transitions cross-fade with no movement.
+- Typography in the app's own words: curly quotes and apostrophes, never straight ones.
 
 ## Colors
 
 | Role | Light | Dark | Use |
 |---|---|---|---|
 | ground | #F6F6F6 (steps through the day) | #0E0F11 | Page background |
-| surface | #FFFFFF | #191A1D | Cards, sheets |
+| surface | #FFFFFF | #191A1D | Cards, sheets, the writing page |
 | groundDeep | #EBEBED | #08090B | Behind the Press preview |
 | text | #111214 | #EDEDEF | Interface text and titles |
 | poemInk | #4A1C5C | #D8C6EA | The poems themselves |
 | textSecondary | #5D5F64 | #A2A4AA | Labels, dates, counts |
 | rule | #E3E3E5 | #2A2B2F | Dividers only, never a control edge |
-| controlBorder | #8C8E93 | #6E7076 | Unselected control outlines (3:1 or better) |
+| controlBorder | #7A7C82 | #6E7076 | Unselected control outlines (3:1 or better on every paper step) |
 | accent | #4F2463 | #A891D6 | Plum: accent text, card edges, selected marks |
-| accentFill | #17171A | #3D1F4D | Filled buttons with white text |
+| accentFill | #17171A | #8552A3 | Filled buttons with white text (3:1 against page and cards) |
 | highlight | #EDE4F2 | #3A2A45 | Added text in Versions, always with a + mark |
 | warning | #8A5A00 | #E0A64A | The one warning color, always with words |
 
@@ -43,54 +51,65 @@ are a little square (8 to 10 point corners) and small labels are tracked capital
 | Style | Font | Size | Dynamic Type |
 |---|---|---|---|
 | Large title | Newsreader 500 | 34 | largeTitle |
-| Poem title | Newsreader 500 | 24 | title2 |
-| Poem line | Newsreader 400, line height 1.35 | 20 | body |
+| Poem title | Newsreader 500 | 28 | title |
+| Poem line | Newsreader 400, line spacing 0.35em | 20 | body (or a fixed size the writer picks) |
 | First line (Notebook) | Newsreader italic | 17 | callout |
-| Body | Inter 400 | 16 | body |
-| Button | Inter 600 | 16 | headline |
-| Label | Inter 500 | 13 | footnote |
-| Gutter (line numbers, syllables) | Inter 400 | 12 | caption1 |
+| Body | System 400 | 17 | body |
+| Button | System 600 | 17 | headline |
+| Label | System 500 | 13 | footnote |
+| Gutter (line numbers, syllables) | System monospaced digits | 12 | caption1, capped at 20 |
 
 ## Components
 
-Each component has default, pressed, disabled and focused states, at least 44 by 44 points.
+Each component has default, pressed, disabled and focused states, at least 44 by 44 points. Corners: 8 for controls,
+10 for buttons, 12 for cards, 6 for pressed-page previews; system bars keep their own shapes.
 
 - **Primary button:** accentFill, white text, radius 10. VoiceOver: its word, trait button.
 - **Secondary button:** transparent, controlBorder outline, text color, radius 10.
 - **Filter chip:** radius 8; selected is text-color fill with ground text; unselected is a controlBorder outline.
-  VoiceOver: "[name], selected" or "[name]".
-- **Poem row:** title (poem title style), first line (italic), meta line (label style: lines, versions, Pressed or
-  Draft). The whole row is one button. VoiceOver reads title, first line, then meta.
-- **Editor line:** three columns: line number (gutter, right-aligned), the line (poem line, hanging indent), syllable
-  count (gutter). VoiceOver: "Line [n], [text], about [count] syllables".
-- **Stanza divider:** rule lines either side of the word "Stanza" (label style). VoiceOver: "Stanza break".
-- **Ghost line:** a cut line in the side margin in textSecondary. Drag back or use the action "Put back".
-- **Version card:** surface fill, radius 14, version name and date, a change preview using strikethrough for removed
-  and highlight for added text, and a one-line summary.
-- **Press option:** a grid of three choices per section (style, format); the selected one has a 2-point text-color
-  border and the selected trait.
-- **Pressed card:** poem title, lines with stanza gaps and hanging indents, a 2-point accent rule, the writer's name and
-  "First written [date]", optional "Pressed with Lineation" credit line.
-
-- **Welcome:** large serif wordmark, italic one-line description, a short red rule, four numbered points (numbers in
-  accent serif), primary "Start writing" and a text button for the example.
-- **Poem card (Notebook):** surface fill, 1-point rule border, radius 14; title, the first two lines in the serif, a
-  meta line (date, lines, Pressed). Grouped under month headers.
-- **Floating New poem:** accentFill capsule with icon and words, 52 points tall, centered above the bottom edge.
-- **Keyboard bar:** Stanza break, Line to margin, Done, above the keyboard.
-- **Style strip (Press):** each style as a small square copy of the real card; the selected one has a 3-point accent
-  ring and a semibold label; locked styles show a lock with a VoiceOver label.
-- **Pressed card layout:** poem as large as fits (Story 22, Square 18, PDF 15 points), set 40% down the spare space on
-  images and at the top on PDF pages.
-
+  VoiceOver: "[name], selected" or "[name]". Chips wrap onto more rows at large sizes; the Press uses them in place of
+  segmented controls.
+- **Poem card (Notebook):** surface fill, 1-point rule border, radius 12; title, the first two lines in the serif, a
+  meta line. Grouped under month headers. Holding a card shows the whole poem, with Read, Press, Duplicate, Move and
+  Delete.
+- **New poem:** a prominent word button in the bottom bar, beside search. Nothing floats over the list.
+- **Top card:** at most one above the list (The Year in Lines in December, a margin line coming back, or today's
+  line); a 3-point plum edge.
+- **Empty state:** one line in the serif, one sentence, and an action where one helps.
+- **Toast:** dark strip above the bottom bar with one word action; slides up, swipe down to dismiss, stays while
+  VoiceOver is on.
+- **Editor line:** line number (every fifth line by default, or every line), the line (hanging indent), syllable
+  estimate marked "≈" (a dash for lines in other scripts). VoiceOver: "Line [n], about [count] syllables".
+- **Editor bar:** Versions, Margin, View (what shows and the poem's size and typeface) and Poem (form, notebook, keep,
+  scansion, help). At accessibility sizes, one full-width Options button holds all of it.
+- **Keyboard bar:** Stanza, Rhymes, More (set line aside in the Margin, move line up or down, join, breath mark),
+  Done as a plain word.
+- **Margin:** surface panel sized to its lines, a third of the screen at most, one row while typing. "Set aside, not
+  deleted". Put back returns a line after the line where the writer is working.
+- **Version card:** surface fill, radius 12, version name and date, a change preview using strikethrough for removed
+  and highlight for added text, and a one-line summary. "Kept" shows in the header; the action is Keep this version
+  or Remove keep.
+- **Pressed page:** title (semibold), the poem with stanza gaps and hanging indents, opening quotation marks hung
+  into the margin, then a short rule, the writer's name in spaced capitals and "First written [date]" in italic, all
+  as one centered block a little above center (a broadside). The credit is a small capitals mark at the foot. Story 22,
+  Square 18 points at most; a short poem on a PDF page is set at 20 points, a long one at 15. PDF pages are Letter
+  or A4 by region. Images export at full resolution for everyone.
+- **Press:** the page centered and large, tap for full screen with pinch to zoom; the handle at its side; Copy and
+  Share at the bottom. Papers shown as swatches (paper color, "Aa" in its ink and the chosen typeface, its rule).
+- **Papers:** Plum (house paper) and Plain are free; Letterpress, Night, Sea and Blush come with the unlock.
+  **Typefaces:** Newsreader (free), Caslon, Typewriter, Sans.
+- **Unlock:** the writer's own poem on each paper the unlock adds, in a pager, then one sentence and the price.
 - **Rhyme letters:** a letter beside each line; lines that rhyme share a bold, colored letter (six colors, each with a
   dark-mode pair). The letter is the signal; color only groups.
 - **Sound patterns:** words sharing a first sound are underlined in accent; words sharing a stressed vowel are shaded
-  with highlight. A legend sits under the status line. Small words are ignored.
-- **Breath mark:** the caesura character (U+2016), shown in the secondary color in the editor and on cards.
-- **Press styles:** Letterpress, Night, Plain (free), Sea, Blush. **Typefaces:** Newsreader (free), Typewriter, Sans.
+  with highlight, with a one-line key.
+- **Breath mark:** the caesura character (U+2016), shown in the secondary color in the editor and on pages.
+- **Reading:** the poem alone; the bar fades after two seconds and returns on a tap (it stays with VoiceOver).
+  Line by line has Next and Previous; the left third of the page steps back.
 
 ## Icon and brand
 
-- App icon: to be designed on the canvas with options; Graham picks. Source kept in `docs/design-system/icon/`.
+- App icon: "Hanging line" (option A, chosen 2026-12-12): plum lines on white paper, each long line wrapping under
+  itself with a hanging indent. Dark (light plum on near-black) and tinted versions. Source SVGs in
+  `docs/design-system/icon/`.
 - No known characters, logos or brands that aren't Lineation's own.

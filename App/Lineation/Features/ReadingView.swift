@@ -9,6 +9,9 @@ struct ReadingView: View {
     @AppStorage("readLineByLine") private var lineByLine = false
     /// How many of the poem's lines (stanza breaks included) are showing in line-by-line mode.
     @State private var shown = 0
+    /// The bar fades after a moment so only the poem is left; a tap brings it back.
+    @State private var chromeVisible = true
+    @State private var chromeTick = 0
 
     private var lines: [PoemLine] { PoemText.lines(poem.body) }
     private var visible: [PoemLine] {
@@ -19,23 +22,36 @@ struct ReadingView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                ReadingText(title: poem.displayTitle,
-                            subtitle: "First written \(poem.firstWritten.formatted(date: .long, time: .omitted))",
-                            lines: visible.map { $0.isStanzaBreak ? "" : $0.text },
-                            typeSize: typeSize)
-                    .accessibilityIdentifier("readingText")
-                    .contentShape(Rectangle())
-                    .onTapGesture { if lineByLine { next() } }
+                GeometryReader { g in
+                    ReadingText(title: poem.displayTitle,
+                                subtitle: "First written \(poem.firstWritten.formatted(date: .long, time: .omitted))",
+                                lines: visible.map { $0.isStanzaBreak ? "" : $0.text },
+                                typeSize: typeSize)
+                        .accessibilityIdentifier("readingText")
+                        .accessibilityAction(named: "Read with line breaks") { readAloudWithBreaks() }
+                        .contentShape(Rectangle())
+                        .onTapGesture(coordinateSpace: .local) { point in
+                            if !chromeVisible { showChrome(); return }
+                            guard lineByLine else { return }
+                            // The left third steps back; anywhere else steps on.
+                            if point.x < g.size.width / 3 { previous() } else { next() }
+                        }
+                }
 
                 if lineByLine {
                     HStack(spacing: 12) {
-                        Button(finished ? "From the start" : "Next line") {
+                        if shown > 1 {
+                            Button("Previous line") { previous() }
+                                .foregroundStyle(Color.lnAccent)
+                                .buttonStyle(TextActionStyle())
+                        }
+                        Button(finished ? "Read again" : "Next line") {
                             if finished { shown = firstStep() } else { next() }
                         }
                         .buttonStyle(PrimaryButtonStyle())
                         .accessibilityIdentifier("readNext")
                         if !finished {
-                            Button("Show all") { shown = lines.count }
+                            Button("Show the whole poem") { shown = lines.count }
                                 .foregroundStyle(Color.lnAccent)
                                 .buttonStyle(TextActionStyle())
                         }
@@ -45,6 +61,14 @@ struct ReadingView: View {
                 }
             }
             .background(Color.lnGround.ignoresSafeArea())
+            .toolbar(chromeVisible ? .visible : .hidden, for: .navigationBar)
+            .animation(.easeInOut(duration: 0.3), value: chromeVisible)
+            .task(id: chromeTick) {
+                // VoiceOver users keep the bar, so Close and the reading choice are always reachable.
+                guard !UIAccessibility.isVoiceOverRunning, !UserDefaults.standard.bool(forKey: "LNKeepChrome") else { return }
+                try? await Task.sleep(for: .seconds(2))
+                chromeVisible = false
+            }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close") { dismiss() }.accessibilityIdentifier("closeReading")
@@ -60,7 +84,7 @@ struct ReadingView: View {
             }
             .navigationBarTitleDisplayMode(.inline)
             .onAppear { shown = firstStep() }
-            .onChange(of: lineByLine) { shown = firstStep() }
+            .onChange(of: lineByLine) { shown = firstStep(); showChrome() }
         }
     }
 
@@ -70,12 +94,44 @@ struct ReadingView: View {
     /// Shows the next line, stepping over a stanza break so each step shows words.
     private func next() {
         guard shown < lines.count else { return }
-        withAnimation(.easeOut(duration: 0.2)) {
+        withAnimation(.easeOut(duration: 0.35)) {
             shown += 1
             while shown < lines.count, lines[shown - 1].isStanzaBreak { shown += 1 }
         }
         if let last = visible.last(where: { !$0.isStanzaBreak }) {
             AccessibilityNotification.Announcement(last.text).post()
+        }
+    }
+}
+
+extension ReadingView {
+    private func showChrome() {
+        chromeVisible = true
+        chromeTick += 1
+    }
+
+    /// Steps back one line, skipping over a stanza break.
+    private func previous() {
+        guard shown > 1 else { return }
+        withAnimation(.easeOut(duration: 0.35)) {
+            shown -= 1
+            while shown > 1, lines[shown - 1].isStanzaBreak { shown -= 1 }
+        }
+    }
+
+    /// VoiceOver: reads the poem a line at a time, pausing at each line break and longer at a stanza break,
+    /// so a listener hears the lineation.
+    private func readAloudWithBreaks() {
+        Task { @MainActor in
+            for line in lines {
+                if line.isStanzaBreak {
+                    try? await Task.sleep(for: .milliseconds(900))
+                    continue
+                }
+                UIAccessibility.post(notification: .announcement, argument: line.text)
+                let speaking = Double(line.text.count) * 0.065 + 0.7
+                try? await Task.sleep(for: .seconds(speaking))
+            }
         }
     }
 }

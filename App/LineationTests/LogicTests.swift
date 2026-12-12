@@ -1,4 +1,5 @@
 import CoreGraphics
+import UIKit
 import XCTest
 import SwiftUI
 @testable import Lineation
@@ -208,8 +209,10 @@ final class PressCardTests: XCTestCase {
         XCTAssertEqual(String(decoding: data.prefix(4), as: UTF8.self), "%PDF")
     }
 
-    func testOnlyPlainIsFree() {
+    func testOnlyPlumAndPlainAreFree() {
         XCTAssertFalse(PressStyle.plain.needsUnlock)
+        XCTAssertFalse(PressStyle.plum.needsUnlock)
+        XCTAssertTrue(PressStyle.sea.needsUnlock)
         XCTAssertTrue(PressStyle.letterpress.needsUnlock)
         XCTAssertTrue(PressStyle.night.needsUnlock)
     }
@@ -364,10 +367,14 @@ final class CraftTests: XCTestCase {
         XCTAssertNotEqual(MorningLines.line(on: morning, calendar: cal), MorningLines.line(on: tomorrow, calendar: cal))
         XCTAssertNotEqual(MorningLines.line(on: morning, offset: 1, calendar: cal), MorningLines.line(on: morning, calendar: cal))
         XCTAssertGreaterThanOrEqual(MorningLines.all.count, 30)
+        // The public-domain rule: published before 1931, and the writer (and any translator) dead more than 70 years.
+        let thisYear = Calendar(identifier: .gregorian).component(.year, from: .now)
         for l in MorningLines.all {
             XCTAssertFalse(l.text.isEmpty); XCTAssertFalse(l.poet.isEmpty)
             let year = Int(l.year.filter(\.isNumber)) ?? 9999
-            XCTAssertLessThan(year, 1929, "Only lines published before 1929: \(l.text)")
+            XCTAssertLessThan(year, 1931, "Only lines published before 1931: \(l.text)")
+            XCTAssertGreaterThan(thisYear - l.died, 70, "\(l.poet) died less than 70 years ago")
+            if let t = l.translatorDied { XCTAssertGreaterThan(thisYear - t, 70, "Translator died less than 70 years ago") }
         }
     }
 
@@ -423,3 +430,79 @@ final class CraftTests: XCTestCase {
     }
 }
 
+
+
+final class AwardReviewTests: XCTestCase {
+    func testMoveLineUpAndDown() {
+        let body = "one\ntwo\nthree"
+        let down = PoemEditing.moveLine(body, at: 1, by: 1)
+        XCTAssertEqual(down?.body, "two\none\nthree")
+        let up = PoemEditing.moveLine(body, at: 9, by: -1)
+        XCTAssertEqual(up?.body, "one\nthree\ntwo")
+        XCTAssertNil(PoemEditing.moveLine(body, at: 0, by: -1))
+        XCTAssertNil(PoemEditing.moveLine(body, at: 9, by: 1))
+    }
+
+    func testPutBackKeepsAStanzaBreak() {
+        XCTAssertEqual(PoemEditing.putBack("new", into: "one\n\ntwo", after: 4).body, "one\n\nnew\ntwo")
+    }
+
+    func testPutBackOnAnEmptyLastLineAddsNoBlankLine() {
+        XCTAssertEqual(PoemEditing.putBack("new", into: "one\n", after: 4).body, "one\nnew")
+    }
+
+    func testPutBackGoesAfterTheCursorLine() {
+        let r = PoemEditing.putBack("new", into: "one\ntwo", after: 1)
+        XCTAssertEqual(r.body, "one\nnew\ntwo")
+        XCTAssertEqual(r.range, NSRange(location: 4, length: 3))
+        XCTAssertEqual(PoemEditing.putBack("new", into: "one\ntwo", after: nil).body, "one\ntwo\nnew")
+    }
+
+    func testOnlyLatinLinesGetASyllableEstimate() {
+        XCTAssertTrue(Syllables.canCount("The harbor empties"))
+        XCTAssertFalse(Syllables.canCount("\u{53E4}\u{6C60}\u{3084}"))
+        XCTAssertFalse(Syllables.canCount("\u{0627}\u{0644}\u{0628}\u{062D}\u{0631}"))
+    }
+
+    /// Contrast is computed from the colors the app actually uses, so the design system can't drift from them.
+    func testColorPairsMeetContrast() {
+        func lum(_ c: UIColor, _ style: UIUserInterfaceStyle) -> Double {
+            let r = c.resolvedColor(with: UITraitCollection(userInterfaceStyle: style))
+            var red: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+            r.getRed(&red, green: &g, blue: &b, alpha: &a)
+            func ch(_ v: CGFloat) -> Double { let v = Double(v); return v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
+            return 0.2126 * ch(red) + 0.7152 * ch(g) + 0.0722 * ch(b)
+        }
+        func ratio(_ a: UIColor, _ b: UIColor, _ s: UIUserInterfaceStyle) -> Double {
+            let x = lum(a, s), y = lum(b, s)
+            return (max(x, y) + 0.05) / (min(x, y) + 0.05)
+        }
+        for s in [UIUserInterfaceStyle.light, .dark] {
+            XCTAssertGreaterThanOrEqual(ratio(Theme.text, Theme.ground, s), 4.5)
+            XCTAssertGreaterThanOrEqual(ratio(Theme.textSecondary, Theme.ground, s), 4.5)
+            XCTAssertGreaterThanOrEqual(ratio(Theme.textSecondary, Theme.surface, s), 4.5)
+            XCTAssertGreaterThanOrEqual(ratio(Theme.accent, Theme.ground, s), 4.5)
+            XCTAssertGreaterThanOrEqual(ratio(Theme.poemInk, Theme.surface, s), 4.5)
+            XCTAssertGreaterThanOrEqual(ratio(Theme.onAccent, Theme.accentFill, s), 4.5)
+            XCTAssertGreaterThanOrEqual(ratio(Theme.accentFill, Theme.ground, s), 3, "Filled buttons must stand out from the page")
+            XCTAssertGreaterThanOrEqual(ratio(Theme.accentFill, Theme.surface, s), 3, "Filled buttons must stand out from cards")
+            XCTAssertGreaterThanOrEqual(ratio(Theme.controlBorder, Theme.surface, s), 3)
+        }
+        // Every paper step of the day keeps control outlines at 3:1.
+        for hex: UInt32 in [0xF8F8F7, 0xF6F6F6, 0xF0F0F2, 0xEBEBEE] {
+            XCTAssertGreaterThanOrEqual(ratio(Theme.controlBorder, UIColor(hex: hex), .light), 3)
+        }
+    }
+
+    func testPressPagesUseTheHouseInkAndFullResolution() {
+        let c = CardContent(title: "\u{201C}Quoted\u{201D}", lines: ["\u{201C}A line in quotes,\u{201D}", "", "and one without"],
+                            firstWritten: Date(timeIntervalSince1970: 1_763_000_000))
+        let img = PressCard.image(c, style: .plum, format: .story, options: PressOptions(font: .caslon), scale: 3)
+        XCTAssertEqual(img.size.width * img.scale, 1080)
+        XCTAssertGreaterThan(PressCard.hangWidth(size: 20, font: .newsreader), 0)
+        // The bundled faces are really there under the names the code asks for.
+        for name in ["LibreCaslonText-Regular", "CourierPrime-Regular", "CourierPrime-Bold", "CourierPrime-Italic"] {
+            XCTAssertNotNil(UIFont(name: name, size: 14), "\(name) should be bundled and registered")
+        }
+    }
+}

@@ -49,7 +49,7 @@ final class UnlockStore: ObservableObject {
 
     func buy() async {
         guard let product else {
-            message = "The unlock isn't available yet. Plain works in every format."
+            message = "The App Store can’t be reached right now. Plum and Plain work in every format."
             return
         }
         busy = true
@@ -61,7 +61,7 @@ final class UnlockStore: ObservableObject {
                     await t.finish()
                     await refreshEntitlement()
                 } else {
-                    message = "The App Store couldn't confirm the purchase."
+                    message = "The App Store couldn’t confirm the purchase."
                 }
             case .userCancelled, .pending:
                 break
@@ -69,7 +69,7 @@ final class UnlockStore: ObservableObject {
                 break
             }
         } catch {
-            message = "The purchase didn't go through. You weren't charged."
+            message = "The purchase didn’t go through. You weren’t charged."
         }
     }
 

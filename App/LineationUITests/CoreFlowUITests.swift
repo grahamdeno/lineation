@@ -29,7 +29,7 @@ final class CoreFlowUITests: XCTestCase {
     private func launch(_ appearance: String, extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-LNInMemory", "YES", "-LNAppearance", appearance, "-LNShowWelcome", "YES",
-                               "-LNSkipPressSetup", "YES"] + extra
+                               "-LNSkipPressSetup", "YES", "-LNKeepChrome", "YES"] + extra
         app.launch()
         return app
     }
@@ -90,16 +90,17 @@ final class CoreFlowUITests: XCTestCase {
         example.tap()
         XCTAssertTrue(element(app, "poemTitle").waitForExistence(timeout: 10))
 
-        let options = element(app, "editorOptions")
-        options.tap()
+        let view = element(app, "editorView")
+        view.tap()
         app.buttons["Rhyme letters"].tap()
-        options.tap()
+        view.tap()
         app.buttons["Sound patterns"].tap()
         sleep(1)
         shot(app, "\(appearance)-20-rhymes-and-sound")
 
+        let options = element(app, "editorOptions")
         options.tap()
-        app.buttons["Scansion and line details"].tap()
+        app.buttons["Scansion"].tap()
         XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 10))
         shot(app, "\(appearance)-21-scansion")
         app.buttons["Done"].tap()
@@ -204,7 +205,8 @@ final class CoreFlowUITests: XCTestCase {
         shot(app, "light-11-example-press")
     }
 
-    /// UX-1: a new poem opens with the cursor in the title, and Return moves to the poem.
+    /// UX-1 and J2: a new poem opens with the cursor on the first line (most poems are titled last),
+    /// and Return in the title goes back to the poem.
     func testNewPoemOpensReadyToType() {
         let app = launch("light", extra: ["-LNHideTips", "YES"])
         let start = element(app, "startWriting")
@@ -212,14 +214,17 @@ final class CoreFlowUITests: XCTestCase {
         start.tap()
         XCTAssertTrue(element(app, "poemTitle").waitForExistence(timeout: 10))
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "A new poem should open with the keyboard up")
-        // The First line prompt is hidden from VoiceOver (the poem's hint says it), so it's checked in the picture.
         shot(app, "light-30-new-poem-ready")
-        app.typeText("Low Tide\n")
         app.typeText("The harbor empties")
-        let title = (element(app, "poemTitle").value as? String) ?? ""
-        XCTAssertEqual(title, "Low Tide", "Return in the title should move to the poem")
         let body = (element(app, "poemBody").value as? String) ?? ""
-        XCTAssertTrue(body.contains("The harbor empties"), "Typing after Return should go into the poem")
+        XCTAssertTrue(body.contains("The harbor empties"), "Typing in a new poem should go into its first line")
+        element(app, "poemTitle").tap()
+        app.typeText("Low Tide\n")
+        app.typeText(" slowly")
+        let titleElement = element(app, "poemTitle")
+        let title = (titleElement.value as? String).flatMap { $0.isEmpty ? nil : $0 } ?? titleElement.label
+        XCTAssertEqual(title, "Low Tide", "Return in the title should move to the poem")
+        XCTAssertTrue(((element(app, "poemBody").value as? String) ?? "").contains("slowly"), "Typing after Return should go into the poem")
         shot(app, "light-31-title-then-poem")
     }
 
@@ -255,7 +260,7 @@ final class CoreFlowUITests: XCTestCase {
         let how = element(app, "howItWorks")
         XCTAssertTrue(how.waitForExistence(timeout: 10))
         how.tap()
-        let first = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Morning line'")).firstMatch
+        let first = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Lines and stanzas'")).firstMatch
         XCTAssertTrue(first.waitForExistence(timeout: 5), "How it works should list the tools")
         shot(app, "light-33-how-it-works")
         app.swipeUp()
@@ -371,16 +376,17 @@ final class CoreFlowUITests: XCTestCase {
         begin.tap()
         XCTAssertTrue(app.buttons["Put back"].waitForExistence(timeout: 10), "The line should wait in the new poem's margin")
         shot(app, "light-53-begin-from-line")
-        element(app, "poemTitle").typeText("Answer")
+        element(app, "poemTitle").tap()
+        app.typeText("Answer")
         app.navigationBars.buttons.element(boundBy: 0).tap()
-        app.buttons["Kept lines"].tap()
+        app.buttons["Margin lines"].tap()
         sleep(1)
-        XCTAssertTrue(app.buttons["Start a new poem with this line"].waitForExistence(timeout: 5), "Kept lines should list the margin line")
+        XCTAssertTrue(app.buttons["Start a new poem with this line"].waitForExistence(timeout: 5), "Margin lines should list the margin line")
         shot(app, "light-54-kept-lines")
     }
 
-    /// Pull to press: the first Press asks to set up the press; then the handle is there beside the preview.
-    func testPressSetupAndHandle() {
+    /// The Press opens straight on the page (no setup sheet), with the handle beside it; the page opens full size.
+    func testPressOpensOnThePage() {
         let app = XCUIApplication()
         app.launchArguments = ["-LNInMemory", "YES", "-LNAppearance", "light", "-LNShowWelcome", "YES",
                                "-LNHideTips", "YES", "-LNResetPressSetup", "YES"]
@@ -388,12 +394,47 @@ final class CoreFlowUITests: XCTestCase {
         XCTAssertTrue(element(app, "seeExample").waitForExistence(timeout: 10))
         element(app, "seeExample").tap()
         element(app, "openPress").tap()
-        let start = element(app, "startPressing")
-        XCTAssertTrue(start.waitForExistence(timeout: 10), "The first Press should start with Set up your press")
-        shot(app, "light-55-press-setup")
-        start.tap()
-        XCTAssertTrue(element(app, "pressHandle").waitForExistence(timeout: 5), "The press handle should be beside the preview")
-        shot(app, "light-56-press-handle")
+        XCTAssertTrue(element(app, "pressHandle").waitForExistence(timeout: 10), "The Press should open on the page, handle beside it")
+        XCTAssertFalse(element(app, "startPressing").exists, "There should be no setup sheet")
+        XCTAssertTrue(element(app, "pressCopy").exists, "Copy should sit beside Share")
+        shot(app, "light-55-press-page")
+        element(app, "pressPreview").tap()
+        XCTAssertTrue(element(app, "closeZoom").waitForExistence(timeout: 5), "Tapping the page should show it full size")
+        shot(app, "light-56-press-full-size")
+        element(app, "closeZoom").tap()
+    }
+
+    /// A titled poem's title can be edited: tapping it focuses the field.
+    func testEditAnExistingTitle() {
+        let app = launch("light", extra: ["-LNHideTips", "YES"])
+        XCTAssertTrue(element(app, "seeExample").waitForExistence(timeout: 10))
+        element(app, "seeExample").tap()
+        let title = element(app, "poemTitle")
+        XCTAssertTrue(title.waitForExistence(timeout: 10))
+        title.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "Tapping the title should bring up the keyboard")
+        app.typeText("Again ")
+        // The cursor lands where the title was tapped; what matters is that the title took the typing.
+        let value = (title.value as? String) ?? ""
+        XCTAssertTrue(value.contains("Again") && value.contains("Low Tide"), "The title should take the typing, got: \(value)")
+    }
+
+    /// Moving a line down is one step, and the More menu offers it by name.
+    func testMoveLineFromTheKeyboardBar() {
+        let app = launch("light", extra: ["-LNHideTips", "YES"])
+        XCTAssertTrue(element(app, "startWriting").waitForExistence(timeout: 10))
+        element(app, "startWriting").tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        app.typeText("first line\nsecond line")
+        // Put the cursor on the first line, then move it down.
+        let body = element(app, "poemBody")
+        body.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.02)).tap()
+        element(app, "keyboardMore").tap()
+        app.buttons["Move line down"].tap()
+        sleep(1)
+        let text = (body.value as? String) ?? ""
+        XCTAssertTrue(text.hasPrefix("second line"), "Move line down should swap the first two lines, got: \(text)")
+        shot(app, "light-58-line-moved")
     }
 
     /// Your year in poems opens from Settings.

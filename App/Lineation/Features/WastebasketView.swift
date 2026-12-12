@@ -47,7 +47,7 @@ struct WastebasketView: View {
             }
             if !poems.isEmpty || !notebooks.isEmpty {
                 Section {
-                    Button("Delete these now\u{2026}", role: .destructive) { confirmEmpty = true }
+                    Button("Empty the wastebasket\u{2026}", role: .destructive) { confirmEmpty = true }
                         .accessibilityIdentifier("emptyWastebasket")
                 }
                 .listRowBackground(Color.lnSurface)
@@ -61,7 +61,7 @@ struct WastebasketView: View {
             Button("Delete for good", role: .destructive) { Wastebasket.emptyNow(in: context) }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("These poems and their versions can't be brought back. Notebooks' poems stay in All poems.")
+            Text("These poems and their versions can’t be brought back. Notebooks' poems stay in All poems.")
         }
     }
 
@@ -102,6 +102,7 @@ struct Toast: Equatable, Identifiable {
 struct ToastView: View {
     let toast: Toast
     let dismiss: () -> Void
+    @State private var drag: CGFloat = 0
 
     var body: some View {
         HStack(spacing: 10) {
@@ -127,11 +128,16 @@ struct ToastView: View {
         .background(RoundedRectangle(cornerRadius: 12).fill(Color.lnText))
         .padding(.horizontal, 16)
         .accessibilityElement(children: .contain)
+        .accessibilityAction(named: "Dismiss") { dismiss() }
+        .offset(y: max(0, drag))
+        .gesture(DragGesture().onChanged { drag = $0.translation.height }
+            .onEnded { v in if v.translation.height > 30 { dismiss() } else { withAnimation { drag = 0 } } })
         .onAppear { AccessibilityNotification.Announcement(toast.message).post() }
         .task(id: toast.id) {
+            // With VoiceOver on, Undo stays until it's used or dismissed, so it can always be reached.
+            if UIAccessibility.isVoiceOverRunning { return }
             try? await Task.sleep(for: .seconds(6))
             dismiss()
         }
-        .transition(.opacity)
     }
 }

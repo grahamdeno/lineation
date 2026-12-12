@@ -31,7 +31,7 @@ struct NotebookEditView: View {
                 } header: {
                     Text("Description")
                 } footer: {
-                    Text("\(blurb.count) of \(Self.blurbLimit) characters. Shown under the notebook's name.")
+                    Text("\(blurb.count) of \(Self.blurbLimit) characters. Shown under the notebook’s name.")
                 }
                 Section {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 88), spacing: 12)], spacing: 12) {
