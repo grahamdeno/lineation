@@ -58,6 +58,7 @@ Newest first. Refined decisions only, never Graham's own words. The full history
 
 | Date | Decision | Why |
 |---|---|---|
+| 2026-12-12 | Fresh-eyes design review (docs/audit/fable-design-review.md) approved in full for 1.0, in two test builds: 1010 (defects, home, editor, Press output, wording, accessibility basics) and 1011 (direct line handling, the press moment and gallery, per-line drafts, icon, welcome, import). Full-resolution images become free; the unlock sells papers and typefaces only. Plum becomes a free house paper. Bundled typefaces: Libre Caslon Text and Courier Prime (Open Font License) | Graham's go to fix everything and take it to TestFlight |
 | 2026-12-08 | Bundled lines follow one public-domain rule: original and translation public domain in the US, and author and translator dead more than 70 years; replaces "published before 1929". Lines stay on the device; sources are gathered and checked at build time, never fetched by the app | The app ships worldwide and has a paid unlock; a fixed year goes stale and covers only the US; no network calls |
 | 2026-12-08 | Epic 6d (Your thinkers) approved for 1.1 | Graham wants thought-provoking authors in the morning line and to choose his own |
 | 2026-12-07 | Palette: Plum ink (graphite neutrals, near-black buttons, plum accent, poems in plum, squarer shapes); no browns anywhere; Epic 6c built for the next test build | Graham chose board H after comparing nine palettes |
@@ -248,6 +249,27 @@ calls. Sources are gathered from Project Gutenberg texts and attribution is chec
   the US, and the Dickinson lines use the dashes of a later edition; replace them before 1.0 ships (Graham decides).
 - **Steps:** Opus gathers and checks lines; Sonnet builds settings, the data model and the CI source check; Opus
   reviews; Graham approves Kafka lines.
+
+### 6e. Epic: Award review fixes (1.0, approved 2026-12-12)
+**Goal:** close the gap between a careful notebook and an award-quality one, per the fresh-eyes review.
+**Build 1010:** undo kept through every edit (I1); dark filled buttons at 3:1 (V6); public-domain lines (rule of
+2026-12-08); tokens regenerated with a contrast test (C1); New poem in the bottom bar, one top card, empty states,
+toast above the bar (V3, V4, C4, C9); the poem on white paper, one note at a time, 20 pt poem type, every-fifth-line
+numbers, "≈" estimates and dashes for other scripts, poem text size and a sans option, cursor on the first line,
+fewer first-minute tips, a one-time Margin note, put back where the writer is, move line up and down, haptics,
+keyboard shortcuts, View and Poem menus (V2, V5, T4 to T9, T11, J2 to J5, J8, I5, I7, I10, C3, C7, C10, A7, A9);
+pressed-page typography, centered broadside layout, hanging quotes, Letter or A4, Caslon and Courier Prime, Plum
+paper, centered preview with full-size zoom, paper swatches, chips instead of segmented controls, no setup sheet,
+Copy beside Share, full resolution for all, the unlock shown on the writer's poem (T1 to T3, V7 to V9, C8, C11, J9);
+reading view with Previous line, a fading bar and VoiceOver reading with line breaks (I11, C13, A5); wording X1 to
+X28; curly apostrophes (T8); radii 8, 10, 12 (V11); red for delete (V12); quiet year stats (V14).
+**Build 1011:** drag lines by number and swipe to the Margin (I4), the press moment on the page with a gallery of
+pressed pages (I2, I3), per-line Play the drafts (I6), live gutter (I8), zoom transition (I9), the new icon (V1),
+welcome with a pressed poem (V10, J1), import (J6), per-poem export with versions (J10), the Notebooks sheet and
+new-notebook sheet (V13, C5), one editor bar style (C6), removed lines in place in Versions (C12), motion set and
+Increase Contrast (V15, A3), VoiceOver margin rows (A6).
+**Not done:** Save to Photos as its own button: it needs a new photo-library permission; the share sheet already has
+Save Image. The widget waits on its bundle ID decision.
 
 ### 7. Epic: Practice and play (1.2)
 **Goal:** reasons to start a poem and to come back.

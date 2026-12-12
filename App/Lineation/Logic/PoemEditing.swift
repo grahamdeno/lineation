@@ -57,6 +57,46 @@ enum PoemEditing {
         return body.hasSuffix("\n") ? body + line : body + "\n" + line
     }
 
+    /// Puts a line back just after the line holding `location` (where the writer is working), or at the end
+    /// when there is no cursor. Returns the new body and the range of the line that came back.
+    static func putBack(_ line: String, into body: String, after location: Int?) -> (body: String, range: NSRange) {
+        let ns = body as NSString
+        guard let location, ns.length > 0 else {
+            let out = putBack(line, into: body)
+            let start = (out as NSString).length - (line as NSString).length
+            return (out, NSRange(location: start, length: (line as NSString).length))
+        }
+        let r = lineRange(in: body, at: location)
+        let end = r.location + r.length
+        let out = ns.replacingCharacters(in: NSRange(location: end, length: 0), with: "\n" + line)
+        return (out, NSRange(location: end + 1, length: (line as NSString).length))
+    }
+
+    /// Swaps the line holding `location` with the line above (`by: -1`) or below (`by: 1`).
+    /// Returns the new body and where the cursor goes, or nil at the top or bottom.
+    static func moveLine(_ body: String, at location: Int, by step: Int) -> (body: String, cursor: Int)? {
+        let ns = body as NSString
+        guard ns.length > 0 else { return nil }
+        let here = lineRange(in: body, at: location)
+        let offsetInLine = max(0, min(location - here.location, here.length))
+        if step < 0 {
+            guard here.location > 0 else { return nil }
+            let above = lineRange(in: body, at: here.location - 1)
+            let a = ns.substring(with: above), b = ns.substring(with: here)
+            let span = NSRange(location: above.location, length: here.location + here.length - above.location)
+            let out = ns.replacingCharacters(in: span, with: b + "\n" + a)
+            return (out, above.location + offsetInLine)
+        } else {
+            let end = here.location + here.length
+            guard end < ns.length else { return nil }
+            let below = lineRange(in: body, at: end + 1)
+            let a = ns.substring(with: here), b = ns.substring(with: below)
+            let span = NSRange(location: here.location, length: below.location + below.length - here.location)
+            let out = ns.replacingCharacters(in: span, with: b + "\n" + a)
+            return (out, here.location + (b as NSString).length + 1 + offsetInLine)
+        }
+    }
+
     /// The whole lines touched by a selection, keeping stanza breaks between them.
     static func selectedLines(in body: String, range: NSRange) -> [String] {
         let ns = body as NSString

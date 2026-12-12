@@ -5,8 +5,8 @@ struct WelcomeView: View {
     let onStart: (NotebookView.StartAction) -> Void
 
     private let points: [(String, String)] = [
-        ("Your line breaks stay yours", "Long lines wrap with a hanging indent. Nothing reflows."),
-        ("Every draft is kept", "Step back through earlier versions whenever you like."),
+        ("Your line breaks stay yours", "A long line wraps under itself, indented. Nothing is rearranged."),
+        ("Every draft is saved", "Step back through earlier versions whenever you like."),
         ("Press a poem into a page", "Share it as a Story, a square or a PDF, with your name and the date you wrote it."),
         ("It stays on this iPhone", "No account, no tracking. Nothing leaves unless you share it."),
     ]

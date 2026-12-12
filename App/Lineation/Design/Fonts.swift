@@ -2,7 +2,8 @@ import CoreText
 import SwiftUI
 import UIKit
 
-/// Newsreader (Open Font License), bundled, for poems and pressed cards. The interface uses the system font.
+/// Newsreader, Libre Caslon Text and Courier Prime (all Open Font License), bundled, for poems and pressed pages.
+/// The interface uses the system font.
 enum Fonts {
     static let regularName = "Newsreader16pt-Regular"
     static let italicName = "Newsreader16pt-Italic"
@@ -10,7 +11,8 @@ enum Fonts {
     private static let opszAxis = 0x6F70_737A // 'opsz'
 
     static func register() {
-        for name in ["Newsreader", "Newsreader-Italic"] {
+        for name in ["Newsreader", "Newsreader-Italic", "LibreCaslonText", "LibreCaslonText-Italic",
+                     "CourierPrime-Regular", "CourierPrime-Bold", "CourierPrime-Italic"] {
             guard let url = Bundle.main.url(forResource: name, withExtension: "ttf") else { continue }
             CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
         }

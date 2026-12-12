@@ -47,10 +47,13 @@ struct AnthologyView: View {
                         .foregroundStyle(Color.lnSecondary)
                         .multilineTextAlignment(.center)
                 } else {
+                    // Counts only once there are a few poems, and never a zero: small numbers set large read as a judgment.
                     HStack(spacing: 28) {
-                        stat("\(chosen.count)", chosen.count == 1 ? "poem" : "poems")
-                        stat("\(Anthology.lineCount(chosen))", Anthology.lineCount(chosen) == 1 ? "line" : "lines")
-                        stat("\(notebookCount)", notebookCount == 1 ? "notebook" : "notebooks")
+                        if chosen.count >= 3 {
+                            stat("\(chosen.count)", chosen.count == 1 ? "poem" : "poems")
+                            stat("\(Anthology.lineCount(chosen))", Anthology.lineCount(chosen) == 1 ? "line" : "lines")
+                            if notebookCount > 0 { stat("\(notebookCount)", notebookCount == 1 ? "notebook" : "notebooks") }
+                        }
                     }
                     contents
                     FlowLayout(spacing: 10) {
@@ -71,10 +74,10 @@ struct AnthologyView: View {
             .padding(20)
         }
         .background(Color.lnGroundDeep.ignoresSafeArea())
-        .navigationTitle("Your year in poems")
+        .navigationTitle("The Year in Lines")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $shareItem) { ShareSheet(items: [$0.url]) }
-        .alert("Couldn't make the PDF", isPresented: $failed) {
+        .alert("Couldn’t make the PDF", isPresented: $failed) {
             Button("OK", role: .cancel) {}
         } message: { Text("Free up some space on this iPhone, then try again. Your poems are safe.") }
     }

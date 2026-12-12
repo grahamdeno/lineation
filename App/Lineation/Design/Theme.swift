@@ -19,11 +19,11 @@ enum Theme {
     static let text = dynamic(0x111214, 0xEDEDEF)
     static let textSecondary = dynamic(0x5D5F64, 0xA2A4AA)
     static let rule = dynamic(0xE3E3E5, 0x2A2B2F)
-    static let controlBorder = dynamic(0x8C8E93, 0x6E7076)
+    static let controlBorder = dynamic(0x7A7C82, 0x6E7076)
     /// Accent text and marks: plum.
     static let accent = dynamic(0x4F2463, 0xA891D6)
-    /// Filled buttons: near-black by day, deep plum at night. White text passes contrast on both.
-    static let accentFill = dynamic(0x17171A, 0x3D1F4D)
+    /// Filled buttons: near-black by day, a mid plum at night (3:1 against the page, white text 5.6:1).
+    static let accentFill = dynamic(0x17171A, 0x8552A3)
     static let onAccent = UIColor.white
     static let highlight = dynamic(0xEDE4F2, 0x3A2A45)
     /// The poems themselves are set in plum ink.

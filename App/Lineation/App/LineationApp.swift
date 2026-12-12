@@ -17,7 +17,7 @@ struct LineationApp: App {
         do {
             container = try ModelContainer(for: Poem.self, PoemVersion.self, Notebook.self, configurations: config)
         } catch {
-            fatalError("Lineation couldn't open its notebook: \(error)")
+            fatalError("Lineation couldn’t open its notebook: \(error)")
         }
         #if DEBUG
         DemoData.seedIfAsked(container)

@@ -29,7 +29,7 @@ struct WordsView: View {
                     ProgressView().frame(maxHeight: .infinity)
                 } else if results[kind].isEmpty {
                     Text(unstressed && kind < 2
-                         ? "\u{201C}\(word)\u{201D} has no stressed syllable, so its rhymes aren't useful. Try a word that carries a beat."
+                         ? "\u{201C}\(word)\u{201D} has no stressed syllable, so its rhymes aren’t useful. Try a word that carries a beat."
                          : "No \(kinds[kind].lowercased()) found for \u{201C}\(word)\u{201D}.")
                         .multilineTextAlignment(.center)
                         .foregroundStyle(Color.lnSecondary)
@@ -146,7 +146,7 @@ struct ScansionView: View {
                         Text("Mostly \(Scansion.meterName(meter, feet: typicalFeet).lowercased())")
                             .font(.poem(.title3, weight: 500))
                     } else {
-                        Text("No regular meter found").font(.poem(.title3, weight: 500))
+                        Text("No regular meter").font(.poem(.title3, weight: 500))
                     }
                     Text("/ stressed   x unstressed   \u{00B7} either (one-syllable words). Stress comes from a pronouncing dictionary and is an estimate.")
                         .font(.footnote)
@@ -242,7 +242,7 @@ struct FormGuideView: View {
                         }
                         .disabled(current.count < (form == .villanelle ? 3 : 4))
                     }
-                    Button("Arrange my lines into the form's stanzas") {
+                    Button("Arrange my lines into the form’s stanzas") {
                         reshape(form.body(from: current))
                     }
                     .disabled(current.isEmpty)

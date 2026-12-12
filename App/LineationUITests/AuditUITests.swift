@@ -98,7 +98,7 @@ final class AuditUITests: XCTestCase {
 
         tap("keyboardMore", "More")
         step("J2-02-keyboard-more-menu")
-        tapButton("Move line to margin")
+        tapButton("Set line aside in the Margin")
         step("J2-03-line-in-margin")
 
         tap("keyboardDone", "Done")
@@ -220,8 +220,8 @@ final class AuditUITests: XCTestCase {
         let help = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] 'how lineation works'")).firstMatch
         check(help.exists, "J11 Settings has a way to learn how Lineation works, inside the app")
 
-        if app.buttons["Unlock every style and typeface"].exists {
-            app.buttons["Unlock every style and typeface"].tap()
+        if app.buttons["Unlock all papers"].exists {
+            app.buttons["Unlock all papers"].tap()
             sleep(2)
             step("J6-02-unlock-sheet", audit: true)
             dismissSheet()
@@ -231,8 +231,8 @@ final class AuditUITests: XCTestCase {
         sleep(3)
         step("J6-03-after-restore")
 
-        if app.buttons["Export notebook as text"].exists {
-            app.buttons["Export notebook as text"].tap()
+        if app.buttons["Export all poems as text"].exists {
+            app.buttons["Export all poems as text"].tap()
             sleep(3)
             step("J6-04-export-share-sheet")
             dismissShareSheet()
@@ -410,7 +410,7 @@ final class AuditUITests: XCTestCase {
             guide.tap()
             sleep(1)
             step("C-02-form-guide", audit: true)
-            tapButton("Arrange my lines into the form's stanzas")
+            tapButton("Arrange my lines into the form\u{2019}s stanzas")
             sleep(1)
             step("C-03-after-arrange")
             check(app.buttons["Undo"].exists || app.staticTexts.containing(NSPredicate(format: "label CONTAINS[c] 'version'")).firstMatch.exists,
@@ -418,7 +418,7 @@ final class AuditUITests: XCTestCase {
             tapButton("Done")
         }
         tap("editorOptions", "Options")
-        tapButton("Scansion and line details")
+        tapButton("Scansion")
         sleep(1)
         step("C-04-scansion", audit: true)
         tapButton("Done")

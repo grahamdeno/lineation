@@ -29,7 +29,7 @@ struct SettingsView: View {
                 Section {
                     NavigationLink("How Lineation works") { HowItWorksView() }
                         .accessibilityIdentifier("howItWorks")
-                    NavigationLink("Your year in poems") { AnthologyView(inSheet: false) }
+                    NavigationLink("The Year in Lines") { AnthologyView(inSheet: false) }
                         .accessibilityIdentifier("yearInPoems")
                     NavigationLink("Wastebasket") { WastebasketView() }
                         .accessibilityIdentifier("wastebasket")
@@ -44,21 +44,21 @@ struct SettingsView: View {
                 } header: {
                     Text("The page").foregroundStyle(Color.lnSecondary)
                 } footer: {
-                    Text("Morning line shows one public-domain line a day at the top of All poems. The paper steps through four grays across the day; Dark Mode always wins. The stanza mark shows when reading and on pressed pages.").foregroundStyle(Color.lnSecondary)
+                    Text("Today\u{2019}s line shows one line a day at the top of All poems. The paper steps through four grays across the day; in Dark Mode the page stays dark. The stanza mark shows when reading and on pressed pages.").foregroundStyle(Color.lnSecondary)
                 }
 
                 Section {
                     TextField("Your name", text: $writerName, prompt: Text("Your name").foregroundStyle(Color.lnSecondary))
                         .textContentType(.name)
                 } header: {
-                    Text("Name on pressed cards").foregroundStyle(Color.lnSecondary)
+                    Text("Name on pressed pages").foregroundStyle(Color.lnSecondary)
                 }
 
                 Section {
                     if poems.isEmpty {
                         Text("Nothing to export yet.").foregroundStyle(Color.lnSecondary)
                     } else {
-                        Button("Export notebook as text") { export() }
+                        Button("Export all poems as text") { export() }
                     }
                 } header: {
                     Text("Your poems").foregroundStyle(Color.lnSecondary)
@@ -91,7 +91,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Syllable counts").foregroundStyle(Color.lnSecondary)
                 } footer: {
-                    Text("Counts are estimates. You've corrected \(overrides.counts.count) \(overrides.counts.count == 1 ? "word" : "words").").foregroundStyle(Color.lnSecondary)
+                    Text("Counts are estimates. You’ve corrected \(overrides.counts.count) \(overrides.counts.count == 1 ? "word" : "words").").foregroundStyle(Color.lnSecondary)
                 }
 
                 Section {
@@ -121,16 +121,16 @@ struct SettingsView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .sheet(item: $shareItem) { ShareSheet(items: [$0.url]) }
-            .alert("Couldn't make the export", isPresented: $exportFailed) {
+            .alert("Couldn’t make the export", isPresented: $exportFailed) {
                 Button("OK", role: .cancel) {}
             } message: {
-                Text("The file couldn't be written. Free up some space on this iPhone, then try again. Your poems are safe.")
+                Text("The file couldn’t be written. Free up some space on this iPhone, then try again. Your poems are safe.")
             }
             .confirmationDialog("Clear your syllable corrections?", isPresented: $confirmClear, titleVisibility: .visible) {
                 Button("Clear corrections", role: .destructive) { overrides.resetAll() }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("Counts go back to the dictionary's estimates. Your poems don't change.")
+                Text("Counts go back to the dictionary’s estimates. Your poems don’t change.")
             }
             .sheet(isPresented: $showUnlock) { UnlockView().presentationDetents([.medium, .large]) }
             .sheet(item: $license) { item in

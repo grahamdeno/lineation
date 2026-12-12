@@ -7,6 +7,12 @@ struct EditorDisplay: Equatable {
     var syllables = true
     var rhymes = false
     var sound = false
+    /// 5 numbers every fifth line, as printed editions do; 1 numbers every line.
+    var numberEvery = 5
+    /// A fixed poem size chosen by the writer, or nil to follow the system text size.
+    var poemSize: Double? = nil
+    /// The sans typeface for the poem, for readers who find it easier.
+    var sans = false
 }
 
 /// The poem editor: a text view that keeps the writer's line breaks, wraps long lines with a hanging indent,
@@ -22,6 +28,8 @@ struct PoemTextView: UIViewRepresentable {
     var onMoveToMargin: () -> Void = {}
     /// Opens rhymes and sound-alikes for a word, with its range in the text.
     var onWords: (String, NSRange) -> Void = { _, _ in }
+    /// Opens the Press (Command-P on a hardware keyboard).
+    var onPress: () -> Void = {}
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -39,7 +47,11 @@ struct PoemTextView: UIViewRepresentable {
     func updateUIView(_ v: PoemUITextView, context: Context) {
         context.coordinator.parent = self
         if v.text != text {
-            v.text = text
+            // Changes made outside the text view (margin, put back, rhymes) go through the text view's own
+            // replace call, so each one is a single step that shake or three-finger undo can take back.
+            context.coordinator.applyingExternal = true
+            v.replaceDiff(to: text)
+            context.coordinator.applyingExternal = false
         }
         apply(to: v)
         if focusRequest != context.coordinator.lastFocusRequest {
@@ -51,6 +63,8 @@ struct PoemTextView: UIViewRepresentable {
     private func apply(to v: PoemUITextView) {
         v.display = display
         v.overrides = overrides
+        v.onMargin = onMoveToMargin
+        v.onPress = onPress
         v.updateInsets()
         v.applyStyle()
         v.refreshGutter()
@@ -60,6 +74,8 @@ struct PoemTextView: UIViewRepresentable {
         var parent: PoemTextView
         weak var textView: PoemUITextView?
         var lastFocusRequest = 0
+        /// True while the text view is catching up with a change made elsewhere, so it isn't written back.
+        var applyingExternal = false
         init(_ parent: PoemTextView) {
             self.parent = parent
             self.lastFocusRequest = parent.focusRequest
@@ -75,12 +91,14 @@ struct PoemTextView: UIViewRepresentable {
             words.accessibilityLabel = "Rhymes and sound-alikes for this word"
             words.accessibilityIdentifier = "keyboardWords"
             let more = UIBarButtonItem(title: "More", image: nil, primaryAction: nil, menu: UIMenu(children: [
-                UIAction(title: "Breath mark", image: UIImage(systemName: "pause")) { [weak self] _ in self?.breathMark() },
+                UIAction(title: "Set line aside in the Margin", image: UIImage(systemName: "text.badge.minus")) { [weak self] _ in self?.parent.onMoveToMargin() },
+                UIAction(title: "Move line up", image: UIImage(systemName: "arrow.up")) { [weak self] _ in self?.textView?.moveLine(by: -1) },
+                UIAction(title: "Move line down", image: UIImage(systemName: "arrow.down")) { [weak self] _ in self?.textView?.moveLine(by: 1) },
                 UIAction(title: "Join with next line", image: UIImage(systemName: "arrow.turn.down.left")) { [weak self] _ in self?.joinLine() },
-                UIAction(title: "Move line to margin", image: UIImage(systemName: "text.badge.minus")) { [weak self] _ in self?.parent.onMoveToMargin() },
+                UIAction(title: "Breath mark", image: UIImage(systemName: "pause")) { [weak self] _ in self?.breathMark() },
             ]))
             more.accessibilityIdentifier = "keyboardMore"
-            let doneItem = UIBarButtonItem(title: "Done", style: .done, target: self, action: #selector(finishEditing))
+            let doneItem = UIBarButtonItem(title: "Done", style: .plain, target: self, action: #selector(finishEditing))
             doneItem.accessibilityIdentifier = "keyboardDone"
             let flex = UIBarButtonItem(barButtonSystemItem: .flexibleSpace, target: nil, action: nil)
             bar.items = [stanza, words, more, flex, doneItem]
@@ -100,13 +118,11 @@ struct PoemTextView: UIViewRepresentable {
         func joinLine() {
             guard let tv = textView,
                   let result = PoemEditing.joinWithNextLine(tv.text, at: tv.selectedRange.location) else { return }
-            tv.text = result.body
-            tv.selectedRange = NSRange(location: result.cursor, length: 0)
-            textViewDidChange(tv)
+            tv.replaceDiff(to: result.body, cursor: result.cursor)
         }
 
         func textViewDidChange(_ tv: UITextView) {
-            parent.text = tv.text
+            if !applyingExternal, parent.text != tv.text { parent.text = tv.text }
             (tv as? PoemUITextView)?.applyStyle()
             (tv as? PoemUITextView)?.refreshGutter()
         }
@@ -139,6 +155,8 @@ final class PoemUITextView: UITextView {
     private var lastGutterSize: CGSize = .zero
     var display = EditorDisplay()
     var overrides: [String: Int] = [:]
+    var onMargin: () -> Void = {}
+    var onPress: () -> Void = {}
 
     /// Builds its own TextKit 1 stack, so the gutter can read line positions from the layout manager.
     init() {
@@ -177,7 +195,76 @@ final class PoemUITextView: UITextView {
         accessibilityCustomRotors = [linesRotor()]
     }
 
-    var poemFont: UIFont { Theme.poemFont(.body) }
+    /// 20 points at the default text size, scaled with Dynamic Type, unless the writer picked a fixed size.
+    var poemFont: UIFont {
+        if display.sans {
+            let base = UIFont.systemFont(ofSize: display.poemSize ?? 20)
+            return display.poemSize == nil ? UIFontMetrics(forTextStyle: .body).scaledFont(for: base) : base
+        }
+        if let fixed = display.poemSize { return Fonts.newsreader(CGFloat(fixed)) }
+        let size = UIFontMetrics(forTextStyle: .body).scaledValue(for: 20)
+        return Fonts.newsreader(size)
+    }
+
+    /// The same change the writer could make by typing, made through `replace`, so it can be undone.
+    /// Only the part that differs is replaced, which keeps the cursor and scroll position steady.
+    func replaceDiff(to new: String, cursor: Int? = nil) {
+        let old = text as NSString
+        let n = new as NSString
+        guard !old.isEqual(to: new) else { return }
+        let shorter = min(old.length, n.length)
+        var p = 0
+        while p < shorter, old.character(at: p) == n.character(at: p) { p += 1 }
+        // Never split a surrogate pair.
+        if p > 0, p < old.length, UTF16.isTrailSurrogate(old.character(at: p)) { p -= 1 }
+        var sfx = 0
+        while sfx < shorter - p, old.character(at: old.length - 1 - sfx) == n.character(at: n.length - 1 - sfx) { sfx += 1 }
+        if sfx > 0, old.length - sfx < old.length, UTF16.isTrailSurrogate(old.character(at: old.length - sfx)) { sfx -= 1 }
+        let oldLen = max(0, old.length - p - sfx)
+        let insert = n.substring(with: NSRange(location: p, length: max(0, n.length - p - sfx)))
+        guard let start = position(from: beginningOfDocument, offset: p),
+              let end = position(from: start, offset: oldLen),
+              let range = textRange(from: start, to: end) else {
+            text = new
+            return
+        }
+        replace(range, withText: insert)
+        if let cursor { selectedRange = NSRange(location: min(cursor, (text as NSString).length), length: 0) }
+    }
+
+    /// Moves the line holding the cursor up or down one line, as one undoable step.
+    func moveLine(by step: Int) {
+        guard let result = PoemEditing.moveLine(text, at: selectedRange.location, by: step) else { return }
+        replaceDiff(to: result.body, cursor: result.cursor)
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        UIAccessibility.post(notification: .announcement, argument: step < 0 ? "Line moved up" : "Line moved down")
+    }
+
+    override var keyCommands: [UIKeyCommand]? {
+        let stanza = UIKeyCommand(title: "Stanza break", action: #selector(keyStanza), input: "\r", modifierFlags: .command)
+        let margin = UIKeyCommand(title: "Set line aside in the Margin", action: #selector(keyMargin), input: "m", modifierFlags: [.command, .shift])
+        let up = UIKeyCommand(title: "Move line up", action: #selector(keyUp), input: UIKeyCommand.inputUpArrow, modifierFlags: [.command, .alternate])
+        let down = UIKeyCommand(title: "Move line down", action: #selector(keyDown), input: UIKeyCommand.inputDownArrow, modifierFlags: [.command, .alternate])
+        let press = UIKeyCommand(title: "Press", action: #selector(keyPress), input: "p", modifierFlags: .command)
+        return [stanza, margin, up, down, press]
+    }
+
+    @objc private func keyStanza() { insertStanzaBreak() }
+    @objc private func keyMargin() { onMargin() }
+    @objc private func keyUp() { moveLine(by: -1) }
+    @objc private func keyDown() { moveLine(by: 1) }
+    @objc private func keyPress() { onPress() }
+
+    override var accessibilityCustomActions: [UIAccessibilityCustomAction]? {
+        get {
+            [
+                UIAccessibilityCustomAction(name: "Set line aside in the Margin") { [weak self] _ in self?.onMargin(); return true },
+                UIAccessibilityCustomAction(name: "Move line up") { [weak self] _ in self?.moveLine(by: -1); return true },
+                UIAccessibilityCustomAction(name: "Move line down") { [weak self] _ in self?.moveLine(by: 1); return true },
+            ]
+        }
+        set { }
+    }
 
     /// Gutter columns grow with the text size, so numbers never clip at large sizes.
     /// Capped so that at the largest accessibility sizes the margins don't crowd out the poem itself.
@@ -186,7 +273,7 @@ final class PoemUITextView: UITextView {
     func updateInsets() {
         let u = Self.gutterUnit
         var right: CGFloat = 16
-        if display.syllables { right += u * 2.2 }
+        if display.syllables { right += u * 2.7 }
         if display.rhymes { right += u * 2.0 }
         let left: CGFloat = display.lineNumbers ? max(44, u * 2.6 + 14) : 20
         let insets = UIEdgeInsets(top: 12, left: left, bottom: 60, right: right)
@@ -201,8 +288,8 @@ final class PoemUITextView: UITextView {
         // The hanging indent stays readable but is capped, so very large text still gets most of the width.
         para.headIndent = min(font.pointSize * 1.2, 28)
         para.firstLineHeadIndent = 0
-        para.lineSpacing = 4
-        para.paragraphSpacing = 6
+        para.lineSpacing = font.pointSize * 0.35
+        para.paragraphSpacing = 4
         let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: Theme.poemInk, .paragraphStyle: para]
         typingAttributes = attrs
         let full = NSRange(location: 0, length: textStorage.length)
@@ -408,17 +495,20 @@ final class GutterView: UIView {
             let glyph = lm.glyphIndexForCharacter(at: line.range.location)
             var frag = lm.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
             frag.origin.y += inset.top
-            let y = frag.minY + max(0, (frag.height - rowHeight) / 2)
+            // Sit the small numbers on the poem line's baseline, as a printed edition does.
+            let baseline = frag.minY + tv.poemFont.ascender
+            let y = baseline - UIFont.monospacedDigitSystemFont(ofSize: size, weight: .regular).ascender
             guard y + rowHeight >= rect.minY, y <= rect.maxY else { continue }
-            if display.lineNumbers {
+            if display.lineNumbers, display.numberEvery <= 1 || line.number == 1 || line.number % display.numberEvery == 0 {
                 ("\(line.number)" as NSString).draw(in: CGRect(x: 4, y: y, width: inset.left - 14, height: rowHeight),
                                                     withAttributes: numberAttrs)
             }
             var x = bounds.width - inset.right + 8
             if display.syllables {
-                let n = Syllables.count(line: line.text, overrides: tv.overrides)
-                ("\(n)" as NSString).draw(in: CGRect(x: x, y: y, width: size * 2.1, height: rowHeight), withAttributes: countAttrs)
-                x += size * 2.2
+                // "≈" marks every count as an estimate. Lines with no English words get a dash, never a wrong number.
+                let label = Syllables.canCount(line.text) ? "\u{2248}\(Syllables.count(line: line.text, overrides: tv.overrides))" : "\u{2013}"
+                (label as NSString).draw(in: CGRect(x: x, y: y, width: size * 2.6, height: rowHeight), withAttributes: countAttrs)
+                x += size * 2.7
             }
             if let rhyme, let letter = rhyme.letters[safe: i], !letter.isEmpty {
                 let shared = rhyme.shared.contains(letter)

@@ -155,8 +155,8 @@ struct VersionsView: View {
                 .foregroundStyle(Color.lnSecondary)
         }
         .padding(16)
-        .background(RoundedRectangle(cornerRadius: 14).fill(Color.lnSurface))
-        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Color.lnRule))
+        .background(RoundedRectangle(cornerRadius: 12).fill(Color.lnSurface))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.lnRule))
     }
 
     /// Steps from the first version to now, one a second. With Reduce Motion the versions change without a fade.
@@ -184,14 +184,15 @@ struct VersionsView: View {
                 .fixedSize()
                 .accessibilityIdentifier("playDrafts")
             }
-            Button(versions[index].kept ? "Kept" : "Keep this version") {
-                versions[index].kept = true
+            // "Kept" is shown in the card's header; here it's a quiet way back, never a button that does nothing.
+            Button(versions[index].kept ? "Remove keep" : "Keep this version") {
+                versions[index].kept.toggle()
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
             }
-            .buttonStyle(ChipStyle(selected: versions[index].kept))
-            .disabled(versions[index].kept)
+            .buttonStyle(ChipStyle(selected: false))
             if index < versions.count - 1 {
                 Button("Restore this version") { confirmRestore = true }
-                    .buttonStyle(ChipStyle(selected: true))
+                    .buttonStyle(ChipStyle(selected: false))
             }
         }
     }

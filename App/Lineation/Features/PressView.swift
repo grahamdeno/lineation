@@ -24,8 +24,9 @@ struct PressView: View {
     /// How far the press handle has been pulled, 0 to 1.
     @State private var pull: CGFloat = 0
     @State private var landed = 0
-    @AppStorage("pressSetupDone") private var setupDone = false
-    @State private var showSetup = false
+    @State private var zoomed = false
+    @State private var copied = 0
+    @FocusState private var nameFocused: Bool
 
     init(request: PressRequest, poem: Poem) {
         self.request = request
@@ -38,8 +39,8 @@ struct PressView: View {
         return request.whole
     }
 
-    /// The writer's last style; at first, Letterpress if it's unlocked, otherwise Plain.
-    private var style: PressStyle { PressStyle(rawValue: styleRaw) ?? (unlock.isUnlocked ? .letterpress : .plain) }
+    /// The writer's last paper; at first, Plum, the house paper, which is free.
+    private var style: PressStyle { PressStyle(rawValue: styleRaw) ?? .plum }
     private var format: PressFormat { PressFormat(rawValue: formatRaw) ?? .story }
     private var options: PressOptions {
         PressOptions(showName: showName && !poem.isExample, showDate: showDate && !poem.isExample,
@@ -71,14 +72,29 @@ struct PressView: View {
                         .pickerStyle(.segmented)
                     }
 
-                    HStack(alignment: .center, spacing: 14) {
-                        inkedPreview
+                    // The page is the largest, calmest thing here: centered, with the handle at the side.
+                    ZStack(alignment: .trailing) {
+                        HStack {
+                            Spacer(minLength: 0)
+                            Button { zoomed = true } label: { inkedPreview }
+                                .buttonStyle(.plain)
+                                .accessibilityHint("Shows the page full screen")
+                                .accessibilityIdentifier("pressPreview")
+                            Spacer(minLength: 0)
+                        }
                         if canPress { handle }
                     }
                     if canPress {
-                        Text("Pull the handle down to press, or tap Share.")
+                        Text("Pull the handle down to press, or tap Share. Tap the page to see it full size.")
                             .font(.footnote)
                             .foregroundStyle(Color.lnSecondary)
+                            .multilineTextAlignment(.center)
+                    }
+                    if needsName && !poem.isExample {
+                        Button("Add your name to the page") { nameFocused = true }
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Color.lnAccent)
+                            .buttonStyle(TextActionStyle())
                     }
 
                     if format.isPDF {
@@ -91,11 +107,7 @@ struct PressView: View {
                         }
                     }
 
-                    Picker("Format", selection: $formatRaw) {
-                        ForEach(PressFormat.allCases) { f in Text(f.title).tag(f.rawValue) }
-                    }
-                    .pickerStyle(.segmented)
-                    .accessibilityLabel("Format")
+                    chooser("Format", PressFormat.allCases.map { ($0.rawValue, $0.title) }, selection: $formatRaw)
 
                     if openedOnPDFFrom != nil && format.isPDF {
                         Text("This poem is longer than one image, so the Press opened on PDF page.")
@@ -122,22 +134,16 @@ struct PressView: View {
 
                     styleStrip
 
-                    Picker("Typeface", selection: $fontRaw) {
-                        ForEach(PressFont.allCases) { f in
-                            Text(f.title).tag(f.rawValue)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .accessibilityLabel("Typeface")
+                    chooser("Typeface", PressFont.allCases.map { ($0.rawValue, $0.title) }, selection: $fontRaw)
                     if !unlock.isUnlocked {
-                        Text("Typewriter and Sans are part of the unlock.")
+                        Text("Caslon, Typewriter and Sans are part of the unlock.")
                             .font(.footnote)
                             .foregroundStyle(Color.lnSecondary)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
 
                     if poem.isExample {
-                        Text("This is the example poem, so its cards show no name or date.")
+                        Text("The example poem is pressed without a name or date.")
                             .font(.footnote)
                             .foregroundStyle(Color.lnSecondary)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -158,14 +164,27 @@ struct PressView: View {
             .scrollDismissesKeyboard(.interactively)
             .background(Color.lnGroundDeep.ignoresSafeArea())
             .safeAreaInset(edge: .bottom) {
-                Button(locked ? "Unlock \(style.needsUnlock ? style.title : pressFont.title)" : "Share") {
-                    if locked { showUnlock = true } else { share() }
+                HStack(spacing: 12) {
+                    if !locked {
+                        Button(copied > 0 ? "Copied" : "Copy") { copyPage() }
+                            .font(.headline)
+                            .foregroundStyle(Color.lnText)
+                            .padding(.horizontal, 18)
+                            .frame(minHeight: 48)
+                            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.lnBorder))
+                            .disabled(!layout.fits)
+                            .accessibilityIdentifier("pressCopy")
+                            .sensoryFeedback(.success, trigger: copied)
+                    }
+                    Button(locked ? "Unlock all papers" : "Share") {
+                        if locked { showUnlock = true } else { share() }
+                    }
+                    .buttonStyle(PrimaryButtonStyle())
+                    .disabled(!locked && !layout.fits)
+                    .opacity(!locked && !layout.fits ? 0.45 : 1)
+                    .accessibilityHint(!locked && !layout.fits ? "The poem doesn’t fit this format. Choose PDF page or press fewer lines." : "")
+                    .accessibilityIdentifier("pressShare")
                 }
-                .buttonStyle(PrimaryButtonStyle())
-                .disabled(!locked && !layout.fits)
-                .opacity(!locked && !layout.fits ? 0.45 : 1)
-                .accessibilityHint(!locked && !layout.fits ? "The poem doesn't fit this format. Choose PDF page or press fewer lines." : "")
-                .accessibilityIdentifier("pressShare")
                 .padding(.horizontal, 20)
                 .padding(.vertical, 10)
                 .background(Color.lnGroundDeep)
@@ -187,9 +206,11 @@ struct PressView: View {
                     if completed { poem.pressedAt = .now }
                 }
             }
-            .sheet(isPresented: $showSetup) { pressSetup.presentationDetents([.large]) }
+            .fullScreenCover(isPresented: $zoomed) {
+                PageZoomView(image: PressCard.image(content, style: style, format: format, options: options, scale: 3),
+                             title: "\(style.title) \(format.title.lowercased())")
+            }
             .onAppear {
-                if !setupDone && !UserDefaults.standard.bool(forKey: "LNSkipPressSetup") { showSetup = true }
                 if !format.isPDF && !layout.fits {
                     openedOnPDFFrom = formatRaw
                     formatRaw = PressFormat.pdfPage.rawValue
@@ -201,8 +222,8 @@ struct PressView: View {
             .onDisappear {
                 if let previous = openedOnPDFFrom { formatRaw = previous }
             }
-            .sheet(isPresented: $showUnlock) { UnlockView().presentationDetents([.medium, .large]) }
-            .alert("Couldn't make the file", isPresented: Binding(get: { errorText != nil }, set: { if !$0 { errorText = nil } })) {
+            .sheet(isPresented: $showUnlock) { UnlockView(sample: content).presentationDetents([.large]) }
+            .alert("Couldn’t make the file", isPresented: Binding(get: { errorText != nil }, set: { if !$0 { errorText = nil } })) {
                 Button("OK", role: .cancel) {}
             } message: { Text(errorText ?? "") }
     }
@@ -272,11 +293,11 @@ struct PressView: View {
 
     private var preview: some View {
         let image = PressCard.image(content, style: style, format: format, options: options, scale: 2)
-        let maxH: CGFloat = format == .square ? 300 : 380
+        let maxH: CGFloat = format == .square ? 250 : 380
         return Image(uiImage: image)
             .resizable()
             .aspectRatio(format.size, contentMode: .fit)
-            .frame(maxHeight: maxH)
+            .frame(maxWidth: 250, maxHeight: maxH)
             .clipShape(RoundedRectangle(cornerRadius: 6))
             .shadow(color: .black.opacity(0.22), radius: 14, y: 6)
             .padding(.top, 4)
@@ -292,12 +313,17 @@ struct PressView: View {
                         styleRaw = s.rawValue
                     } label: {
                         VStack(spacing: 8) {
-                            Image(uiImage: PressCard.image(content, style: s, format: .square,
-                                                           options: PressOptions(showName: false, showDate: false, showCredit: false,
-                                                                                 font: pressFont),
-                                                           scale: 0.6))
-                                .resizable()
-                                .aspectRatio(1, contentMode: .fit)
+                            // The paper itself: its color, its rule and "Aa" in its ink and the chosen typeface.
+                            ZStack(alignment: .bottomLeading) {
+                                RoundedRectangle(cornerRadius: 8).fill(Color(uiColor: s.ground))
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Text("Aa")
+                                        .font(.custom(pressFont.font(34).fontName, size: pressFont.font(34).pointSize))
+                                        .foregroundStyle(Color(uiColor: s.ink))
+                                    Rectangle().fill(Color(uiColor: s.rule)).frame(width: 22, height: 2)
+                                }
+                                .padding(12)
+                            }
                                 .frame(width: 96, height: 96)
                                 .clipShape(RoundedRectangle(cornerRadius: 8))
                                 .overlay(RoundedRectangle(cornerRadius: 8)
@@ -322,57 +348,32 @@ struct PressView: View {
         }
     }
 
-    /// The first time: set up the press (paper, typeface, your name) instead of a tour.
-    private var pressSetup: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    Text("Set up your press")
-                        .font(.poem(.title, weight: 500))
-                        .foregroundStyle(Color.lnText)
-                        .accessibilityAddTraits(.isHeader)
-                    Text("Pick a paper and a typeface, and the name to print. You can change any of it later, on the Press.")
-                        .font(.subheadline)
-                        .foregroundStyle(Color.lnSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text("PAPER").font(.caption.weight(.semibold)).tracking(1).foregroundStyle(Color.lnSecondary)
-                    styleStrip
-                    Text("TYPEFACE").font(.caption.weight(.semibold)).tracking(1).foregroundStyle(Color.lnSecondary)
-                    Picker("Typeface", selection: $fontRaw) {
-                        ForEach(PressFont.allCases) { f in Text(f.title).tag(f.rawValue) }
-                    }
-                    .pickerStyle(.segmented)
-                    Text("NAME ON THE PAGE").font(.caption.weight(.semibold)).tracking(1).foregroundStyle(Color.lnSecondary)
-                    TextField("Your name", text: $writerName,
-                              prompt: Text("Your name").foregroundStyle(Color.lnSecondary))
-                        .textContentType(.name)
-                        .padding(.horizontal, 12)
-                        .frame(minHeight: 48)
-                        .background(RoundedRectangle(cornerRadius: 8).fill(Color.lnSurface))
-                    if !unlock.isUnlocked {
-                        Text("Plain paper and Serif type are free in every format. The others are part of the unlock.")
-                            .font(.footnote)
-                            .foregroundStyle(Color.lnSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
+    /// A row of word chips that wraps at large text sizes, instead of a segmented control that can't grow.
+    private func chooser(_ label: String, _ items: [(String, String)], selection: Binding<String>) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(label.uppercased()).font(.caption.weight(.semibold)).tracking(1).foregroundStyle(Color.lnSecondary)
+                .accessibilityHidden(true)
+            FlowLayout(spacing: 8) {
+                ForEach(items, id: \.0) { item in
+                    Button(item.1) { selection.wrappedValue = item.0 }
+                        .buttonStyle(ChipStyle(selected: selection.wrappedValue == item.0))
+                        .accessibilityLabel("\(label): \(item.1)")
+                        .accessibilityAddTraits(selection.wrappedValue == item.0 ? .isSelected : [])
                 }
-                .padding(20)
-            }
-            .background(Color.lnGround)
-            .safeAreaInset(edge: .bottom) {
-                Button("Start pressing") {
-                    setupDone = true
-                    showSetup = false
-                }
-                .buttonStyle(PrimaryButtonStyle())
-                .accessibilityIdentifier("startPressing")
-                .padding(.horizontal, 20)
-                .padding(.vertical, 10)
-                .background(Color.lnGround)
             }
         }
-        .interactiveDismissDisabled(false)
-        .onDisappear { setupDone = true }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func copyPage() {
+        if format.isPDF {
+            UIPasteboard.general.setData(PressCard.pdf(content, style: style, options: options), forPasteboardType: "com.adobe.pdf")
+        } else {
+            UIPasteboard.general.image = PressCard.image(content, style: style, format: format, options: options, scale: 3)
+        }
+        copied += 1
+        poem.pressedAt = .now
+        AccessibilityNotification.Announcement("Page copied").post()
     }
 
     private var details: some View {
@@ -380,18 +381,23 @@ struct PressView: View {
             HStack {
                 Text("Name").foregroundStyle(Color.lnText)
                 TextField("Your name", text: $writerName,
-                          prompt: Text(needsName ? "Add your name to the card" : "Your name").foregroundStyle(Color.lnSecondary))
+                          prompt: Text(needsName ? "Add your name to the page" : "Your name").foregroundStyle(Color.lnSecondary))
                     .multilineTextAlignment(.trailing)
                     .textContentType(.name)
                     .submitLabel(.done)
+                    .focused($nameFocused)
             }
             .frame(minHeight: 48)
             Divider()
-            Toggle("Show my name", isOn: $showName).frame(minHeight: 48)
             Divider()
-            Toggle("Show the date first written", isOn: $showDate).frame(minHeight: 48)
+            Text("ON THE PAGE").font(.caption.weight(.semibold)).tracking(1).foregroundStyle(Color.lnSecondary)
+                .frame(maxWidth: .infinity, minHeight: 36, alignment: .bottomLeading)
+                .accessibilityAddTraits(.isHeader)
+            Toggle("My name", isOn: $showName).frame(minHeight: 48)
             Divider()
-            Toggle("Show \u{201C}Pressed with Lineation\u{201D}", isOn: $showCredit).frame(minHeight: 48)
+            Toggle("Date first written", isOn: $showDate).frame(minHeight: 48)
+            Divider()
+            Toggle("\u{201C}Pressed with Lineation\u{201D}", isOn: $showCredit).frame(minHeight: 48)
         }
         .padding(.horizontal, 16)
         .background(RoundedRectangle(cornerRadius: 12).fill(Color.lnSurface))
@@ -405,7 +411,8 @@ struct PressView: View {
                 url = try NotebookExport.temporaryFile(named: "\(base).pdf",
                                                        data: PressCard.pdf(content, style: style, options: options))
             } else {
-                let scale: CGFloat = unlock.isUnlocked ? 3 : 2
+                // Full resolution for everyone: export is never paid for.
+                let scale: CGFloat = 3
                 let img = PressCard.image(content, style: style, format: format, options: options, scale: scale)
                 guard let data = img.pngData() else { throw CocoaError(.fileWriteUnknown) }
                 url = try NotebookExport.temporaryFile(named: "\(base).png", data: data)
@@ -435,21 +442,51 @@ struct ShareSheet: UIViewControllerRepresentable {
 }
 
 struct UnlockView: View {
+    /// The writer's own poem, shown on each paper the unlock adds.
+    var sample: CardContent? = nil
     @EnvironmentObject private var unlock: UnlockStore
     @Environment(\.dismiss) private var dismiss
+
+    private var shown: CardContent {
+        sample ?? CardContent(title: ExamplePoem.title, lines: ExamplePoem.body.components(separatedBy: "\n"),
+                              firstWritten: .now)
+    }
 
     var body: some View {
         ScrollView {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Unlock every style")
+            Text("Unlock all papers")
                 .font(.poem(.title2, weight: 500))
                 .foregroundStyle(Color.lnText)
-            Text("A one-time purchase adds the Letterpress, Night, Sea and Blush styles, the Typewriter and Sans typefaces, and full-resolution images. Plain stays free in every format. Writing, versions and export are always free.")
+                .accessibilityAddTraits(.isHeader)
+            TabView {
+                ForEach(PressStyle.allCases.filter(\.needsUnlock)) { s in
+                    VStack(spacing: 8) {
+                        Image(uiImage: PressCard.image(shown, style: s, format: .square,
+                                                       options: PressOptions(showName: false, showDate: false, showCredit: false),
+                                                       scale: 2))
+                            .resizable()
+                            .aspectRatio(1, contentMode: .fit)
+                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                            .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
+                            .padding(.horizontal, 30)
+                        Text(s.title).font(.poem(.subheadline, weight: 600)).foregroundStyle(Color.lnText)
+                    }
+                    .padding(.bottom, 34)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Your poem on the \(s.title) paper")
+                }
+            }
+            .tabViewStyle(.page(indexDisplayMode: .always))
+            .indexViewStyle(.page(backgroundDisplayMode: .always))
+            .frame(height: 340)
+            Text("One purchase, yours for good: four more papers and three more typefaces. Writing, versions, export and the Plum and Plain papers are always free.")
                 .foregroundStyle(Color.lnText)
+                .fixedSize(horizontal: false, vertical: true)
             if let message = unlock.message {
                 Text(message).font(.footnote).foregroundStyle(Color.lnSecondary)
             } else if unlock.product == nil {
-                Text("The unlock isn't available yet. Plain works in every format.")
+                Text("The App Store can\u{2019}t be reached right now. Plum and Plain work in every format.")
                     .font(.footnote).foregroundStyle(Color.lnSecondary)
             }
             if let product = unlock.product {
@@ -472,5 +509,40 @@ struct UnlockView: View {
         .padding(24)
         }
         .background(Color.lnGround)
+    }
+}
+
+/// A pressed page full screen, with pinch to zoom. Close is a word, and VoiceOver reads what the page is.
+struct PageZoomView: View {
+    let image: UIImage
+    let title: String
+    @Environment(\.dismiss) private var dismiss
+    @State private var scale: CGFloat = 1
+    @GestureState private var pinch: CGFloat = 1
+
+    var body: some View {
+        NavigationStack {
+            GeometryReader { g in
+                ScrollView([.horizontal, .vertical], showsIndicators: false) {
+                    Image(uiImage: image)
+                        .resizable()
+                        .aspectRatio(contentMode: .fit)
+                        .frame(width: g.size.width * scale * pinch)
+                        .frame(minWidth: g.size.width, minHeight: g.size.height)
+                        .accessibilityLabel("The pressed page, \(title)")
+                }
+                .gesture(MagnifyGesture()
+                    .updating($pinch) { v, state, _ in state = v.magnification }
+                    .onEnded { v in scale = min(4, max(1, scale * v.magnification)) })
+                .onTapGesture(count: 2) { withAnimation(.easeOut(duration: 0.2)) { scale = scale > 1 ? 1 : 2 } }
+            }
+            .background(Color.lnGroundDeep.ignoresSafeArea())
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
+                ToolbarItem(placement: .primaryAction) {
+                    Button(scale > 1 ? "Fit" : "Zoom in") { withAnimation(.easeOut(duration: 0.2)) { scale = scale > 1 ? 1 : 2 } }
+                }
+            }
+        }
     }
 }

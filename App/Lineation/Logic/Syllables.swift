@@ -58,6 +58,11 @@ enum Syllables {
         return max(1, n)
     }
 
+    /// True when the line has Latin-script letters to count. Japanese, Arabic and other scripts get no estimate.
+    static func canCount(_ line: String) -> Bool {
+        line.unicodeScalars.contains { $0.isASCII && CharacterSet.letters.contains($0) }
+    }
+
     static func count(line: String, overrides: [String: Int] = [:]) -> Int {
         words(in: line).reduce(0) { $0 + count(word: $1, overrides: overrides) }
     }
