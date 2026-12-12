@@ -309,8 +309,14 @@ final class PoemUITextView: UITextView {
         case .ended:
             defer { endDrag() }
             guard let from = dragFrom else { return }
-            let to = lineLocation(atY: p.y).map { PoemEditing.lineIndex(in: text, at: $0) }
-                ?? (text.components(separatedBy: "\n").count - 1)
+            // Dropped above the poem: it becomes the first line. Below: the last.
+            let to: Int
+            if p.y < textContainerInset.top {
+                to = 0
+            } else {
+                to = lineLocation(atY: p.y).map { PoemEditing.lineIndex(in: text, at: $0) }
+                    ?? (text.components(separatedBy: "\n").count - 1)
+            }
             guard let result = PoemEditing.moveLine(text, from: from, to: to) else { return }
             replaceDiff(to: result.body, cursor: result.location)
             UIImpactFeedbackGenerator(style: .light).impactOccurred()

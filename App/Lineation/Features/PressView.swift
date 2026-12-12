@@ -268,7 +268,7 @@ struct PressView: View {
             holding = true
             // A little over a second, in steps, so the haptic taps grow firmer as the ink comes up.
             for step in 1...12 {
-                try? await Task.sleep(for: .milliseconds(100))
+                try? await Task.sleep(for: .milliseconds(85))
                 if Task.isCancelled { return }
                 pull = CGFloat(step) / 12
             }

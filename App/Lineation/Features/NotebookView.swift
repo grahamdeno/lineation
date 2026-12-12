@@ -292,6 +292,7 @@ struct NotebookView: View {
                     }
                     .padding(.vertical, 8)
                     .padding(.horizontal, 4)
+                    .frame(height: 166)
                 }
                 .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 8, trailing: 16))
                 .listRowBackground(Color.clear)

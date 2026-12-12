@@ -23,6 +23,7 @@ struct SettingsView: View {
     @State private var pendingImport: [(title: String, body: String)] = []
     @State private var importDate = Date.now
     @State private var importMessage: String?
+    @State private var skippedNote: String?
 
     private var versionText: String {
         let info = Bundle.main.infoDictionary
@@ -232,7 +233,8 @@ struct SettingsView: View {
         for url in urls {
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            guard let data = try? Data(contentsOf: url), data.count <= 1_000_000,
+            let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+            guard size <= 1_000_000, let data = try? Data(contentsOf: url), data.count <= 1_000_000,
                   let text = PoemImport.decode(data) else { skipped += 1; continue }
             let p = PoemImport.poem(fileName: url.lastPathComponent, text: text)
             if p.body.isEmpty { skipped += 1 } else { found.append(p) }
@@ -240,7 +242,8 @@ struct SettingsView: View {
         if found.isEmpty {
             importMessage = "No text could be read from those files. Each file should be plain text, under 1 MB."
         } else {
-            importMessage = skipped == 0 ? nil
+            importMessage = nil
+            skippedNote = skipped == 0 ? nil
                 : "\(skipped) \(skipped == 1 ? "file" : "files") couldn\u{2019}t be read (plain text under 1 MB only)."
         }
         importDate = .now
@@ -252,7 +255,9 @@ struct SettingsView: View {
             let poem = Poem(title: p.title, body: p.body, firstWritten: importDate)
             context.insert(poem)
         }
-        importMessage = pendingImport.count == 1 ? "Added 1 poem." : "Added \(pendingImport.count) poems."
+        importMessage = (pendingImport.count == 1 ? "Added 1 poem." : "Added \(pendingImport.count) poems.")
+            + (skippedNote.map { " " + $0 } ?? "")
+        skippedNote = nil
         pendingImport = []
     }
 
