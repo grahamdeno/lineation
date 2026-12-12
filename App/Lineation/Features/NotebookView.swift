@@ -165,7 +165,7 @@ struct NotebookView: View {
             .fullScreenCover(item: $reading) { ReadingView(poem: $0) }
             .sheet(item: $editingNotebook, onDismiss: finishNotebookSheet) { nb in
                 NotebookEditView(notebook: nb, otherNames: notebooks.filter { $0.id != nb.id }.map(\.name),
-                                 isNew: nb.name.isEmpty || nb.id == newNotebookID,
+                                 isNew: nb.name.isEmpty,
                                  onCancelNew: { cancelNewNotebook(nb) })
             }
     }

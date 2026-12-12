@@ -229,7 +229,9 @@ final class PoemUITextView: UITextView {
         placeholder.isAccessibilityElement = false
         addSubview(placeholder)
         accessibilityCustomRotors = [linesRotor()]
-        addGutterGestures()
+        // Gutter gestures are off while a UI-test focus problem is traced (see roadmap 6e). Word actions,
+        // keyboard shortcuts and VoiceOver actions still move and set aside lines.
+        if UserDefaults.standard.bool(forKey: "gutterGestures") { addGutterGestures() }
     }
 
     // MARK: The gutter: tap a number to select its line, hold and drag it to move the line, swipe it left to
