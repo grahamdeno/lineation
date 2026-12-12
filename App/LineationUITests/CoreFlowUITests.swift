@@ -29,7 +29,7 @@ final class CoreFlowUITests: XCTestCase {
     private func launch(_ appearance: String, extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-LNInMemory", "YES", "-LNAppearance", appearance, "-LNShowWelcome", "YES",
-                               "-LNSkipPressSetup", "YES"] + extra
+                               "-LNSkipPressSetup", "YES", "-LNKeepChrome", "YES"] + extra
         app.launch()
         return app
     }
@@ -399,9 +399,9 @@ final class CoreFlowUITests: XCTestCase {
         XCTAssertTrue(element(app, "pressCopy").exists, "Copy should sit beside Share")
         shot(app, "light-55-press-page")
         element(app, "pressPreview").tap()
-        XCTAssertTrue(app.buttons["Close"].waitForExistence(timeout: 5), "Tapping the page should show it full size")
+        XCTAssertTrue(element(app, "closeZoom").waitForExistence(timeout: 5), "Tapping the page should show it full size")
         shot(app, "light-56-press-full-size")
-        app.buttons["Close"].tap()
+        element(app, "closeZoom").tap()
     }
 
     /// Moving a line down is one step, and the More menu offers it by name.

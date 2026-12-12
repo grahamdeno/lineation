@@ -58,8 +58,6 @@ struct ReadingView: View {
                     }
                     .padding(.horizontal, 20)
                     .padding(.vertical, 10)
-                    .opacity(chromeVisible ? 1 : 0)
-                    .allowsHitTesting(chromeVisible)
                 }
             }
             .background(Color.lnGround.ignoresSafeArea())
@@ -67,7 +65,7 @@ struct ReadingView: View {
             .animation(.easeInOut(duration: 0.3), value: chromeVisible)
             .task(id: chromeTick) {
                 // VoiceOver users keep the bar, so Close and the reading choice are always reachable.
-                guard !UIAccessibility.isVoiceOverRunning else { return }
+                guard !UIAccessibility.isVoiceOverRunning, !UserDefaults.standard.bool(forKey: "LNKeepChrome") else { return }
                 try? await Task.sleep(for: .seconds(2))
                 chromeVisible = false
             }

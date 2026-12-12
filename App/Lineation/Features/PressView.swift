@@ -538,7 +538,7 @@ struct PageZoomView: View {
             }
             .background(Color.lnGroundDeep.ignoresSafeArea())
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() }.accessibilityIdentifier("closeZoom") }
                 ToolbarItem(placement: .primaryAction) {
                     Button(scale > 1 ? "Fit" : "Zoom in") { withAnimation(.easeOut(duration: 0.2)) { scale = scale > 1 ? 1 : 2 } }
                 }
