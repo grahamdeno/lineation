@@ -58,6 +58,7 @@ Newest first. Refined decisions only, never Graham's own words. The full history
 
 | Date | Decision | Why |
 |---|---|---|
+| 2026-12-12 | App icon: Hanging line (option A), with dark and tinted versions, in build 1010 | Graham picked A of three Plum ink options |
 | 2026-12-12 | Fresh-eyes design review (docs/audit/fable-design-review.md) approved in full for 1.0, in two test builds: 1010 (defects, home, editor, Press output, wording, accessibility basics) and 1011 (direct line handling, the press moment and gallery, per-line drafts, icon, welcome, import). Full-resolution images become free; the unlock sells papers and typefaces only. Plum becomes a free house paper. Bundled typefaces: Libre Caslon Text and Courier Prime (Open Font License) | Graham's go to fix everything and take it to TestFlight |
 | 2026-12-08 | Bundled lines follow one public-domain rule: original and translation public domain in the US, and author and translator dead more than 70 years; replaces "published before 1929". Lines stay on the device; sources are gathered and checked at build time, never fetched by the app | The app ships worldwide and has a paid unlock; a fixed year goes stale and covers only the US; no network calls |
 | 2026-12-08 | Epic 6d (Your thinkers) approved for 1.1 | Graham wants thought-provoking authors in the morning line and to choose his own |
@@ -261,10 +262,10 @@ keyboard shortcuts, View and Poem menus (V2, V5, T4 to T9, T11, J2 to J5, J8, I5
 pressed-page typography, centered broadside layout, hanging quotes, Letter or A4, Caslon and Courier Prime, Plum
 paper, centered preview with full-size zoom, paper swatches, chips instead of segmented controls, no setup sheet,
 Copy beside Share, full resolution for all, the unlock shown on the writer's poem (T1 to T3, V7 to V9, C8, C11, J9);
-reading view with Previous line, a fading bar and VoiceOver reading with line breaks (I11, C13, A5); wording X1 to
+the new icon (V1); reading view with Previous line, a fading bar and VoiceOver reading with line breaks (I11, C13, A5); wording X1 to
 X28; curly apostrophes (T8); radii 8, 10, 12 (V11); red for delete (V12); quiet year stats (V14).
 **Build 1011:** drag lines by number and swipe to the Margin (I4), the press moment on the page with a gallery of
-pressed pages (I2, I3), per-line Play the drafts (I6), live gutter (I8), zoom transition (I9), the new icon (V1),
+pressed pages (I2, I3), per-line Play the drafts (I6), live gutter (I8), zoom transition (I9),
 welcome with a pressed poem (V10, J1), import (J6), per-poem export with versions (J10), the Notebooks sheet and
 new-notebook sheet (V13, C5), one editor bar style (C6), removed lines in place in Versions (C12), motion set and
 Increase Contrast (V15, A3), VoiceOver margin rows (A6).

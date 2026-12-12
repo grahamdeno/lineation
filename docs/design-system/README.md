@@ -109,6 +109,7 @@ Each component has default, pressed, disabled and focused states, at least 44 by
 
 ## Icon and brand
 
-- App icon: to be redrawn in Plum ink around a line wrapping under itself (the hanging indent); options on the canvas,
-  Graham picks. Source kept in `docs/design-system/icon/`.
+- App icon: "Hanging line" (option A, chosen 2026-12-12): plum lines on white paper, each long line wrapping under
+  itself with a hanging indent. Dark (light plum on near-black) and tinted versions. Source SVGs in
+  `docs/design-system/icon/`.
 - No known characters, logos or brands that aren't Lineation's own.
