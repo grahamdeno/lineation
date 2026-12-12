@@ -524,6 +524,11 @@ final class AwardReviewTwoTests: XCTestCase {
         XCTAssertEqual(PoemEditing.lineIndex(in: "one\ntwo\nthree", at: 5), 1)
     }
 
+    func testImportReadsUTF16AndWindowsText() {
+        XCTAssertEqual(PoemImport.decode("one\ntwo".data(using: .utf16)!), "one\ntwo")
+        XCTAssertEqual(PoemImport.decode(Data([0x93, 0x68, 0x69, 0x94])), "\u{201C}hi\u{201D}")
+    }
+
     func testImportCleansLineBreaksAndFindsATitle() {
         XCTAssertEqual(PoemImport.normalize("\u{FEFF}one  \r\ntwo\u{2028}three\r"), "one\ntwo\nthree")
         let pasted = PoemImport.poem(pasted: "Low Tide\n\nThe harbor empties\nboats leaning")
@@ -542,5 +547,9 @@ final class AwardReviewTwoTests: XCTestCase {
         var taken = Set<String>()
         XCTAssertEqual(NotebookExport.fileName(for: "T", taken: &taken), "T.txt")
         XCTAssertEqual(NotebookExport.fileName(for: "t", taken: &taken), "t 2.txt")
+        // Titles that clean up to the same name still get two files.
+        XCTAssertNotEqual(NotebookExport.fileName(for: "Day/Night", taken: &taken),
+                          NotebookExport.fileName(for: "Day-Night", taken: &taken))
+        XCTAssertFalse(NotebookExport.fileName(for: ".hidden", taken: &taken).hasPrefix("."))
     }
 }

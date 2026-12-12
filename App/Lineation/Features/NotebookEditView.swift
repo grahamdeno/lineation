@@ -49,6 +49,8 @@ struct NotebookEditView: View {
             .scrollContentBackground(.hidden)
             .background(Color.lnGround)
             .navigationTitle(isNew ? "New notebook" : "Edit notebook")
+            // A new notebook is finished with Done or taken away with Cancel, never left half-made by a swipe.
+            .interactiveDismissDisabled(isNew)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

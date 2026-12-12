@@ -248,6 +248,7 @@ final class PoemUITextView: UITextView {
     }
 
     func gutterStripHit(_ p: CGPoint) -> Bool { strip(at: p) != nil }
+    func gutterNumbersHit(_ p: CGPoint) -> Bool { strip(at: p) == .numbers }
 
     private enum Strip { case numbers, counts }
 
@@ -259,8 +260,12 @@ final class PoemUITextView: UITextView {
 
     /// The character location of the line at a height in the text, or nil below the last line.
     private func lineLocation(atY y: CGFloat) -> Int? {
-        let p = CGPoint(x: textContainerInset.left + 4, y: y - textContainerInset.top)
+        let p = CGPoint(x: 4, y: y - textContainerInset.top)
         guard (text as NSString).length > 0 else { return nil }
+        // Above the first line or below the last, there is no line: gestures there do nothing.
+        layoutManager.ensureLayout(for: textContainer)
+        let used = layoutManager.usedRect(for: textContainer)
+        guard p.y >= 0, p.y <= used.maxY else { return nil }
         let glyph = layoutManager.glyphIndex(for: p, in: textContainer)
         return layoutManager.characterIndexForGlyph(at: glyph)
     }
@@ -290,12 +295,15 @@ final class PoemUITextView: UITextView {
         let p = g.location(in: self)
         switch g.state {
         case .began:
-            guard strip(at: p) == .numbers, let loc = lineLocation(atY: p.y) else { g.state = .cancelled; return }
+            guard strip(at: p) == .numbers, let loc = lineLocation(atY: p.y) else { return }
             dragFrom = PoemEditing.lineIndex(in: text, at: loc)
+            // While a line is carried, the poem doesn't scroll under the finger.
+            panGestureRecognizer.isEnabled = false
             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
             gutter.dragY = p.y
             gutter.setNeedsDisplay()
         case .changed:
+            guard dragFrom != nil else { return }
             gutter.dragY = p.y
             gutter.setNeedsDisplay()
         case .ended:
@@ -313,6 +321,7 @@ final class PoemUITextView: UITextView {
     }
 
     private func endDrag() {
+        panGestureRecognizer.isEnabled = true
         dragFrom = nil
         gutter.dragY = nil
         gutter.setNeedsDisplay()
@@ -566,7 +575,9 @@ final class PoemUITextView: UITextView {
     /// The gutter gestures only start in the gutter, so typing and selecting in the poem work as always.
     override func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
         if gutterRecognizers.contains(where: { $0 === g }) {
-            return gutterStripHit(g.location(in: self))
+            // Holding and swiping work on the numbers; a tap works on numbers or counts.
+            if g is UITapGestureRecognizer { return gutterStripHit(g.location(in: self)) }
+            return gutterNumbersHit(g.location(in: self))
         }
         return super.gestureRecognizerShouldBegin(g)
     }

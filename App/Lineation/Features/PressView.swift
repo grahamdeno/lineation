@@ -28,7 +28,6 @@ struct PressView: View {
     /// While the writer holds the page down: it settles, the ink deepens, and the taps get firmer.
     @State private var holding = false
     @State private var holdTask: Task<Void, Never>?
-    @State private var pressedTick = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var copied = 0
     @FocusState private var nameFocused: Bool
@@ -255,14 +254,18 @@ struct PressView: View {
             .accessibilityLabel("The page: \(style.title) paper, \(format.title)")
             .accessibilityAddTraits(.isButton)
             .accessibilityHint("Shows the page full screen")
+            .accessibilityAction { zoomed = true }
             .accessibilityAction(named: "Press") { if canPress { finishPress() } }
             .accessibilityIdentifier("pressPreview")
     }
 
     private func startHold() {
-        holding = true
         holdTask?.cancel()
         holdTask = Task { @MainActor in
+            // A short wait first, so a scroll that starts on the page doesn't dim it.
+            try? await Task.sleep(for: .milliseconds(150))
+            if Task.isCancelled { return }
+            holding = true
             // A little over a second, in steps, so the haptic taps grow firmer as the ink comes up.
             for step in 1...12 {
                 try? await Task.sleep(for: .milliseconds(100))
@@ -415,7 +418,6 @@ struct PressView: View {
     /// A page that was shared or copied counts as pressed, and a small picture of it joins the Pressed gallery.
     private func markPressed() {
         poem.pressedAt = .now
-        pressedTick += 1
         let picture = PressCard.image(self.content, style: style, format: format.isPDF ? .story : format,
                                       options: options, scale: 1)
         PressedPages.keep(picture, poemID: poem.id)

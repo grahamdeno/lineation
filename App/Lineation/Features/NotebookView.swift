@@ -37,6 +37,9 @@ struct NotebookView: View {
     @State private var galleryPage: PressedPages.Page?
     /// A notebook just made from New notebook, so Cancel in its sheet can take it away again.
     @State private var newNotebookID: UUID?
+    /// Where the writer was (or where the moved poem was) before New notebook, so Cancel goes back there.
+    @State private var previousNotebookID: String?
+    @State private var movedPoem: (poem: Poem, from: Notebook?)?
     @Namespace private var zoom
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("hasSeenWelcome") private var hasSeenWelcome = true
@@ -164,7 +167,7 @@ struct NotebookView: View {
             .sheet(isPresented: $showAnthology) { AnthologyView() }
             .sheet(isPresented: $showSettings) { SettingsView() }
             .fullScreenCover(item: $reading) { ReadingView(poem: $0) }
-            .sheet(item: $editingNotebook) { nb in
+            .sheet(item: $editingNotebook, onDismiss: { newNotebookID = nil; previousNotebookID = nil; movedPoem = nil }) { nb in
                 NotebookEditView(notebook: nb, otherNames: notebooks.filter { $0.id != nb.id }.map(\.name),
                                  isNew: nb.id == newNotebookID,
                                  onCancelNew: { cancelNewNotebook(nb) })
@@ -270,7 +273,7 @@ struct NotebookView: View {
         if !pages.isEmpty {
             Section {
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 12) {
+                    LazyHStack(spacing: 12) {
                         ForEach(pages) { page in
                             Button { galleryPage = page } label: {
                                 if let img = UIImage(contentsOfFile: page.url.path) {
@@ -619,14 +622,21 @@ struct NotebookView: View {
     private func createNotebook(moving poem: Poem?) {
         let nb = Notebook(name: Self.uniqueName("New notebook", among: notebooks.map(\.name)))
         context.insert(nb)
-        if let poem { poem.notebook = nb } else { currentID = nb.id.uuidString }
+        previousNotebookID = currentID
+        if let poem {
+            movedPoem = (poem, poem.notebook)
+            poem.notebook = nb
+        } else {
+            currentID = nb.id.uuidString
+        }
         newNotebookID = nb.id
         editingNotebook = nb
     }
 
     private func cancelNewNotebook(_ nb: Notebook) {
         for p in nb.poems { p.notebook = nil }
-        if currentID == nb.id.uuidString { currentID = "" }
+        if let moved = movedPoem { moved.poem.notebook = moved.from }
+        if currentID == nb.id.uuidString { currentID = previousNotebookID ?? "" }
         newNotebookID = nil
         context.delete(nb)
     }
@@ -688,6 +698,7 @@ struct NotebookView: View {
     /// A poem left with no title, no lines and nothing in the margin isn't kept.
     private func removeEmptyPoems() {
         for p in poems where PoemText.isBlank(p.title) && PoemText.isBlank(p.body) && p.ghostLines.isEmpty {
+            PressedPages.remove(poemID: p.id)
             context.delete(p)
         }
     }

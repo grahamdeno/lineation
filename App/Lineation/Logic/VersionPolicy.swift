@@ -73,8 +73,31 @@ enum LineDiff {
         let id: String
     }
 
-    static func ops(from old: [String], to new: [String]) -> [Op] {
+    static func ops(from oldAll: [String], to newAll: [String]) -> [Op] {
+        // The same opening and closing lines are kept as they are, so only the changed middle is compared.
+        var head = 0
+        while head < oldAll.count, head < newAll.count, oldAll[head] == newAll[head] { head += 1 }
+        var tail = 0
+        while tail < oldAll.count - head, tail < newAll.count - head,
+              oldAll[oldAll.count - 1 - tail] == newAll[newAll.count - 1 - tail] { tail += 1 }
+        let old = Array(oldAll[head..<(oldAll.count - tail)])
+        let new = Array(newAll[head..<(newAll.count - tail)])
         let n = old.count, m = new.count
+        var seen: [String: Int] = [:]
+        func id(_ kind: String, _ text: String) -> String {
+            let key = (kind == "r" ? "r:" : "k:") + text
+            let k = seen[key, default: 0]
+            seen[key] = k + 1
+            return "\(key)#\(k)"
+        }
+        var out: [Op] = oldAll.prefix(head).map { Op(kind: .same, text: $0, id: id("s", $0)) }
+        // Very long changes are shown as removed then added, rather than compared line by line.
+        if n * m > 2_000_000 {
+            out += old.map { Op(kind: .removed, text: $0, id: id("r", $0)) }
+            out += new.map { Op(kind: .added, text: $0, id: id("a", $0)) }
+            out += newAll.suffix(tail).map { Op(kind: .same, text: $0, id: id("s", $0)) }
+            return out
+        }
         // Longest common subsequence table, from the end.
         var lcs = Array(repeating: Array(repeating: 0, count: m + 1), count: n + 1)
         if n > 0 && m > 0 {
@@ -84,23 +107,17 @@ enum LineDiff {
                 }
             }
         }
-        var out: [Op] = []
-        var seen: [String: Int] = [:]
-        func id(_ text: String) -> String {
-            let k = seen[text, default: 0]
-            seen[text] = k + 1
-            return "\(text)#\(k)"
-        }
         var i = 0, j = 0
         while i < n || j < m {
             if i < n, j < m, old[i] == new[j] {
-                out.append(Op(kind: .same, text: new[j], id: id(new[j]))); i += 1; j += 1
+                out.append(Op(kind: .same, text: new[j], id: id("s", new[j]))); i += 1; j += 1
             } else if j < m, i == n || lcs[i][j + 1] >= lcs[i + 1][j] {
-                out.append(Op(kind: .added, text: new[j], id: id(new[j]))); j += 1
+                out.append(Op(kind: .added, text: new[j], id: id("a", new[j]))); j += 1
             } else {
-                out.append(Op(kind: .removed, text: old[i], id: "removed:" + id(old[i]))); i += 1
+                out.append(Op(kind: .removed, text: old[i], id: id("r", old[i]))); i += 1
             }
         }
+        out += newAll.suffix(tail).map { Op(kind: .same, text: $0, id: id("s", $0)) }
         return out
     }
 

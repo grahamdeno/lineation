@@ -66,7 +66,13 @@ enum NotebookExport {
     /// A file name for a poem: its title, or "Untitled", made unique within one export.
     static func fileName(for title: String, taken: inout Set<String>) -> String {
         let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        let base = String((t.isEmpty ? "Untitled" : t).prefix(60))
+        // Clean the name first, then make it unique, so two titles can never end up as the same file.
+        var clean = (t.isEmpty ? "Untitled" : t)
+            .replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+        while clean.hasPrefix(".") { clean.removeFirst() }
+        if clean.isEmpty { clean = "Untitled" }
+        var base = String(clean.prefix(60))
+        while base.utf8.count > 200 { base.removeLast() }
         var name = base, n = 2
         while taken.contains(name.lowercased()) { name = "\(base) \(n)"; n += 1 }
         taken.insert(name.lowercased())

@@ -318,7 +318,7 @@ final class CoreFlowUITests: XCTestCase {
         field.tap()
         field.typeText("Harbor")
         let blurb = element(app, "notebookBlurb")
-        XCTAssertTrue(blurb.waitForExistence(timeout: 5), "Edit this notebook should open the edit sheet")
+        XCTAssertTrue(blurb.waitForExistence(timeout: 5), "New notebook should show the description field")
         blurb.tap()
         blurb.typeText("Poems written by the water")
         app.buttons["Moss cover"].tap()
@@ -327,6 +327,15 @@ final class CoreFlowUITests: XCTestCase {
         sleep(1)
         XCTAssertTrue(app.staticTexts["Poems written by the water"].waitForExistence(timeout: 5), "The description should show under the name")
         shot(app, "light-44-notebook-cover")
+        // Editing it later shows its name, and Cancel leaves it as it was.
+        menu.tap()
+        app.buttons["Edit this notebook\u{2026}"].tap()
+        let name = element(app, "notebookName")
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        XCTAssertEqual(name.value as? String, "Harbor", "Edit should show the notebook's name")
+        app.buttons["Cancel"].tap()
+        sleep(1)
+        XCTAssertTrue(app.staticTexts["Poems written by the water"].exists, "Cancel in Edit should keep the notebook")
     }
 
     /// Wastebasket: delete moves a poem out with Undo; Undo brings it back; Restore works from Settings.

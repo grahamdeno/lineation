@@ -24,8 +24,10 @@ enum PressedPages {
         let small = UIGraphicsImageRenderer(size: size, format: f).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
         guard let data = small.jpegData(compressionQuality: 0.85) else { return }
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let name = "\(poemID.uuidString)_\(Int(date.timeIntervalSince1970)).jpg"
+        let name = "\(poemID.uuidString)_\(Int(date.timeIntervalSince1970 * 1000)).jpg"
         try? data.write(to: folder.appendingPathComponent(name), options: [.atomic, .completeFileProtection])
+        // The newest six pages of each poem are kept.
+        for old in all().filter({ $0.poemID == poemID }).dropFirst(6) { try? FileManager.default.removeItem(at: old.url) }
     }
 
     /// Every kept page, newest first.
@@ -34,7 +36,8 @@ enum PressedPages {
         return urls.compactMap { url -> Page? in
             let parts = url.deletingPathExtension().lastPathComponent.split(separator: "_")
             guard parts.count == 2, let id = UUID(uuidString: String(parts[0])), let t = Double(parts[1]) else { return nil }
-            return Page(url: url, poemID: id, date: Date(timeIntervalSince1970: t))
+            // Names carry milliseconds; pages kept by build 1011's first version carried seconds.
+            return Page(url: url, poemID: id, date: Date(timeIntervalSince1970: t > 10_000_000_000 ? t / 1000 : t))
         }
         .sorted { $0.date > $1.date }
     }

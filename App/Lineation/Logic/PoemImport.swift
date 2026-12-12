@@ -18,6 +18,19 @@ enum PoemImport {
         return t.trimmingCharacters(in: .newlines)
     }
 
+    /// Text from a file: UTF-16 (with its byte-order mark), UTF-8, Windows or Latin-1, with stray NULs removed.
+    static func decode(_ data: Data) -> String? {
+        let bytes = [UInt8](data.prefix(2))
+        var text: String?
+        if bytes == [0xFF, 0xFE] || bytes == [0xFE, 0xFF] {
+            text = String(data: data, encoding: .utf16)
+        }
+        text = text ?? String(data: data, encoding: .utf8)
+            ?? String(data: data, encoding: .windowsCP1252)
+            ?? String(data: data, encoding: .isoLatin1)
+        return text?.replacingOccurrences(of: "\u{0}", with: "")
+    }
+
     /// A poem from a file: the file's name is the title, its text the poem.
     static func poem(fileName: String, text: String) -> (title: String, body: String) {
         let title = (fileName as NSString).deletingPathExtension
