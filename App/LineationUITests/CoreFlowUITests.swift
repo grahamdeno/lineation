@@ -404,6 +404,20 @@ final class CoreFlowUITests: XCTestCase {
         element(app, "closeZoom").tap()
     }
 
+    /// A titled poem's title can be edited: tapping it focuses the field.
+    func testEditAnExistingTitle() {
+        let app = launch("light", extra: ["-LNHideTips", "YES"])
+        XCTAssertTrue(element(app, "seeExample").waitForExistence(timeout: 10))
+        element(app, "seeExample").tap()
+        let title = element(app, "poemTitle")
+        XCTAssertTrue(title.waitForExistence(timeout: 10))
+        title.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "Tapping the title should bring up the keyboard")
+        app.typeText(" Again")
+        let value = (title.value as? String) ?? ""
+        XCTAssertTrue(value.contains("Low Tide Again"), "The title should take the typing, got: \(value)")
+    }
+
     /// Moving a line down is one step, and the More menu offers it by name.
     func testMoveLineFromTheKeyboardBar() {
         let app = launch("light", extra: ["-LNHideTips", "YES"])

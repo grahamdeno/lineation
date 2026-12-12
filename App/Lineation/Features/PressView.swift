@@ -152,7 +152,7 @@ struct PressView: View {
                     details
 
                     if unlock.isTestBuild && !unlock.purchased {
-                        Text("All styles are unlocked in this development build.")
+                        Text("All papers are unlocked in this development build.")
                             .font(.footnote)
                             .foregroundStyle(Color.lnSecondary)
                     }
@@ -301,7 +301,7 @@ struct PressView: View {
             .clipShape(RoundedRectangle(cornerRadius: 6))
             .shadow(color: .black.opacity(0.22), radius: 14, y: 6)
             .padding(.top, 4)
-            .accessibilityLabel("Preview of the pressed \(format.title.lowercased()) in the \(style.title) style")
+            .accessibilityLabel("Preview of the pressed \(format.title.lowercased()) on the \(style.title) paper")
     }
 
     /// Each style shown as a small copy of the real card.
@@ -367,9 +367,12 @@ struct PressView: View {
 
     private func copyPage() {
         if format.isPDF {
-            UIPasteboard.general.setData(PressCard.pdf(content, style: style, options: options), forPasteboardType: "com.adobe.pdf")
+            // Copied pages stay on this iPhone: never sent to other devices through Universal Clipboard.
+            UIPasteboard.general.setItems([["com.adobe.pdf": PressCard.pdf(content, style: style, options: options)]],
+                                          options: [.localOnly: true])
         } else {
-            UIPasteboard.general.image = PressCard.image(content, style: style, format: format, options: options, scale: 3)
+            let img = PressCard.image(content, style: style, format: format, options: options, scale: 3)
+            UIPasteboard.general.setItems([["public.png": img.pngData() ?? Data()]], options: [.localOnly: true])
         }
         copied += 1
         poem.pressedAt = .now
@@ -388,7 +391,6 @@ struct PressView: View {
                     .focused($nameFocused)
             }
             .frame(minHeight: 48)
-            Divider()
             Divider()
             Text("ON THE PAGE").font(.caption.weight(.semibold)).tracking(1).foregroundStyle(Color.lnSecondary)
                 .frame(maxWidth: .infinity, minHeight: 36, alignment: .bottomLeading)

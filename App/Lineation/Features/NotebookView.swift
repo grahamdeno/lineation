@@ -34,6 +34,7 @@ struct NotebookView: View {
     @State private var reading: Poem?
     @State private var editingNotebook: Notebook?
     @State private var pressing: Poem?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("hasSeenWelcome") private var hasSeenWelcome = true
     @ObservedObject private var capture = QuickCapture.shared
 
@@ -98,7 +99,7 @@ struct NotebookView: View {
                 // New poem lives in the bottom bar, beside search, so nothing floats over the list.
                 if !poems.isEmpty {
                     ToolbarItem(placement: .bottomBar) {
-                        Button(action: newPoem) { Text("New poem").font(.headline) }
+                        Button(action: newPoem) { Text("New poem").font(.headline).foregroundStyle(Color.lnOnAccent) }
                             .buttonStyle(.borderedProminent)
                             .tint(Color.lnAccentFill)
                             .accessibilityIdentifier("newPoem")
@@ -134,7 +135,7 @@ struct NotebookView: View {
                 if let t = toast {
                     ToastView(toast: t) { withAnimation(.easeOut(duration: 0.25)) { toast = nil } }
                         .padding(.bottom, 8)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                        .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
                         .id(t.id)
                 }
             }
@@ -500,7 +501,7 @@ struct NotebookView: View {
             Text("A blank page.")
                 .font(.poem(.largeTitle, weight: 500))
                 .foregroundStyle(Color.lnText)
-            Text("Write your first poem. Your line breaks stay exactly where you put them, every draft is kept, and nothing leaves this iPhone unless you share it.")
+            Text("Write your first poem. Your line breaks stay exactly where you put them, every draft is saved, and nothing leaves this iPhone unless you share it.")
                 .foregroundStyle(Color.lnSecondary)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer()

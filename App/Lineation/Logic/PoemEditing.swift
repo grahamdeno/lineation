@@ -68,6 +68,11 @@ enum PoemEditing {
         }
         let r = lineRange(in: body, at: location)
         let end = r.location + r.length
+        // On an empty line (such as the empty last line after a line break), the line goes right there.
+        if r.length == 0 {
+            let out = ns.replacingCharacters(in: NSRange(location: end, length: 0), with: line)
+            return (out, NSRange(location: end, length: (line as NSString).length))
+        }
         let out = ns.replacingCharacters(in: NSRange(location: end, length: 0), with: "\n" + line)
         return (out, NSRange(location: end + 1, length: (line as NSString).length))
     }

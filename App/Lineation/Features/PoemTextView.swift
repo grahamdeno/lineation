@@ -15,6 +15,14 @@ struct EditorDisplay: Equatable {
     var sans = false
 }
 
+/// A change to the Margin that goes with a change to the poem's text, so one undo takes back both.
+struct MarginUndo: Equatable {
+    let id = UUID()
+    let undo: () -> Void
+    let redo: () -> Void
+    static func == (a: MarginUndo, b: MarginUndo) -> Bool { a.id == b.id }
+}
+
 /// The poem editor: a text view that keeps the writer's line breaks, wraps long lines with a hanging indent,
 /// and shows line numbers, estimated syllable counts and rhyme letters in the margins.
 struct PoemTextView: UIViewRepresentable {
@@ -30,6 +38,8 @@ struct PoemTextView: UIViewRepresentable {
     var onWords: (String, NSRange) -> Void = { _, _ in }
     /// Opens the Press (Command-P on a hardware keyboard).
     var onPress: () -> Void = {}
+    /// The Margin change that goes with the latest text change made outside the text view, if any.
+    var marginUndo: MarginUndo? = nil
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -50,7 +60,17 @@ struct PoemTextView: UIViewRepresentable {
             // Changes made outside the text view (margin, put back, rhymes) go through the text view's own
             // replace call, so each one is a single step that shake or three-finger undo can take back.
             context.coordinator.applyingExternal = true
-            v.replaceDiff(to: text)
+            let pair = marginUndo.flatMap { $0.id == context.coordinator.lastMarginUndo ? nil : $0 }
+            if let pair, let um = v.undoManager {
+                // The text change and the Margin change are one step: undo takes back both, redo puts back both.
+                context.coordinator.lastMarginUndo = pair.id
+                um.beginUndoGrouping()
+                v.replaceDiff(to: text)
+                context.coordinator.registerMargin(um, undo: pair.undo, redo: pair.redo)
+                um.endUndoGrouping()
+            } else {
+                v.replaceDiff(to: text)
+            }
             context.coordinator.applyingExternal = false
         }
         apply(to: v)
@@ -76,6 +96,15 @@ struct PoemTextView: UIViewRepresentable {
         var lastFocusRequest = 0
         /// True while the text view is catching up with a change made elsewhere, so it isn't written back.
         var applyingExternal = false
+        var lastMarginUndo: UUID?
+
+        /// Registers the Margin half of a step; each time it runs it registers the opposite, so redo works too.
+        func registerMargin(_ um: UndoManager, undo: @escaping () -> Void, redo: @escaping () -> Void) {
+            um.registerUndo(withTarget: self) { c in
+                undo()
+                c.registerMargin(um, undo: redo, redo: undo)
+            }
+        }
         init(_ parent: PoemTextView) {
             self.parent = parent
             self.lastFocusRequest = parent.focusRequest
@@ -230,6 +259,8 @@ final class PoemUITextView: UITextView {
         }
         replace(range, withText: insert)
         if let cursor { selectedRange = NSRange(location: min(cursor, (text as NSString).length), length: 0) }
+        // Make sure the poem hears about it; the coordinator ignores changes it already has.
+        delegate?.textViewDidChange?(self)
     }
 
     /// Moves the line holding the cursor up or down one line, as one undoable step.
@@ -246,6 +277,7 @@ final class PoemUITextView: UITextView {
         let up = UIKeyCommand(title: "Move line up", action: #selector(keyUp), input: UIKeyCommand.inputUpArrow, modifierFlags: [.command, .alternate])
         let down = UIKeyCommand(title: "Move line down", action: #selector(keyDown), input: UIKeyCommand.inputDownArrow, modifierFlags: [.command, .alternate])
         let press = UIKeyCommand(title: "Press", action: #selector(keyPress), input: "p", modifierFlags: .command)
+        for k in [stanza, up, down] { k.wantsPriorityOverSystemBehavior = true }
         return [stanza, margin, up, down, press]
     }
 
@@ -288,7 +320,9 @@ final class PoemUITextView: UITextView {
         // The hanging indent stays readable but is capped, so very large text still gets most of the width.
         para.headIndent = min(font.pointSize * 1.2, 28)
         para.firstLineHeadIndent = 0
-        para.lineSpacing = font.pointSize * 0.35
+        // Line pitch 1.35, measured from baseline to baseline.
+        para.minimumLineHeight = font.pointSize * 1.35
+        para.maximumLineHeight = font.pointSize * 1.35
         para.paragraphSpacing = 4
         let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: Theme.poemInk, .paragraphStyle: para]
         typingAttributes = attrs
@@ -413,7 +447,9 @@ final class PoemUITextView: UITextView {
                   let end = self.position(from: start, offset: lines[i].range.length),
                   let textRange = self.textRange(from: start, to: end) else { return nil }
             let line = lines[i]
-            var spoken = "Line \(line.number), about \(Syllables.count(line: line.text, overrides: self.overrides)) syllables"
+            var spoken = Syllables.canCount(line.text)
+                ? "Line \(line.number), about \(Syllables.count(line: line.text, overrides: self.overrides)) syllables"
+                : "Line \(line.number)"
             if self.display.rhymes, let letter = RhymeScheme.letters(for: lines.map(\.text)).letters[safe: i], !letter.isEmpty {
                 spoken += ", rhyme \(letter)"
             }
@@ -496,7 +532,8 @@ final class GutterView: UIView {
             var frag = lm.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
             frag.origin.y += inset.top
             // Sit the small numbers on the poem line's baseline, as a printed edition does.
-            let baseline = frag.minY + tv.poemFont.ascender
+            let pf = tv.poemFont
+            let baseline = frag.minY + pf.ascender + max(0, pf.pointSize * 1.35 - pf.lineHeight)
             let y = baseline - UIFont.monospacedDigitSystemFont(ofSize: size, weight: .regular).ascender
             guard y + rowHeight >= rect.minY, y <= rect.maxY else { continue }
             if display.lineNumbers, display.numberEvery <= 1 || line.number == 1 || line.number % display.numberEvery == 0 {

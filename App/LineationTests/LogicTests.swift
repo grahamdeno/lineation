@@ -443,6 +443,10 @@ final class AwardReviewTests: XCTestCase {
         XCTAssertNil(PoemEditing.moveLine(body, at: 9, by: 1))
     }
 
+    func testPutBackOnAnEmptyLastLineAddsNoBlankLine() {
+        XCTAssertEqual(PoemEditing.putBack("new", into: "one\n", after: 4).body, "one\nnew")
+    }
+
     func testPutBackGoesAfterTheCursorLine() {
         let r = PoemEditing.putBack("new", into: "one\ntwo", after: 1)
         XCTAssertEqual(r.body, "one\nnew\ntwo")
@@ -492,6 +496,9 @@ final class AwardReviewTests: XCTestCase {
         let img = PressCard.image(c, style: .plum, format: .story, options: PressOptions(font: .caslon), scale: 3)
         XCTAssertEqual(img.size.width * img.scale, 1080)
         XCTAssertGreaterThan(PressCard.hangWidth(size: 20, font: .newsreader), 0)
-        for f in PressFont.allCases { XCTAssertNotNil(f.font(14)) }
+        // The bundled faces are really there under the names the code asks for.
+        for name in ["LibreCaslonText-Regular", "CourierPrime-Regular", "CourierPrime-Bold", "CourierPrime-Italic"] {
+            XCTAssertNotNil(UIFont(name: name, size: 14), "\(name) should be bundled and registered")
+        }
     }
 }

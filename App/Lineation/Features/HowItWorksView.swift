@@ -18,7 +18,7 @@ struct HowItWorksView: View {
     }
 
     private let writing: [Tool] = [
-        Tool(name: "Today\u{2019}s line", what: "One line a day at the top of All poems. Start from this line puts it in a new poem\u{2019}s margin. Skipping a day changes nothing. Every line comes with the app and is public domain everywhere: the writer and any translator died more than 70 years ago. Nothing is fetched.", whereToFind: "All poems; turn it off in Settings"),
+        Tool(name: "Today\u{2019}s line", what: "One line a day at the top of All poems. Start from this line puts it in a new poem\u{2019}s margin. Skipping a day changes nothing. Every line comes with the app and is public domain in the United States and wherever copyright runs 70 years after death: published before 1931, by writers (and any translator) who died more than 70 years ago. Nothing is fetched.", whereToFind: "All poems; turn it off in Settings"),
         Tool(name: "Lines and stanzas", what: "Return starts a new line. A blank line, or Stanza on the keyboard bar, starts a new stanza. Long lines wrap with a hanging indent; your line breaks never move.", whereToFind: "In the poem"),
         Tool(name: "Line numbers and syllables", what: "The left numbers count lines, every fifth line like a printed book (or every line, if you choose). The right ones, marked \u{2248}, estimate syllables from a pronouncing dictionary, so a count can be off.", whereToFind: "View, under the poem"),
         Tool(name: "Languages", what: "Syllable counts, rhymes and scansion work for English. A line in another script shows a dash instead of a count.", whereToFind: "Beside the poem"),

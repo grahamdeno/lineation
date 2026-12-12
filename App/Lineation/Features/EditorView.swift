@@ -36,6 +36,8 @@ struct EditorView: View {
     @State private var cuttingLine = false
     /// The writer has put the cursor somewhere in the poem, so Put back can return a line there.
     @State private var cursorPlaced = false
+    @State private var marginUndo: MarginUndo?
+    @State private var savedTask: Task<Void, Never>?
     @Query(filter: #Predicate<Notebook> { $0.deletedAt == nil }, sort: \Notebook.createdAt) private var notebooks: [Notebook]
     @State private var wordRequest: WordRequest?
     @State private var showScansion = false
@@ -246,7 +248,8 @@ struct EditorView: View {
                      focusRequest: bodyFocus,
                      onMoveToMargin: cutLine,
                      onWords: { word, range in wordRequest = WordRequest(word: word, range: range) },
-                     onPress: { if lineCount > 0 { openPress() } })
+                     onPress: { if lineCount > 0 { openPress() } },
+                     marginUndo: marginUndo)
             .accessibilityIdentifier("poemBody")
             // The poem sits on paper: the page surface, edge to edge, below the title.
             .background(Color.lnSurface)
@@ -306,38 +309,39 @@ struct EditorView: View {
         poem.body = ns.replacingCharacters(in: req.range, with: replacement)
     }
 
-    /// The title wraps while it's being edited and is cut short with an ellipsis at rest.
-    @ViewBuilder private var titleField: some View {
-        if titleFocused || PoemText.isBlank(poem.title) {
+    /// The title wraps while it's being edited and is cut short with an ellipsis at rest. The field is always
+    /// there (so tapping it focuses it); at rest a truncated copy is drawn over it.
+    private var titleField: some View {
+        let resting = !titleFocused && !PoemText.isBlank(poem.title)
+        return ZStack(alignment: .topLeading) {
             TextField("Title", text: $poem.title, prompt: Text("Title").foregroundStyle(Color.lnSecondary), axis: .vertical)
                 .font(.poem(.title, weight: 500))
-                .foregroundStyle(Color.lnText)
+                // At rest the field's own text is clear (the truncated copy shows instead), but the field stays
+                // fully tappable.
+                .foregroundStyle(resting ? Color.clear : Color.lnText)
                 .lineLimit(1...(big ? 2 : 4))
                 .submitLabel(.next)
                 .focused($titleFocused)
                 .accessibilityIdentifier("poemTitle")
-        } else {
-            Button { titleFocused = true } label: {
+            if resting {
                 Text(poem.title)
                     .font(.poem(.title, weight: 500))
                     .foregroundStyle(Color.lnText)
                     .lineLimit(big ? 2 : 3)
                     .truncationMode(.tail)
-                    .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(poem.title)
-            .accessibilityHint("Edit the title")
-            .accessibilityIdentifier("poemTitle")
         }
     }
 
     private func flashSaved() {
         savedFlash = true
-        Task {
+        savedTask?.cancel()
+        savedTask = Task {
             try? await Task.sleep(for: .seconds(3))
-            savedFlash = false
+            if !Task.isCancelled { savedFlash = false }
         }
     }
 
@@ -623,6 +627,10 @@ struct EditorView: View {
         guard let result = PoemEditing.cutLine(from: poem.body, at: selection.location) else { return }
         cuttingLine = true
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        let line = result.line
+        let p = poem
+        marginUndo = MarginUndo(undo: { if let k = p.ghostLines.lastIndex(of: line) { p.ghostLines.remove(at: k) } },
+                                redo: { p.ghostLines.append(line) })
         poem.body = result.body
         poem.ghostLines.append(result.line)
         discarded = nil
@@ -657,6 +665,9 @@ struct EditorView: View {
     private func putBack(_ index: Int) {
         guard poem.ghostLines.indices.contains(index) else { return }
         let line = poem.ghostLines.remove(at: index)
+        let p = poem
+        marginUndo = MarginUndo(undo: { p.ghostLines.insert(line, at: min(index, p.ghostLines.count)) },
+                                redo: { if let k = p.ghostLines.firstIndex(of: line) { p.ghostLines.remove(at: k) } })
         // Back where the writer is working (after the cursor's line), or at the end if the cursor was never placed.
         let result = PoemEditing.putBack(line, into: poem.body, after: cursorPlaced ? selection.location : nil)
         poem.body = result.body

@@ -329,7 +329,7 @@ enum PressCard {
         let m = format.margins
         let width = size.width - m.left - m.right
         let k = size.width / 360
-        let available = size.height - m.top - m.bottom - footerHeight(content, options: options, scale: k) - 16 * k
+        let available = size.height - m.top - m.bottom - footerHeight(content, options: options, scale: k) - 22 * k
         // Largest size at which every line fits on one line, so the writer's line breaks read as written.
         var s = format.largestPoemSize
         while s > format.smallestUnwrappedSize && widestLine(content.lines, size: s, font: options.font) > width {
@@ -556,10 +556,11 @@ enum PressCard {
                        creditBottom: f.size.height - m.bottom + 24)
         }
         if layout.pages.count > 1 {
+            // The page number sits at the left margin, clear of the credit mark at the right.
             let para = NSMutableParagraphStyle()
-            para.alignment = .center
+            para.alignment = .left
             let label = "\(index + 1) of \(layout.pages.count)" as NSString
-            label.draw(in: CGRect(x: m.left, y: f.size.height - m.bottom + 12, width: width, height: 16), withAttributes: [
+            label.draw(in: CGRect(x: m.left, y: f.size.height - m.bottom + 12, width: width / 2, height: 16), withAttributes: [
                 .font: UIFont.systemFont(ofSize: 10), .foregroundColor: style.secondary, .paragraphStyle: para,
             ])
         }

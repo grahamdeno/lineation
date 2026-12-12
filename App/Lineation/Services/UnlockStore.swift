@@ -49,7 +49,7 @@ final class UnlockStore: ObservableObject {
 
     func buy() async {
         guard let product else {
-            message = "The unlock isn’t available yet. Plain works in every format."
+            message = "The App Store can’t be reached right now. Plum and Plain work in every format."
             return
         }
         busy = true

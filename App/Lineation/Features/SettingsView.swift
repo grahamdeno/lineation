@@ -36,7 +36,7 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Toggle("Morning line", isOn: $morningLinesOn)
+                    Toggle("Today\u{2019}s line", isOn: $morningLinesOn)
                     Toggle("Paper follows the time of day", isOn: $paperFollowsDay)
                     Picker("Between stanzas", selection: $ornament) {
                         ForEach(StanzaOrnament.allCases) { o in Text(o.title).tag(o.rawValue) }
@@ -68,11 +68,11 @@ struct SettingsView: View {
 
                 Section {
                     if unlock.purchased {
-                        Label("Every style and typeface is unlocked", systemImage: "checkmark")
+                        Label("Every paper and typeface is unlocked", systemImage: "checkmark")
                     } else {
-                        Button("Unlock every style and typeface") { showUnlock = true }
+                        Button("Unlock all papers") { showUnlock = true }
                         if unlock.isTestBuild {
-                            Text("All styles are unlocked in this development build.").foregroundStyle(Color.lnSecondary)
+                            Text("All papers are unlocked in this development build.").foregroundStyle(Color.lnSecondary)
                         }
                     }
                     Button("Restore purchases") { Task { await unlock.restore() } }
