@@ -167,9 +167,9 @@ struct NotebookView: View {
             .sheet(isPresented: $showAnthology) { AnthologyView() }
             .sheet(isPresented: $showSettings) { SettingsView() }
             .fullScreenCover(item: $reading) { ReadingView(poem: $0) }
-            .sheet(item: $editingNotebook, onDismiss: { newNotebookID = nil; previousNotebookID = nil; movedPoem = nil }) { nb in
+            .sheet(item: $editingNotebook, onDismiss: finishNotebookSheet) { nb in
                 NotebookEditView(notebook: nb, otherNames: notebooks.filter { $0.id != nb.id }.map(\.name),
-                                 isNew: nb.id == newNotebookID,
+                                 isNew: nb.name.isEmpty,
                                  onCancelNew: { cancelNewNotebook(nb) })
             }
     }
@@ -621,7 +621,8 @@ struct NotebookView: View {
 
     /// New notebook opens one sheet for its name, description and cover. Cancel takes the notebook away.
     private func createNotebook(moving poem: Poem?) {
-        let nb = Notebook(name: Self.uniqueName("New notebook", among: notebooks.map(\.name)))
+        // A notebook with no name yet is one being made; its sheet asks for the name.
+        let nb = Notebook(name: "")
         context.insert(nb)
         previousNotebookID = currentID
         if let poem {
@@ -634,7 +635,18 @@ struct NotebookView: View {
         editingNotebook = nb
     }
 
+    /// If a new notebook was left without a name, it was never made: take it away.
+    private func finishNotebookSheet() {
+        if let id = newNotebookID, let nb = notebooks.first(where: { $0.id == id }), nb.name.isEmpty {
+            cancelNewNotebook(nb)
+        }
+        newNotebookID = nil
+        previousNotebookID = nil
+        movedPoem = nil
+    }
+
     private func cancelNewNotebook(_ nb: Notebook) {
+        guard nb.name.isEmpty else { return }
         for p in nb.poems { p.notebook = nil }
         if let moved = movedPoem { moved.poem.notebook = moved.from }
         if currentID == nb.id.uuidString { currentID = previousNotebookID ?? "" }

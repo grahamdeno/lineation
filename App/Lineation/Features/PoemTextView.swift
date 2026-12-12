@@ -192,7 +192,7 @@ final class PoemUITextView: UITextView {
     var onCountTap: (String) -> Void = { _ in }
     /// While a line is being dragged by its number: which line, and where it would land.
     private var dragFrom: Int?
-    private var gutterRecognizers: [UIGestureRecognizer] = []
+
 
     /// Builds its own TextKit 1 stack, so the gutter can read line positions from the layout manager.
     init() {
@@ -235,20 +235,37 @@ final class PoemUITextView: UITextView {
     // MARK: The gutter: tap a number to select its line, hold and drag it to move the line, swipe it left to
     // set the line aside; tap a count to correct it. Every one of these is also a word in More and a VoiceOver action.
 
+    /// The gestures live on two clear strips over the gutter columns, so touches in the poem itself go to the
+    /// text view exactly as before.
+    private let numberStrip = UIView()
+    private let countStrip = UIView()
+
     private func addGutterGestures() {
+        for strip in [numberStrip, countStrip] {
+            strip.backgroundColor = .clear
+            strip.isAccessibilityElement = false
+            addSubview(strip)
+        }
         let tap = UITapGestureRecognizer(target: self, action: #selector(gutterTap(_:)))
-        addGestureRecognizer(tap)
+        numberStrip.addGestureRecognizer(tap)
         let hold = UILongPressGestureRecognizer(target: self, action: #selector(gutterDrag(_:)))
         hold.minimumPressDuration = 0.3
-        addGestureRecognizer(hold)
+        numberStrip.addGestureRecognizer(hold)
         let swipe = UISwipeGestureRecognizer(target: self, action: #selector(gutterSwipe(_:)))
         swipe.direction = .left
-        addGestureRecognizer(swipe)
-        gutterRecognizers = [tap, hold, swipe]
+        numberStrip.addGestureRecognizer(swipe)
+        countStrip.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(gutterTap(_:))))
     }
 
-    func gutterStripHit(_ p: CGPoint) -> Bool { strip(at: p) != nil }
-    func gutterNumbersHit(_ p: CGPoint) -> Bool { strip(at: p) == .numbers }
+    private func layoutStrips(height: CGFloat) {
+        let inset = textContainerInset
+        numberStrip.isHidden = !display.lineNumbers
+        countStrip.isHidden = !display.syllables
+        numberStrip.frame = CGRect(x: 0, y: 0, width: max(0, inset.left - 6), height: height)
+        countStrip.frame = CGRect(x: bounds.width - inset.right + 6, y: 0, width: max(0, inset.right - 6), height: height)
+    }
+
+
 
     private enum Strip { case numbers, counts }
 
@@ -496,6 +513,7 @@ final class PoemUITextView: UITextView {
     private func layoutGutterFrame() {
         let size = CGSize(width: bounds.width, height: max(contentSize.height, bounds.height))
         if gutter.frame.size != size { gutter.frame = CGRect(origin: .zero, size: size) }
+        layoutStrips(height: size.height)
     }
 
     override func layoutSubviews() {
@@ -576,16 +594,6 @@ final class PoemUITextView: UITextView {
         var number: Int
         var text: String
         var range: NSRange
-    }
-
-    /// The gutter gestures only start in the gutter, so typing and selecting in the poem work as always.
-    override func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
-        if gutterRecognizers.contains(where: { $0 === g }) {
-            // Holding and swiping work on the numbers; a tap works on numbers or counts.
-            if g is UITapGestureRecognizer { return gutterStripHit(g.location(in: self)) }
-            return gutterNumbersHit(g.location(in: self))
-        }
-        return super.gestureRecognizerShouldBegin(g)
     }
 
     func numberedLineRanges() -> [NumberedLine] {
