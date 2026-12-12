@@ -58,6 +58,7 @@ Newest first. Refined decisions only, never Graham's own words. The full history
 
 | Date | Decision | Why |
 |---|---|---|
+| 2026-12-12 | Build 1011 without the card-to-poem zoom (I9) and with gutter gestures off by default; both to a later round | Both kept taps in the poem from focusing it in UI tests; Graham agreed to drop the zoom 2026-12-12 13:29 |
 | 2026-12-12 | App icon: Hanging line (option A), with dark and tinted versions, in build 1010 | Graham picked A of three Plum ink options |
 | 2026-12-12 | Fresh-eyes design review (docs/audit/fable-design-review.md) approved in full for 1.0, in two test builds: 1010 (defects, home, editor, Press output, wording, accessibility basics) and 1011 (direct line handling, the press moment and gallery, per-line drafts, icon, welcome, import). Full-resolution images become free; the unlock sells papers and typefaces only. Plum becomes a free house paper. Bundled typefaces: Libre Caslon Text and Courier Prime (Open Font License) | Graham's go to fix everything and take it to TestFlight |
 | 2026-12-08 | Bundled lines follow one public-domain rule: original and translation public domain in the US, and author and translator dead more than 70 years; replaces "published before 1929". Lines stay on the device; sources are gathered and checked at build time, never fetched by the app | The app ships worldwide and has a paid unlock; a fixed year goes stale and covers only the US; no network calls |
@@ -269,8 +270,10 @@ pressed pages (I2, I3), per-line Play the drafts (I6), live gutter (I8), zoom tr
 welcome with a pressed poem (V10, J1), import (J6), per-poem export with versions (J10), the Notebooks sheet and
 new-notebook sheet (V13, C5), one editor bar style (C6), removed lines in place in Versions (C12), motion set and
 Increase Contrast (V15, A3), VoiceOver margin rows (A6).
-**Build 1011 as built (2026-12-12):** drag a line by its number, swipe a number to the Margin, tap a number to
-select its line and a count to correct it (I4, I8); hold the page to press, with a gallery of pressed pages in the
+**Build 1011 as built (2026-12-12):** the gutter gestures (drag a line by its number, swipe a number to the Margin,
+tap a number or a count; I4, I8) are built but off by default: with them on, a tap in the poem after editing the
+title did not focus it in UI tests. They wait for a device investigation; Move line up/down, keyboard shortcuts and
+VoiceOver actions cover the same moves; hold the page to press, with a gallery of pressed pages in the
 Pressed filter, kept on the phone (I2, I3); Play the drafts line by line with removed lines shown in place (I6, C12);
 welcome led by a pressed poem, buttons that scroll at the largest sizes (V10, J1, A4c);
 import from text files or a paste with a first-written date (J6); export each poem with its versions and "Last
