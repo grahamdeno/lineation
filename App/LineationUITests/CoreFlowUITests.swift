@@ -413,9 +413,10 @@ final class CoreFlowUITests: XCTestCase {
         XCTAssertTrue(title.waitForExistence(timeout: 10))
         title.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "Tapping the title should bring up the keyboard")
-        app.typeText(" Again")
+        app.typeText("Again ")
+        // The cursor lands where the title was tapped; what matters is that the title took the typing.
         let value = (title.value as? String) ?? ""
-        XCTAssertTrue(value.contains("Low Tide Again"), "The title should take the typing, got: \(value)")
+        XCTAssertTrue(value.contains("Again") && value.contains("Low Tide"), "The title should take the typing, got: \(value)")
     }
 
     /// Moving a line down is one step, and the More menu offers it by name.
