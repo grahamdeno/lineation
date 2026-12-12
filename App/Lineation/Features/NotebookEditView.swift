@@ -5,6 +5,9 @@ struct NotebookEditView: View {
     @Bindable var notebook: Notebook
     /// Other notebooks' names, so two can't share one.
     let otherNames: [String]
+    /// A notebook being made: the name starts empty, and Cancel takes it away again.
+    var isNew = false
+    var onCancelNew: () -> Void = {}
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
     @State private var blurb = ""
@@ -45,10 +48,15 @@ struct NotebookEditView: View {
             }
             .scrollContentBackground(.hidden)
             .background(Color.lnGround)
-            .navigationTitle("Edit notebook")
+            .navigationTitle(isNew ? "New notebook" : "Edit notebook")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") {
+                        if isNew { onCancelNew() }
+                        dismiss()
+                    }
+                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { save() }
                         .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -56,7 +64,7 @@ struct NotebookEditView: View {
                 }
             }
             .onAppear {
-                name = notebook.name
+                name = isNew ? "" : notebook.name
                 blurb = notebook.blurb
                 cover = NotebookCover.named(notebook.coverName)?.rawValue ?? ""
             }

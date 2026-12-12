@@ -25,6 +25,11 @@ struct PressView: View {
     @State private var pull: CGFloat = 0
     @State private var landed = 0
     @State private var zoomed = false
+    /// While the writer holds the page down: it settles, the ink deepens, and the taps get firmer.
+    @State private var holding = false
+    @State private var holdTask: Task<Void, Never>?
+    @State private var pressedTick = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var copied = 0
     @FocusState private var nameFocused: Bool
 
@@ -76,16 +81,13 @@ struct PressView: View {
                     ZStack(alignment: .trailing) {
                         HStack {
                             Spacer(minLength: 0)
-                            Button { zoomed = true } label: { inkedPreview }
-                                .buttonStyle(.plain)
-                                .accessibilityHint("Shows the page full screen")
-                                .accessibilityIdentifier("pressPreview")
+                            pressablePage
                             Spacer(minLength: 0)
                         }
                         if canPress { handle }
                     }
                     if canPress {
-                        Text("Pull the handle down to press, or tap Share. Tap the page to see it full size.")
+                        Text("Press and hold the page, pull the handle, or tap Share. Tap the page to see it full size.")
                             .font(.footnote)
                             .foregroundStyle(Color.lnSecondary)
                             .multilineTextAlignment(.center)
@@ -203,7 +205,7 @@ struct PressView: View {
             .sheet(item: $shareItem) { item in
                 // A poem counts as pressed only once it's actually shared or saved.
                 ShareSheet(items: [item.url]) { completed in
-                    if completed { poem.pressedAt = .now }
+                    if completed { markPressed() }
                 }
             }
             .fullScreenCover(isPresented: $zoomed) {
@@ -230,6 +232,51 @@ struct PressView: View {
 
     private var canPress: Bool { !locked && layout.fits }
     private var handleHeight: CGFloat { format == .square ? 240 : 320 }
+
+    /// The page itself is the press: hold it down and it settles and inks; let go early and it lifts back.
+    /// A tap shows it full size. VoiceOver gets both as named actions.
+    private var pressablePage: some View {
+        inkedPreview
+            .scaleEffect(holding && !reduceMotion ? 0.97 : 1)
+            .shadow(color: .black.opacity(holding ? 0.08 : 0), radius: 2, y: 1)
+            .animation(.easeOut(duration: 0.25), value: holding)
+            .contentShape(Rectangle())
+            .onTapGesture { zoomed = true }
+            .onLongPressGesture(minimumDuration: 1.2, maximumDistance: 30) {
+                holdTask?.cancel()
+                holding = false
+                if canPress { finishPress() }
+            } onPressingChanged: { down in
+                guard canPress else { return }
+                if down { startHold() } else if pull < 0.98 { cancelHold() }
+            }
+            .sensoryFeedback(.impact(weight: .light, intensity: 0.4 + Double(pull) * 0.6), trigger: Int(pull * 6))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("The page: \(style.title) paper, \(format.title)")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityHint("Shows the page full screen")
+            .accessibilityAction(named: "Press") { if canPress { finishPress() } }
+            .accessibilityIdentifier("pressPreview")
+    }
+
+    private func startHold() {
+        holding = true
+        holdTask?.cancel()
+        holdTask = Task { @MainActor in
+            // A little over a second, in steps, so the haptic taps grow firmer as the ink comes up.
+            for step in 1...12 {
+                try? await Task.sleep(for: .milliseconds(100))
+                if Task.isCancelled { return }
+                pull = CGFloat(step) / 12
+            }
+        }
+    }
+
+    private func cancelHold() {
+        holdTask?.cancel()
+        holding = false
+        withAnimation(.easeOut(duration: 0.2)) { pull = 0 }
+    }
 
     /// While the handle is pulled, the page inks from the top down.
     private var inkedPreview: some View {
@@ -365,6 +412,15 @@ struct PressView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    /// A page that was shared or copied counts as pressed, and a small picture of it joins the Pressed gallery.
+    private func markPressed() {
+        poem.pressedAt = .now
+        pressedTick += 1
+        let picture = PressCard.image(self.content, style: style, format: format.isPDF ? .story : format,
+                                      options: options, scale: 1)
+        PressedPages.keep(picture, poemID: poem.id)
+    }
+
     private func copyPage() {
         if format.isPDF {
             // Copied pages stay on this iPhone: never sent to other devices through Universal Clipboard.
@@ -375,7 +431,7 @@ struct PressView: View {
             UIPasteboard.general.setItems([["public.png": img.pngData() ?? Data()]], options: [.localOnly: true])
         }
         copied += 1
-        poem.pressedAt = .now
+        markPressed()
         AccessibilityNotification.Announcement("Page copied").post()
     }
 

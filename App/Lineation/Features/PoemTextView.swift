@@ -40,6 +40,8 @@ struct PoemTextView: UIViewRepresentable {
     var onPress: () -> Void = {}
     /// The Margin change that goes with the latest text change made outside the text view, if any.
     var marginUndo: MarginUndo? = nil
+    /// Tapping a syllable count opens the correction sheet for that line.
+    var onCountTap: (String) -> Void = { _ in }
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -85,6 +87,7 @@ struct PoemTextView: UIViewRepresentable {
         v.overrides = overrides
         v.onMargin = onMoveToMargin
         v.onPress = onPress
+        v.onCountTap = onCountTap
         v.updateInsets()
         v.applyStyle()
         v.refreshGutter()
@@ -186,6 +189,10 @@ final class PoemUITextView: UITextView {
     var overrides: [String: Int] = [:]
     var onMargin: () -> Void = {}
     var onPress: () -> Void = {}
+    var onCountTap: (String) -> Void = { _ in }
+    /// While a line is being dragged by its number: which line, and where it would land.
+    private var dragFrom: Int?
+    private var gutterRecognizers: [UIGestureRecognizer] = []
 
     /// Builds its own TextKit 1 stack, so the gutter can read line positions from the layout manager.
     init() {
@@ -222,6 +229,93 @@ final class PoemUITextView: UITextView {
         placeholder.isAccessibilityElement = false
         addSubview(placeholder)
         accessibilityCustomRotors = [linesRotor()]
+        addGutterGestures()
+    }
+
+    // MARK: The gutter: tap a number to select its line, hold and drag it to move the line, swipe it left to
+    // set the line aside; tap a count to correct it. Every one of these is also a word in More and a VoiceOver action.
+
+    private func addGutterGestures() {
+        let tap = UITapGestureRecognizer(target: self, action: #selector(gutterTap(_:)))
+        addGestureRecognizer(tap)
+        let hold = UILongPressGestureRecognizer(target: self, action: #selector(gutterDrag(_:)))
+        hold.minimumPressDuration = 0.3
+        addGestureRecognizer(hold)
+        let swipe = UISwipeGestureRecognizer(target: self, action: #selector(gutterSwipe(_:)))
+        swipe.direction = .left
+        addGestureRecognizer(swipe)
+        gutterRecognizers = [tap, hold, swipe]
+    }
+
+    func gutterStripHit(_ p: CGPoint) -> Bool { strip(at: p) != nil }
+
+    private enum Strip { case numbers, counts }
+
+    private func strip(at point: CGPoint) -> Strip? {
+        if display.lineNumbers, point.x < textContainerInset.left - 4 { return .numbers }
+        if display.syllables, point.x > bounds.width - textContainerInset.right + 4 { return .counts }
+        return nil
+    }
+
+    /// The character location of the line at a height in the text, or nil below the last line.
+    private func lineLocation(atY y: CGFloat) -> Int? {
+        let p = CGPoint(x: textContainerInset.left + 4, y: y - textContainerInset.top)
+        guard (text as NSString).length > 0 else { return nil }
+        let glyph = layoutManager.glyphIndex(for: p, in: textContainer)
+        return layoutManager.characterIndexForGlyph(at: glyph)
+    }
+
+    @objc private func gutterTap(_ g: UITapGestureRecognizer) {
+        let p = g.location(in: self)
+        guard let s = strip(at: p), let loc = lineLocation(atY: p.y) else { return }
+        let r = PoemEditing.lineRange(in: text, at: loc)
+        switch s {
+        case .numbers:
+            _ = becomeFirstResponder()
+            selectedRange = r
+        case .counts:
+            let line = (text as NSString).substring(with: r)
+            if !PoemText.isBlank(line) { onCountTap(line) }
+        }
+    }
+
+    @objc private func gutterSwipe(_ g: UISwipeGestureRecognizer) {
+        let p = g.location(in: self)
+        guard strip(at: p) == .numbers, let loc = lineLocation(atY: p.y) else { return }
+        selectedRange = NSRange(location: loc, length: 0)
+        onMargin()
+    }
+
+    @objc private func gutterDrag(_ g: UILongPressGestureRecognizer) {
+        let p = g.location(in: self)
+        switch g.state {
+        case .began:
+            guard strip(at: p) == .numbers, let loc = lineLocation(atY: p.y) else { g.state = .cancelled; return }
+            dragFrom = PoemEditing.lineIndex(in: text, at: loc)
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            gutter.dragY = p.y
+            gutter.setNeedsDisplay()
+        case .changed:
+            gutter.dragY = p.y
+            gutter.setNeedsDisplay()
+        case .ended:
+            defer { endDrag() }
+            guard let from = dragFrom else { return }
+            let to = lineLocation(atY: p.y).map { PoemEditing.lineIndex(in: text, at: $0) }
+                ?? (text.components(separatedBy: "\n").count - 1)
+            guard let result = PoemEditing.moveLine(text, from: from, to: to) else { return }
+            replaceDiff(to: result.body, cursor: result.location)
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            UIAccessibility.post(notification: .announcement, argument: "Line moved")
+        default:
+            endDrag()
+        }
+    }
+
+    private func endDrag() {
+        dragFrom = nil
+        gutter.dragY = nil
+        gutter.setNeedsDisplay()
     }
 
     /// 20 points at the default text size, scaled with Dynamic Type, unless the writer picked a fixed size.
@@ -469,6 +563,14 @@ final class PoemUITextView: UITextView {
         var range: NSRange
     }
 
+    /// The gutter gestures only start in the gutter, so typing and selecting in the poem work as always.
+    override func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+        if gutterRecognizers.contains(where: { $0 === g }) {
+            return gutterStripHit(g.location(in: self))
+        }
+        return super.gestureRecognizerShouldBegin(g)
+    }
+
     func numberedLineRanges() -> [NumberedLine] {
         let ns = text as NSString
         var out: [NumberedLine] = []
@@ -484,6 +586,8 @@ final class PoemUITextView: UITextView {
 /// Draws line numbers, syllable counts and rhyme letters beside each line's first visual row.
 final class GutterView: UIView {
     weak var textView: PoemUITextView?
+    /// While a line is dragged by its number, a plum line shows where it will land.
+    var dragY: CGFloat?
 
     static let rhymeColors: [UIColor] = [
         Theme.dynamic(0x0B6E8A, 0x6CC4DE), Theme.dynamic(0x8A5A00, 0xE0A64A), Theme.dynamic(0x6B3FA0, 0xC4A3F0),
@@ -501,6 +605,10 @@ final class GutterView: UIView {
 
     override func draw(_ rect: CGRect) {
         guard let tv = textView else { return }
+        if let y = dragY {
+            Theme.accent.setFill()
+            UIRectFill(CGRect(x: 6, y: y - 1, width: bounds.width - 12, height: 2))
+        }
         let display = tv.display
         guard display.lineNumbers || display.syllables || display.rhymes else { return }
         let lm = tv.layoutManager
@@ -560,3 +668,4 @@ final class GutterView: UIView {
         }
     }
 }
+

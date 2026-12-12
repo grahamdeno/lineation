@@ -61,3 +61,50 @@ enum VersionPolicy {
         return "\(changed) \(changed == 1 ? "line" : "lines") changed"
     }
 }
+
+/// A line-by-line comparison of two versions, in reading order: lines kept, added and removed, with removed
+/// lines shown where they used to be. "" is a stanza break.
+enum LineDiff {
+    enum Kind: Equatable { case same, added, removed }
+    struct Op: Equatable, Identifiable {
+        let kind: Kind
+        let text: String
+        /// Stable across versions for the same line, so a line that stays put doesn't move or flash.
+        let id: String
+    }
+
+    static func ops(from old: [String], to new: [String]) -> [Op] {
+        let n = old.count, m = new.count
+        // Longest common subsequence table, from the end.
+        var lcs = Array(repeating: Array(repeating: 0, count: m + 1), count: n + 1)
+        if n > 0 && m > 0 {
+            for i in stride(from: n - 1, through: 0, by: -1) {
+                for j in stride(from: m - 1, through: 0, by: -1) {
+                    lcs[i][j] = old[i] == new[j] ? lcs[i + 1][j + 1] + 1 : max(lcs[i + 1][j], lcs[i][j + 1])
+                }
+            }
+        }
+        var out: [Op] = []
+        var seen: [String: Int] = [:]
+        func id(_ text: String) -> String {
+            let k = seen[text, default: 0]
+            seen[text] = k + 1
+            return "\(text)#\(k)"
+        }
+        var i = 0, j = 0
+        while i < n || j < m {
+            if i < n, j < m, old[i] == new[j] {
+                out.append(Op(kind: .same, text: new[j], id: id(new[j]))); i += 1; j += 1
+            } else if j < m, i == n || lcs[i][j + 1] >= lcs[i + 1][j] {
+                out.append(Op(kind: .added, text: new[j], id: id(new[j]))); j += 1
+            } else {
+                out.append(Op(kind: .removed, text: old[i], id: "removed:" + id(old[i]))); i += 1
+            }
+        }
+        return out
+    }
+
+    static func lines(_ body: String) -> [String] {
+        PoemText.lines(body).map { $0.isStanzaBreak ? "" : $0.text }
+    }
+}

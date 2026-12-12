@@ -17,9 +17,17 @@ enum Theme {
     static let surface = dynamic(0xFFFFFF, 0x191A1D)
     static let groundDeep = dynamic(0xEBEBED, 0x08090B)
     static let text = dynamic(0x111214, 0xEDEDEF)
-    static let textSecondary = dynamic(0x5D5F64, 0xA2A4AA)
-    static let rule = dynamic(0xE3E3E5, 0x2A2B2F)
-    static let controlBorder = dynamic(0x7A7C82, 0x6E7076)
+    /// With Increase Contrast on, secondary text, rules and control edges get stronger.
+    static func contrasted(_ light: UInt32, _ dark: UInt32, high hl: UInt32, _ hd: UInt32) -> UIColor {
+        UIColor { t in
+            let high = t.accessibilityContrast == .high
+            if t.userInterfaceStyle == .dark { return UIColor(hex: high ? hd : dark) }
+            return UIColor(hex: high ? hl : light)
+        }
+    }
+    static let textSecondary = contrasted(0x5D5F64, 0xA2A4AA, high: 0x3F4146, 0xC4C6CC)
+    static let rule = contrasted(0xE3E3E5, 0x2A2B2F, high: 0x9A9CA1, 0x6E7076)
+    static let controlBorder = contrasted(0x7A7C82, 0x6E7076, high: 0x4A4C52, 0xA2A4AA)
     /// Accent text and marks: plum.
     static let accent = dynamic(0x4F2463, 0xA891D6)
     /// Filled buttons: near-black by day, a mid plum at night (3:1 against the page, white text 5.6:1).

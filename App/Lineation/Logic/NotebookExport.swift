@@ -39,6 +39,40 @@ enum NotebookExport {
         return parts.joined(separator: "\n")
     }
 
+    /// One poem as its own text file: the poem as it is now, then every earlier version, newest first,
+    /// so nothing a writer wrote is left behind.
+    static func poemFile(title: String, body: String, firstWritten: Date,
+                         versions: [(savedAt: Date, title: String, body: String)]) -> String {
+        let fmt = DateFormatter()
+        fmt.locale = Locale(identifier: "en_US_POSIX")
+        fmt.dateFormat = "yyyy-MM-dd HH:mm"
+        let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        var parts = [t.isEmpty ? "Untitled" : t, "First written \(fmt.string(from: firstWritten).prefix(10))", ""]
+        parts.append(contentsOf: PoemText.pressLines(body))
+        let earlier = versions.filter { $0.body != body || $0.title != title }.sorted { $0.savedAt > $1.savedAt }
+        if !earlier.isEmpty {
+            parts.append(contentsOf: ["", "", "--- Earlier versions ---"])
+            for v in earlier {
+                parts.append(contentsOf: ["", "Saved \(fmt.string(from: v.savedAt))"])
+                let vt = v.title.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !vt.isEmpty && vt != t { parts.append(vt) }
+                parts.append("")
+                parts.append(contentsOf: PoemText.pressLines(v.body))
+            }
+        }
+        return parts.joined(separator: "\n") + "\n"
+    }
+
+    /// A file name for a poem: its title, or "Untitled", made unique within one export.
+    static func fileName(for title: String, taken: inout Set<String>) -> String {
+        let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let base = String((t.isEmpty ? "Untitled" : t).prefix(60))
+        var name = base, n = 2
+        while taken.contains(name.lowercased()) { name = "\(base) \(n)"; n += 1 }
+        taken.insert(name.lowercased())
+        return name + ".txt"
+    }
+
     /// Writes data to a file in this app's temporary folder, for the share sheet.
     static func temporaryFile(named name: String, data: Data) throws -> URL {
         let safe = name.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")

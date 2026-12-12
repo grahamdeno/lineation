@@ -34,6 +34,10 @@ struct NotebookView: View {
     @State private var reading: Poem?
     @State private var editingNotebook: Notebook?
     @State private var pressing: Poem?
+    @State private var galleryPage: PressedPages.Page?
+    /// A notebook just made from New notebook, so Cancel in its sheet can take it away again.
+    @State private var newNotebookID: UUID?
+    @Namespace private var zoom
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("hasSeenWelcome") private var hasSeenWelcome = true
     @ObservedObject private var capture = QuickCapture.shared
@@ -90,7 +94,10 @@ struct NotebookView: View {
             .background(Color.lnGround.ignoresSafeArea())
             .navigationTitle(current?.name ?? "All poems")
             .navigationBarTitleDisplayMode(.large)
-            .navigationDestination(for: Poem.self) { EditorView(poem: $0) }
+            .navigationDestination(for: Poem.self) { poem in
+                // The poem opens out of its card (the system makes this a fade under Reduce Motion).
+                EditorView(poem: poem).navigationTransition(.zoom(sourceID: poem.id, in: zoom))
+            }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) { notebooksMenu }
                 ToolbarItem(placement: .topBarTrailing) {
@@ -124,7 +131,12 @@ struct NotebookView: View {
                     Button(nb.name) { moving?.notebook = nb; moving = nil }
                 }
                 Button("No notebook") { moving?.notebook = nil; moving = nil }
-                Button("New notebook\u{2026}") { pendingMove = moving; startNaming(.new) }
+                Button("New notebook\u{2026}") {
+                    let m = moving
+                    moving = nil
+                    // Let the dialog finish closing before the sheet opens.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { createNotebook(moving: m) }
+                }
                 Button("Cancel", role: .cancel) { moving = nil }
             }
     }
@@ -140,6 +152,10 @@ struct NotebookView: View {
                 }
             }
             .animation(.easeOut(duration: 0.25), value: toast?.id)
+            .fullScreenCover(item: $galleryPage) { page in
+                PageZoomView(image: UIImage(contentsOfFile: page.url.path) ?? UIImage(),
+                             title: poems.first { $0.id == page.poemID }?.displayTitle ?? "pressed page")
+            }
             .sheet(item: $pressing) { poem in
                 PressView(request: PressRequest(whole: CardContent(title: poem.title, lines: PoemText.pressLines(poem.body),
                                                                    firstWritten: poem.firstWritten),
@@ -149,7 +165,9 @@ struct NotebookView: View {
             .sheet(isPresented: $showSettings) { SettingsView() }
             .fullScreenCover(item: $reading) { ReadingView(poem: $0) }
             .sheet(item: $editingNotebook) { nb in
-                NotebookEditView(notebook: nb, otherNames: notebooks.filter { $0.id != nb.id }.map(\.name))
+                NotebookEditView(notebook: nb, otherNames: notebooks.filter { $0.id != nb.id }.map(\.name),
+                                 isNew: nb.id == newNotebookID,
+                                 onCancelNew: { cancelNewNotebook(nb) })
             }
     }
 
@@ -195,6 +213,7 @@ struct NotebookView: View {
             }
 
             topCards
+            if filter == .pressed && search.isEmpty { pressedGallery }
             if filter == .kept {
                 keptSection
             } else if shown.isEmpty {
@@ -206,7 +225,10 @@ struct NotebookView: View {
             ForEach(months, id: \.0) { month, items in
                 Section {
                     ForEach(items) { poem in
-                        Button { path.append(poem) } label: { PoemCard(poem: poem, showNotebook: current == nil) }
+                        Button { path.append(poem) } label: {
+                            PoemCard(poem: poem, showNotebook: current == nil)
+                                .matchedTransitionSource(id: poem.id, in: zoom)
+                        }
                             .buttonStyle(.plain)
                             .accessibilityHint("Opens the poem")
                             .listRowInsets(EdgeInsets(top: 6, leading: 20, bottom: 6, trailing: 20))
@@ -239,6 +261,41 @@ struct NotebookView: View {
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .searchable(text: $search, prompt: Text("Search your poems"))
+    }
+
+    /// The pages this writer has pressed, newest first: a small gallery above the Pressed list.
+    @ViewBuilder private var pressedGallery: some View {
+        let ids = Set(inScope.map(\.id))
+        let pages = PressedPages.all().filter { ids.contains($0.poemID) }
+        if !pages.isEmpty {
+            Section {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 12) {
+                        ForEach(pages) { page in
+                            Button { galleryPage = page } label: {
+                                if let img = UIImage(contentsOfFile: page.url.path) {
+                                    Image(uiImage: img)
+                                        .resizable()
+                                        .aspectRatio(contentMode: .fit)
+                                        .frame(height: 150)
+                                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                                        .shadow(color: .black.opacity(0.15), radius: 6, y: 3)
+                                }
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Pressed page of \(poems.first { $0.id == page.poemID }?.displayTitle ?? "a poem"), \(page.date.formatted(date: .abbreviated, time: .omitted))")
+                            .accessibilityHint("Shows it full size")
+                        }
+                    }
+                    .padding(.vertical, 8)
+                    .padding(.horizontal, 4)
+                }
+                .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 8, trailing: 16))
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+                .accessibilityIdentifier("pressedGallery")
+            }
+        }
     }
 
     // MARK: Morning line, kept lines and the year in poems
@@ -546,7 +603,7 @@ struct NotebookView: View {
                 }
             }
             Divider()
-            Button("New notebook\u{2026}") { startNaming(.new) }
+            Button("New notebook\u{2026}") { createNotebook(moving: nil) }
             if current != nil {
                 Button("Edit this notebook\u{2026}") { editingNotebook = current }
                 Button("Delete this notebook", role: .destructive) { deleteCurrentNotebook() }
@@ -556,6 +613,22 @@ struct NotebookView: View {
             Text("Notebooks")
         }
         .accessibilityIdentifier("notebooksMenu")
+    }
+
+    /// New notebook opens one sheet for its name, description and cover. Cancel takes the notebook away.
+    private func createNotebook(moving poem: Poem?) {
+        let nb = Notebook(name: Self.uniqueName("New notebook", among: notebooks.map(\.name)))
+        context.insert(nb)
+        if let poem { poem.notebook = nb } else { currentID = nb.id.uuidString }
+        newNotebookID = nb.id
+        editingNotebook = nb
+    }
+
+    private func cancelNewNotebook(_ nb: Notebook) {
+        for p in nb.poems { p.notebook = nil }
+        if currentID == nb.id.uuidString { currentID = "" }
+        newNotebookID = nil
+        context.delete(nb)
     }
 
     private func startNaming(_ task: NamingTask) {

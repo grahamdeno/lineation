@@ -1,5 +1,6 @@
 import SwiftData
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct SettingsView: View {
     @EnvironmentObject private var unlock: UnlockStore
@@ -15,6 +16,13 @@ struct SettingsView: View {
     @State private var license: LicenseText?
     @State private var exportFailed = false
     @State private var confirmClear = false
+    @Environment(\.modelContext) private var context
+    @AppStorage("lastExportedAt") private var lastExportedAt = 0.0
+    @State private var shareFiles: ShareFiles?
+    @State private var importing = false
+    @State private var pendingImport: [(title: String, body: String)] = []
+    @State private var importDate = Date.now
+    @State private var importMessage: String?
 
     private var versionText: String {
         let info = Bundle.main.infoDictionary
@@ -59,11 +67,34 @@ struct SettingsView: View {
                         Text("Nothing to export yet.").foregroundStyle(Color.lnSecondary)
                     } else {
                         Button("Export all poems as text") { export() }
+                        Button("Export each poem with its versions") { exportEach() }
+                            .accessibilityIdentifier("exportEach")
+                        LabeledContent("Last exported", value: lastExportedAt > 0
+                            ? Date(timeIntervalSince1970: lastExportedAt).formatted(date: .abbreviated, time: .omitted)
+                            : "Never")
                     }
                 } header: {
                     Text("Your poems").foregroundStyle(Color.lnSecondary)
                 } footer: {
-                    Text("Your poems are stored on this iPhone only and included in your iPhone backup. Export makes a plain-text copy of every poem that you can save anywhere. Export is always free.").foregroundStyle(Color.lnSecondary)
+                    Text("Your poems are stored on this iPhone only and included in your iPhone backup. Export makes a plain-text copy you can save anywhere: one file of every poem, or a file for each poem with all its versions. Export is always free.").foregroundStyle(Color.lnSecondary)
+                }
+
+                Section {
+                    Button("Add poems from text files") { importing = true }
+                        .accessibilityIdentifier("importFiles")
+                    PasteButton(payloadType: String.self) { strings in
+                        guard let text = strings.first else { return }
+                        let p = PoemImport.poem(pasted: text)
+                        Task { @MainActor in
+                            pendingImport = p.body.isEmpty ? [] : [p]
+                            if pendingImport.isEmpty { importMessage = "There was no text to add." }
+                        }
+                    }
+                    .accessibilityLabel("Paste a poem")
+                } header: {
+                    Text("Bring poems in").foregroundStyle(Color.lnSecondary)
+                } footer: {
+                    Text(importMessage ?? "Each text file becomes a poem, named after the file. Pasted text becomes one poem; a short first line followed by a blank line becomes its title.").foregroundStyle(Color.lnSecondary)
                 }
 
                 Section {
@@ -96,6 +127,8 @@ struct SettingsView: View {
 
                 Section {
                     Button("Newsreader typeface (SIL Open Font License)") { license = LicenseText(title: "Newsreader", file: "Newsreader-OFL") }
+                    Button("Libre Caslon Text typeface (SIL Open Font License)") { license = LicenseText(title: "Libre Caslon Text", file: "LibreCaslon-OFL") }
+                    Button("Courier Prime typeface (SIL Open Font License)") { license = LicenseText(title: "Courier Prime", file: "CourierPrime-OFL") }
                     Button("CMU Pronouncing Dictionary") { license = LicenseText(title: "CMU Pronouncing Dictionary", file: "CMUdict-LICENSE") }
                 } header: {
                     Text("Acknowledgements").foregroundStyle(Color.lnSecondary)
@@ -120,7 +153,18 @@ struct SettingsView: View {
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
-            .sheet(item: $shareItem) { ShareSheet(items: [$0.url]) }
+            .sheet(item: $shareItem) { item in
+                ShareSheet(items: [item.url]) { done in if done { lastExportedAt = Date.now.timeIntervalSince1970 } }
+            }
+            .sheet(item: $shareFiles) { files in
+                ShareSheet(items: files.urls) { done in if done { lastExportedAt = Date.now.timeIntervalSince1970 } }
+            }
+            .fileImporter(isPresented: $importing, allowedContentTypes: [.plainText], allowsMultipleSelection: true) { result in
+                readFiles(result)
+            }
+            .sheet(isPresented: Binding(get: { !pendingImport.isEmpty }, set: { if !$0 { pendingImport = [] } })) {
+                importSheet.presentationDetents([.medium, .large])
+            }
             .alert("Couldn’t make the export", isPresented: $exportFailed) {
                 Button("OK", role: .cancel) {}
             } message: {
@@ -147,6 +191,80 @@ struct SettingsView: View {
         }
     }
 
+    /// Confirms what will be added, with the date the poems were first written (editable, since a file
+    /// doesn't know when a poem was really written).
+    private var importSheet: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    ForEach(Array(pendingImport.enumerated()), id: \.offset) { _, p in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(p.title.isEmpty ? "Untitled" : p.title).font(.poem(.body, weight: 600))
+                            Text(p.body.components(separatedBy: "\n").first ?? "")
+                                .font(.poem(.callout, italic: true)).foregroundStyle(Color.lnSecondary).lineLimit(1)
+                        }
+                    }
+                } header: {
+                    Text(pendingImport.count == 1 ? "1 poem" : "\(pendingImport.count) poems")
+                }
+                Section {
+                    DatePicker("First written", selection: $importDate, in: ...Date.now, displayedComponents: .date)
+                } footer: {
+                    Text("Used for every poem here. You can change a poem\u{2019}s text and title afterwards like any other.")
+                }
+            }
+            .navigationTitle("Add poems")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { pendingImport = [] } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Add") { addImported() }.accessibilityIdentifier("confirmImport")
+                }
+            }
+        }
+    }
+
+    private func readFiles(_ result: Result<[URL], Error>) {
+        guard case .success(let urls) = result else { importMessage = "Those files couldn\u{2019}t be read."; return }
+        var found: [(title: String, body: String)] = []
+        for url in urls {
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            guard let data = try? Data(contentsOf: url),
+                  let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) else { continue }
+            let p = PoemImport.poem(fileName: url.lastPathComponent, text: text)
+            if !p.body.isEmpty { found.append(p) }
+        }
+        importMessage = found.isEmpty ? "No text was found in those files." : nil
+        importDate = .now
+        pendingImport = found
+    }
+
+    private func addImported() {
+        for p in pendingImport {
+            let poem = Poem(title: p.title, body: p.body, firstWritten: importDate)
+            context.insert(poem)
+        }
+        importMessage = pendingImport.count == 1 ? "Added 1 poem." : "Added \(pendingImport.count) poems."
+        pendingImport = []
+    }
+
+    private func exportEach() {
+        var taken = Set<String>()
+        var urls: [URL] = []
+        for p in poems {
+            let text = NotebookExport.poemFile(title: p.title, body: p.body, firstWritten: p.firstWritten,
+                                               versions: p.versions.map { ($0.savedAt, $0.title, $0.body) })
+            let name = NotebookExport.fileName(for: p.title, taken: &taken)
+            guard let url = try? NotebookExport.temporaryFile(named: name, data: Data(text.utf8)) else {
+                exportFailed = true
+                return
+            }
+            urls.append(url)
+        }
+        shareFiles = ShareFiles(urls: urls)
+    }
+
     private func export() {
         let entries = poems.map { NotebookExport.Entry(title: $0.title, body: $0.body, firstWritten: $0.firstWritten, notebook: $0.notebook?.name) }
         let text = NotebookExport.text(entries)
@@ -167,4 +285,9 @@ struct LicenseText: Identifiable {
               let t = try? String(contentsOf: url, encoding: .utf8) else { return "License text not found." }
         return t
     }
+}
+
+struct ShareFiles: Identifiable {
+    let id = UUID()
+    let urls: [URL]
 }

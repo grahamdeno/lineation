@@ -23,7 +23,10 @@ enum Wastebasket {
     /// Removes for good everything that has waited 30 days. A notebook's poems stay; they only lose the notebook.
     static func purge(in context: ModelContext, now: Date = .now) {
         let poems = (try? context.fetch(FetchDescriptor<Poem>(predicate: #Predicate { $0.deletedAt != nil }))) ?? []
-        for p in poems where isExpired(deletedAt: p.deletedAt!, now: now) { context.delete(p) }
+        for p in poems where isExpired(deletedAt: p.deletedAt!, now: now) {
+            PressedPages.remove(poemID: p.id)
+            context.delete(p)
+        }
         let notebooks = (try? context.fetch(FetchDescriptor<Notebook>(predicate: #Predicate { $0.deletedAt != nil }))) ?? []
         for nb in notebooks where isExpired(deletedAt: nb.deletedAt!, now: now) {
             for p in nb.poems { p.notebook = nil }
