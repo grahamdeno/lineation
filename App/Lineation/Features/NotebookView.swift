@@ -35,6 +35,10 @@ struct NotebookView: View {
     @State private var editingNotebook: Notebook?
     @State private var pressing: Poem?
     @State private var galleryPage: PressedPages.Page?
+    @State private var showShelf = false
+    /// Set when New notebook is chosen from the shelf or the Move dialog; the sheet opens once those have closed.
+    @State private var newNotebookAfterShelf = false
+    @Namespace private var zoom
     /// A notebook just made from New notebook, so Cancel in its sheet can take it away again.
     @State private var newNotebookID: UUID?
     /// Where the writer was (or where the moved poem was) before New notebook, so Cancel goes back there.
@@ -96,7 +100,10 @@ struct NotebookView: View {
             .background(Color.lnGround.ignoresSafeArea())
             .navigationTitle(current?.name ?? "All poems")
             .navigationBarTitleDisplayMode(.large)
-            .navigationDestination(for: Poem.self) { EditorView(poem: $0) }
+            .navigationDestination(for: Poem.self) { poem in
+                // The poem opens out of its card; the system makes this a fade under Reduce Motion.
+                EditorView(poem: poem).navigationTransition(.zoom(sourceID: poem.id, in: zoom))
+            }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) { notebooksMenu }
                 ToolbarItem(placement: .topBarTrailing) {
@@ -151,6 +158,18 @@ struct NotebookView: View {
                 }
             }
             .animation(.easeOut(duration: 0.25), value: toast?.id)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: filter)
+            .sheet(isPresented: $showShelf, onDismiss: {
+                if newNotebookAfterShelf { newNotebookAfterShelf = false; createNotebook(moving: nil) }
+            }) {
+                NotebookShelf(notebooks: notebooks, poems: poems, currentID: currentID) { id in
+                    currentID = id
+                    showShelf = false
+                } onNew: {
+                    newNotebookAfterShelf = true
+                    showShelf = false
+                }
+            }
             .fullScreenCover(item: $galleryPage) { page in
                 PageZoomView(image: UIImage(contentsOfFile: page.url.path) ?? UIImage(),
                              title: poems.first { $0.id == page.poemID }?.displayTitle ?? "pressed page")
@@ -227,6 +246,7 @@ struct NotebookView: View {
                     ForEach(items) { poem in
                         Button { path.append(poem) } label: {
                             PoemCard(poem: poem, showNotebook: current == nil)
+                                .matchedTransitionSource(id: poem.id, in: zoom)
                         }
                             .buttonStyle(.plain)
                             .accessibilityHint("Opens the poem")
@@ -603,6 +623,7 @@ struct NotebookView: View {
                 }
             }
             Divider()
+            Button("Show all notebooks") { showShelf = true }
             Button("New notebook\u{2026}") { createNotebook(moving: nil) }
             if current != nil {
                 Button("Edit this notebook\u{2026}") { editingNotebook = current }
@@ -861,5 +882,91 @@ struct PoemPreview: View {
         .padding(20)
         .frame(width: 340, alignment: .leading)
         .background(Color.lnSurface)
+    }
+}
+
+/// Every notebook as a small book: its cover, name, description and poem count. Tapping one opens it.
+struct NotebookShelf: View {
+    let notebooks: [Notebook]
+    let poems: [Poem]
+    let currentID: String
+    let onPick: (String) -> Void
+    let onNew: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private func count(_ nb: Notebook?) -> Int {
+        guard let nb else { return poems.count }
+        return poems.filter { $0.notebook?.id == nb.id }.count
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: typeSize.isAccessibilitySize ? 260 : 150), spacing: 16)],
+                          spacing: 20) {
+                    book(title: "All poems", blurb: "Every poem, in every notebook.", color: Color.lnSurface, onCover: false,
+                         count: count(nil), selected: currentID.isEmpty) { onPick("") }
+                    ForEach(notebooks) { nb in
+                        book(title: nb.name, blurb: nb.blurb,
+                             color: NotebookCover.named(nb.coverName)?.color ?? Color.lnSurface,
+                             onCover: NotebookCover.named(nb.coverName) != nil,
+                             count: count(nb), selected: currentID == nb.id.uuidString) { onPick(nb.id.uuidString) }
+                    }
+                }
+                .padding(20)
+                Button("New notebook\u{2026}", action: onNew)
+                    .buttonStyle(PrimaryButtonStyle())
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 20)
+            }
+            .background(Color.lnGround)
+            .navigationTitle("Notebooks")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
+        }
+    }
+
+    private func book(title: String, blurb: String, color: Color, onCover: Bool, count: Int, selected: Bool,
+                      action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 8) {
+                // The cover: a small book with a spine.
+                ZStack(alignment: .bottomLeading) {
+                    RoundedRectangle(cornerRadius: 6).fill(color)
+                    if selected {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.title3)
+                            .foregroundStyle(Color.lnText, Color.lnSurface)
+                            .padding(8)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                    }
+                    Rectangle().fill(Color.black.opacity(0.12)).frame(width: 8).frame(maxHeight: .infinity, alignment: .leading)
+                    // On a colored cover the name sits on a paper label, so it reads on every cover.
+                    Text(title)
+                        .font(.poem(.headline, weight: 600))
+                        .foregroundStyle(Color.lnText)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, onCover ? 6 : 0)
+                        .padding(.vertical, onCover ? 3 : 0)
+                        .background(onCover ? Color.lnSurface : Color.clear, in: RoundedRectangle(cornerRadius: 3))
+                        .lineLimit(3)
+                        .padding(12)
+                        .padding(.leading, 6)
+                }
+                .frame(minHeight: 120)
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(selected ? Color.lnText : Color.lnRule,
+                                                                         lineWidth: selected ? 2 : 1))
+                .shadow(color: .black.opacity(0.08), radius: 4, y: 2)
+                if !blurb.isEmpty {
+                    Text(blurb).font(.footnote).foregroundStyle(Color.lnSecondary).lineLimit(2)
+                }
+                Text(count == 1 ? "1 poem" : "\(count) poems").font(.caption).foregroundStyle(Color.lnSecondary)
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(title), \(count == 1 ? "1 poem" : "\(count) poems")\(blurb.isEmpty ? "" : ", \(blurb)")")
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

@@ -411,6 +411,38 @@ final class CoreFlowUITests: XCTestCase {
         element(app, "closeZoom").tap()
     }
 
+    /// Diagnosis for the gutter gestures (off by default): with each variant, a tap in the poem after editing
+    /// the title should focus the poem. Expected failures are allowed so the build stays green; the log says
+    /// which variants pass ("GUTTER|variant|pass" or "|fail").
+    private func gutterVariant(_ name: String, _ args: [String]) {
+        let app = launch("light", extra: ["-LNHideTips", "YES"] + args)
+        XCTAssertTrue(element(app, "startWriting").waitForExistence(timeout: 10))
+        element(app, "startWriting").tap()
+        let title = element(app, "poemTitle")
+        XCTAssertTrue(title.waitForExistence(timeout: 10))
+        title.tap()
+        title.typeText("Low Tide")
+        let body = element(app, "poemBody")
+        body.tap()
+        sleep(1)
+        // What the test sees: how many elements carry the poem's id, where it is, and what has focus.
+        let matches = app.descendants(matching: .any).matching(identifier: "poemBody")
+        let holder = app.descendants(matching: .any).matching(NSPredicate(format: "hasKeyboardFocus == true")).firstMatch
+        let focusedID = holder.exists ? "\(holder.identifier)/\(holder.elementType.rawValue)" : "none"
+        let focused = focusedID.hasPrefix("poemBody")
+        print("GUTTER|\(name)|\(focused ? "pass" : "fail")|matches=\(matches.count)|frame=\(body.frame)|hittable=\(body.isHittable)|focus=\(focusedID)")
+        if focused { body.typeText("The harbor empties") }
+        app.terminate()
+    }
+
+    func testGutterVariants() {
+        gutterVariant("none", [])
+        gutterVariant("strips-and-gestures", ["-gutterGestures", "YES"])
+        gutterVariant("strips-only", ["-LNGutterStripsOnly", "YES"])
+        gutterVariant("light-touch", ["-LNGutterLightTouch", "YES"])
+        gutterVariant("delegate-no-views", ["-LNGutterDelegate", "YES"])
+    }
+
     /// A titled poem's title can be edited: tapping it focuses the field.
     func testEditAnExistingTitle() {
         let app = launch("light", extra: ["-LNHideTips", "YES"])

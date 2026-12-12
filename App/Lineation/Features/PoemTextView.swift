@@ -232,6 +232,12 @@ final class PoemUITextView: UITextView {
         // Gutter gestures are off while a UI-test focus problem is traced (see roadmap 6e). Word actions,
         // keyboard shortcuts and VoiceOver actions still move and set aside lines.
         if UserDefaults.standard.bool(forKey: "gutterGestures") { addGutterGestures() }
+        // DEBUG ONLY: variants used by UI tests to find what stops a tap in the poem from focusing it.
+        #if DEBUG
+        if UserDefaults.standard.bool(forKey: "LNGutterStripsOnly") { addGutterGestures(recognizers: false) }
+        if UserDefaults.standard.bool(forKey: "LNGutterLightTouch") { addGutterGestures(lightTouch: true) }
+        if UserDefaults.standard.bool(forKey: "LNGutterDelegate") { addGutterGesturesOnTextView() }
+        #endif
     }
 
     // MARK: The gutter: tap a number to select its line, hold and drag it to move the line, swipe it left to
@@ -242,11 +248,22 @@ final class PoemUITextView: UITextView {
     private let numberStrip = UIView()
     private let countStrip = UIView()
 
-    private func addGutterGestures() {
+    private func addGutterGestures(recognizers: Bool = true, lightTouch: Bool = false) {
         for strip in [numberStrip, countStrip] {
             strip.backgroundColor = .clear
             strip.isAccessibilityElement = false
             addSubview(strip)
+        }
+        guard recognizers else { return }
+        defer {
+            if lightTouch {
+                for strip in [numberStrip, countStrip] {
+                    for g in strip.gestureRecognizers ?? [] {
+                        g.cancelsTouchesInView = false
+                        g.delaysTouchesEnded = false
+                    }
+                }
+            }
         }
         let tap = UITapGestureRecognizer(target: self, action: #selector(gutterTap(_:)))
         numberStrip.addGestureRecognizer(tap)
@@ -257,6 +274,28 @@ final class PoemUITextView: UITextView {
         swipe.direction = .left
         numberStrip.addGestureRecognizer(swipe)
         countStrip.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(gutterTap(_:))))
+    }
+
+    /// The fourth design (from review): no extra views. The recognizers sit on the text view itself, and a
+    /// separate delegate lets them see a touch only when it starts in a shown gutter column beside a line.
+    private lazy var gutterDelegate = GutterGestureDelegate(textView: self)
+
+    private func addGutterGesturesOnTextView() {
+        let tap = UITapGestureRecognizer(target: self, action: #selector(gutterTap(_:)))
+        let hold = UILongPressGestureRecognizer(target: self, action: #selector(gutterDrag(_:)))
+        hold.minimumPressDuration = 0.3
+        let swipe = UISwipeGestureRecognizer(target: self, action: #selector(gutterSwipe(_:)))
+        swipe.direction = .left
+        for g in [tap, hold, swipe] as [UIGestureRecognizer] {
+            g.delegate = gutterDelegate
+            gutterDelegate.own.append(g)
+            addGestureRecognizer(g)
+        }
+    }
+
+    /// Used by the gutter delegate: is this point in a shown gutter column, beside a line?
+    func gutterTouchAllowed(at p: CGPoint) -> Bool {
+        strip(at: p) != nil && lineLocation(atY: p.y) != nil
     }
 
     private func layoutStrips(height: CGFloat) {
@@ -696,3 +735,22 @@ final class GutterView: UIView {
     }
 }
 
+
+/// Decides which touches the gutter recognizers on the poem's text view may take part in.
+final class GutterGestureDelegate: NSObject, UIGestureRecognizerDelegate {
+    weak var textView: PoemUITextView?
+    var own: [UIGestureRecognizer] = []
+    init(textView: PoemUITextView) { self.textView = textView }
+
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        guard let tv = textView else { return false }
+        return tv.gutterTouchAllowed(at: touch.location(in: tv))
+    }
+
+    /// A touch that starts in the gutter belongs to the gutter: other gestures (text selection, the editor's
+    /// close gesture) wait for ours to fail. Scrolling is left alone.
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
+        guard let tv = textView else { return false }
+        return !own.contains(where: { $0 === other }) && other !== tv.panGestureRecognizer
+    }
+}

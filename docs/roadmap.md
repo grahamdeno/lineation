@@ -278,7 +278,14 @@ Pressed filter, kept on the phone (I2, I3); Play the drafts line by line with re
 welcome led by a pressed poem, buttons that scroll at the largest sizes (V10, J1, A4c);
 import from text files or a paste with a first-written date (J6); export each poem with its versions and "Last
 exported" (J10); new notebook as one sheet (C5); Increase Contrast colors (A3). Waiting for a later round: zoom from card to poem
-(I9; its pull-to-close gesture kept taps from reaching the poem in tests), the Notebooks sheet (V13), one editor bar style (C6), a fuller motion set (V15), VoiceOver margin rows (A6).
+(I9; back in round 3, it was not the cause), the Notebooks sheet (V13), one editor bar style (C6), a fuller motion set (V15), VoiceOver margin rows (A6).
+**Round 3 (build 1012, 2026-12-12):** the card-to-poem zoom back (I9); a Notebooks shelf with each cover as a small
+book (V13); one capsule style for the editor bars (C6); the Margin slides in, filters animate, all under Reduce Motion
+(V15); VoiceOver margin lines as one stop with two actions (A6); a diagnostic UI test for the gutter gestures, which
+stay off. Its result (run 49022595819): with no gutter gestures (the control) and with the no-extra-views design
+(recognizers on the text view with a delegate that admits only gutter touches), a tap in the poem after a title edit
+focuses it; with the clear strip views, with or without recognizers, it does not. Next build: switch on the
+no-extra-views design after a check on a phone.
 **Not done:** Save to Photos as its own button: it needs a new photo-library permission; the share sheet already has
 Save Image. The widget waits on its bundle ID decision.
 
