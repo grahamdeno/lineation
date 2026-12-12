@@ -506,3 +506,50 @@ final class AwardReviewTests: XCTestCase {
         }
     }
 }
+
+
+final class AwardReviewTwoTests: XCTestCase {
+    func testLineDiffKeepsOrderAndShowsRemovedLinesInPlace() {
+        let ops = LineDiff.ops(from: ["a", "b", "c"], to: ["a", "x", "c"])
+        XCTAssertEqual(ops.map(\.kind), [.same, .added, .removed, .same])
+        XCTAssertEqual(ops.map(\.text), ["a", "x", "b", "c"])
+        // A line that stays keeps its identity from version to version.
+        XCTAssertEqual(LineDiff.ops(from: ["a"], to: ["a", "b"]).first?.id, LineDiff.ops(from: ["a", "b"], to: ["a"]).first?.id)
+    }
+
+    func testMoveLineByPosition() {
+        XCTAssertEqual(PoemEditing.moveLine("one\ntwo\nthree", from: 0, to: 2)?.body, "two\nthree\none")
+        XCTAssertEqual(PoemEditing.moveLine("one\ntwo\nthree", from: 2, to: 0)?.location, 0)
+        XCTAssertNil(PoemEditing.moveLine("one\ntwo", from: 1, to: 1))
+        XCTAssertEqual(PoemEditing.lineIndex(in: "one\ntwo\nthree", at: 5), 1)
+    }
+
+    func testImportReadsUTF16AndWindowsText() {
+        XCTAssertEqual(PoemImport.decode("one\ntwo".data(using: .utf16)!), "one\ntwo")
+        XCTAssertEqual(PoemImport.decode(Data([0x93, 0x68, 0x69, 0x94])), "\u{201C}hi\u{201D}")
+    }
+
+    func testImportCleansLineBreaksAndFindsATitle() {
+        XCTAssertEqual(PoemImport.normalize("\u{FEFF}one  \r\ntwo\u{2028}three\r"), "one\ntwo\nthree")
+        let pasted = PoemImport.poem(pasted: "Low Tide\n\nThe harbor empties\nboats leaning")
+        XCTAssertEqual(pasted.title, "Low Tide")
+        XCTAssertEqual(pasted.body, "The harbor empties\nboats leaning")
+        XCTAssertEqual(PoemImport.poem(fileName: "Low_Tide.txt", text: "a\nb").title, "Low Tide")
+    }
+
+    func testPerPoemExportKeepsEveryVersion() {
+        let now = Date(timeIntervalSince1970: 1_765_000_000)
+        let text = NotebookExport.poemFile(title: "T", body: "new line", firstWritten: now,
+                                           versions: [(now.addingTimeInterval(-60), "T", "old line"), (now, "T", "new line")])
+        XCTAssertTrue(text.contains("new line"))
+        XCTAssertTrue(text.contains("--- Earlier versions ---"))
+        XCTAssertTrue(text.contains("old line"))
+        var taken = Set<String>()
+        XCTAssertEqual(NotebookExport.fileName(for: "T", taken: &taken), "T.txt")
+        XCTAssertEqual(NotebookExport.fileName(for: "t", taken: &taken), "t 2.txt")
+        // Titles that clean up to the same name still get two files.
+        XCTAssertNotEqual(NotebookExport.fileName(for: "Day/Night", taken: &taken),
+                          NotebookExport.fileName(for: "Day-Night", taken: &taken))
+        XCTAssertFalse(NotebookExport.fileName(for: ".hidden", taken: &taken).hasPrefix("."))
+    }
+}

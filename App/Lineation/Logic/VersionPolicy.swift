@@ -61,3 +61,67 @@ enum VersionPolicy {
         return "\(changed) \(changed == 1 ? "line" : "lines") changed"
     }
 }
+
+/// A line-by-line comparison of two versions, in reading order: lines kept, added and removed, with removed
+/// lines shown where they used to be. "" is a stanza break.
+enum LineDiff {
+    enum Kind: Equatable { case same, added, removed }
+    struct Op: Equatable, Identifiable {
+        let kind: Kind
+        let text: String
+        /// Stable across versions for the same line, so a line that stays put doesn't move or flash.
+        let id: String
+    }
+
+    static func ops(from oldAll: [String], to newAll: [String]) -> [Op] {
+        // The same opening and closing lines are kept as they are, so only the changed middle is compared.
+        var head = 0
+        while head < oldAll.count, head < newAll.count, oldAll[head] == newAll[head] { head += 1 }
+        var tail = 0
+        while tail < oldAll.count - head, tail < newAll.count - head,
+              oldAll[oldAll.count - 1 - tail] == newAll[newAll.count - 1 - tail] { tail += 1 }
+        let old = Array(oldAll[head..<(oldAll.count - tail)])
+        let new = Array(newAll[head..<(newAll.count - tail)])
+        let n = old.count, m = new.count
+        var seen: [String: Int] = [:]
+        func id(_ kind: String, _ text: String) -> String {
+            let key = (kind == "r" ? "r:" : "k:") + text
+            let k = seen[key, default: 0]
+            seen[key] = k + 1
+            return "\(key)#\(k)"
+        }
+        var out: [Op] = oldAll.prefix(head).map { Op(kind: .same, text: $0, id: id("s", $0)) }
+        // Very long changes are shown as removed then added, rather than compared line by line.
+        if n * m > 2_000_000 {
+            out += old.map { Op(kind: .removed, text: $0, id: id("r", $0)) }
+            out += new.map { Op(kind: .added, text: $0, id: id("a", $0)) }
+            out += newAll.suffix(tail).map { Op(kind: .same, text: $0, id: id("s", $0)) }
+            return out
+        }
+        // Longest common subsequence table, from the end.
+        var lcs = Array(repeating: Array(repeating: 0, count: m + 1), count: n + 1)
+        if n > 0 && m > 0 {
+            for i in stride(from: n - 1, through: 0, by: -1) {
+                for j in stride(from: m - 1, through: 0, by: -1) {
+                    lcs[i][j] = old[i] == new[j] ? lcs[i + 1][j + 1] + 1 : max(lcs[i + 1][j], lcs[i][j + 1])
+                }
+            }
+        }
+        var i = 0, j = 0
+        while i < n || j < m {
+            if i < n, j < m, old[i] == new[j] {
+                out.append(Op(kind: .same, text: new[j], id: id("s", new[j]))); i += 1; j += 1
+            } else if j < m, i == n || lcs[i][j + 1] >= lcs[i + 1][j] {
+                out.append(Op(kind: .added, text: new[j], id: id("a", new[j]))); j += 1
+            } else {
+                out.append(Op(kind: .removed, text: old[i], id: id("r", old[i]))); i += 1
+            }
+        }
+        out += newAll.suffix(tail).map { Op(kind: .same, text: $0, id: id("s", $0)) }
+        return out
+    }
+
+    static func lines(_ body: String) -> [String] {
+        PoemText.lines(body).map { $0.isStanzaBreak ? "" : $0.text }
+    }
+}

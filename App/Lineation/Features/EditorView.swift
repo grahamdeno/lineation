@@ -249,7 +249,8 @@ struct EditorView: View {
                      onMoveToMargin: cutLine,
                      onWords: { word, range in wordRequest = WordRequest(word: word, range: range) },
                      onPress: { if lineCount > 0 { openPress() } },
-                     marginUndo: marginUndo)
+                     marginUndo: marginUndo,
+                     onCountTap: { line in fixLine = line })
             .accessibilityIdentifier("poemBody")
             // The poem sits on paper: the page surface, edge to edge, below the title.
             .background(Color.lnSurface)
