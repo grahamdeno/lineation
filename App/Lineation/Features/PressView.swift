@@ -207,7 +207,7 @@ struct PressView: View {
                 }
             }
             .fullScreenCover(isPresented: $zoomed) {
-                PageZoomView(image: PressCard.image(content, style: style, format: format, options: options, scale: 3),
+                PageZoomView(image: PressCard.image(self.content, style: style, format: format, options: options, scale: 3),
                              title: "\(style.title) \(format.title.lowercased())")
             }
             .onAppear {
@@ -222,7 +222,7 @@ struct PressView: View {
             .onDisappear {
                 if let previous = openedOnPDFFrom { formatRaw = previous }
             }
-            .sheet(isPresented: $showUnlock) { UnlockView(sample: content).presentationDetents([.large]) }
+            .sheet(isPresented: $showUnlock) { UnlockView(sample: self.content).presentationDetents([.large]) }
             .alert("Couldn’t make the file", isPresented: Binding(get: { errorText != nil }, set: { if !$0 { errorText = nil } })) {
                 Button("OK", role: .cancel) {}
             } message: { Text(errorText ?? "") }
