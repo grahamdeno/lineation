@@ -319,7 +319,7 @@ struct EditorView: View {
                 // At rest the field's own text is clear (the truncated copy shows instead), but the field stays
                 // fully tappable.
                 .foregroundStyle(resting ? Color.clear : Color.lnText)
-                .lineLimit(1...(big ? 2 : 4))
+                .lineLimit(1...(big ? 2 : (resting ? 3 : 4)))
                 .submitLabel(.next)
                 .focused($titleFocused)
                 .accessibilityIdentifier("poemTitle")

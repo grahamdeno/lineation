@@ -443,6 +443,10 @@ final class AwardReviewTests: XCTestCase {
         XCTAssertNil(PoemEditing.moveLine(body, at: 9, by: 1))
     }
 
+    func testPutBackKeepsAStanzaBreak() {
+        XCTAssertEqual(PoemEditing.putBack("new", into: "one\n\ntwo", after: 4).body, "one\n\nnew\ntwo")
+    }
+
     func testPutBackOnAnEmptyLastLineAddsNoBlankLine() {
         XCTAssertEqual(PoemEditing.putBack("new", into: "one\n", after: 4).body, "one\nnew")
     }

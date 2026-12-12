@@ -61,9 +61,9 @@ struct PoemTextView: UIViewRepresentable {
             // replace call, so each one is a single step that shake or three-finger undo can take back.
             context.coordinator.applyingExternal = true
             let pair = marginUndo.flatMap { $0.id == context.coordinator.lastMarginUndo ? nil : $0 }
+            if let pair { context.coordinator.lastMarginUndo = pair.id }
             if let pair, let um = v.undoManager {
                 // The text change and the Margin change are one step: undo takes back both, redo puts back both.
-                context.coordinator.lastMarginUndo = pair.id
                 um.beginUndoGrouping()
                 v.replaceDiff(to: text)
                 context.coordinator.registerMargin(um, undo: pair.undo, redo: pair.redo)
@@ -100,9 +100,9 @@ struct PoemTextView: UIViewRepresentable {
 
         /// Registers the Margin half of a step; each time it runs it registers the opposite, so redo works too.
         func registerMargin(_ um: UndoManager, undo: @escaping () -> Void, redo: @escaping () -> Void) {
-            um.registerUndo(withTarget: self) { c in
+            um.registerUndo(withTarget: self) { [weak um] c in
                 undo()
-                c.registerMargin(um, undo: redo, redo: undo)
+                if let um { c.registerMargin(um, undo: redo, redo: undo) }
             }
         }
         init(_ parent: PoemTextView) {
@@ -374,7 +374,9 @@ final class PoemUITextView: UITextView {
         let inset = textContainerInset
         let x = inset.left + textContainer.lineFragmentPadding
         let width = max(0, bounds.width - x - inset.right)
-        placeholder.frame = CGRect(x: x, y: inset.top, width: width, height: placeholder.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height)
+        // Line height is 1.35 em with the extra space above the text, so the prompt sits where the first line will.
+        let lead = max(0, poemFont.pointSize * 1.35 - poemFont.lineHeight)
+        placeholder.frame = CGRect(x: x, y: inset.top + lead, width: width, height: placeholder.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height)
     }
 
     override var accessibilityHint: String? {
