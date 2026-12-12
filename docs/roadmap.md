@@ -272,10 +272,10 @@ Increase Contrast (V15, A3), VoiceOver margin rows (A6).
 **Build 1011 as built (2026-12-12):** drag a line by its number, swipe a number to the Margin, tap a number to
 select its line and a count to correct it (I4, I8); hold the page to press, with a gallery of pressed pages in the
 Pressed filter, kept on the phone (I2, I3); Play the drafts line by line with removed lines shown in place (I6, C12);
-zoom from card to poem (I9); welcome led by a pressed poem, buttons that scroll at the largest sizes (V10, J1, A4c);
+welcome led by a pressed poem, buttons that scroll at the largest sizes (V10, J1, A4c);
 import from text files or a paste with a first-written date (J6); export each poem with its versions and "Last
-exported" (J10); new notebook as one sheet (C5); Increase Contrast colors (A3). Waiting for a later round: the
-Notebooks sheet (V13), one editor bar style (C6), a fuller motion set (V15), VoiceOver margin rows (A6).
+exported" (J10); new notebook as one sheet (C5); Increase Contrast colors (A3). Waiting for a later round: zoom from card to poem
+(I9; its pull-to-close gesture kept taps from reaching the poem in tests), the Notebooks sheet (V13), one editor bar style (C6), a fuller motion set (V15), VoiceOver margin rows (A6).
 **Not done:** Save to Photos as its own button: it needs a new photo-library permission; the share sheet already has
 Save Image. The widget waits on its bundle ID decision.
 

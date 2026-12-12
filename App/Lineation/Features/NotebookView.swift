@@ -40,7 +40,6 @@ struct NotebookView: View {
     /// Where the writer was (or where the moved poem was) before New notebook, so Cancel goes back there.
     @State private var previousNotebookID: String?
     @State private var movedPoem: (poem: Poem, from: Notebook?)?
-    @Namespace private var zoom
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("hasSeenWelcome") private var hasSeenWelcome = true
     @ObservedObject private var capture = QuickCapture.shared
@@ -97,10 +96,7 @@ struct NotebookView: View {
             .background(Color.lnGround.ignoresSafeArea())
             .navigationTitle(current?.name ?? "All poems")
             .navigationBarTitleDisplayMode(.large)
-            .navigationDestination(for: Poem.self) { poem in
-                // The poem opens out of its card (the system makes this a fade under Reduce Motion).
-                EditorView(poem: poem).navigationTransition(.zoom(sourceID: poem.id, in: zoom))
-            }
+            .navigationDestination(for: Poem.self) { EditorView(poem: $0) }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) { notebooksMenu }
                 ToolbarItem(placement: .topBarTrailing) {
@@ -230,7 +226,6 @@ struct NotebookView: View {
                     ForEach(items) { poem in
                         Button { path.append(poem) } label: {
                             PoemCard(poem: poem, showNotebook: current == nil)
-                                .matchedTransitionSource(id: poem.id, in: zoom)
                         }
                             .buttonStyle(.plain)
                             .accessibilityHint("Opens the poem")
