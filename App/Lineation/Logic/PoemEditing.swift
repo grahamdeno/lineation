@@ -111,4 +111,24 @@ enum PoemEditing {
         let whole = ns.substring(with: ns.paragraphRange(for: clipped))
         return PoemText.pressLines(whole)
     }
+
+    /// Moves one line (by its position among all lines, blank ones included) to another position.
+    /// Returns the new body and where the moved line now starts, or nil if nothing would change.
+    static func moveLine(_ body: String, from: Int, to: Int) -> (body: String, location: Int)? {
+        var lines = body.components(separatedBy: "\n")
+        guard lines.indices.contains(from) else { return nil }
+        let target = max(0, min(to, lines.count - 1))
+        guard target != from else { return nil }
+        let line = lines.remove(at: from)
+        lines.insert(line, at: target)
+        let location = lines.prefix(target).reduce(0) { $0 + ($1 as NSString).length + 1 }
+        return (lines.joined(separator: "\n"), location)
+    }
+
+    /// The position (among all lines, blank ones included) of the line holding `location`.
+    static func lineIndex(in body: String, at location: Int) -> Int {
+        let ns = body as NSString
+        let loc = max(0, min(location, ns.length))
+        return ns.substring(to: loc).components(separatedBy: "\n").count - 1
+    }
 }

@@ -27,7 +27,7 @@ struct HowItWorksView: View {
         Tool(name: "Rhymes and sounds", what: "Rhymes, near rhymes and words that sound alike. Tap one to put it in the poem.", whereToFind: "Rhymes on the keyboard bar, or select a word and choose Rhymes and sounds"),
         Tool(name: "Margin", what: "Set a line aside without losing it. Put it back where you\u{2019}re working, or discard it later. Every margin line also waits in Margin lines on All poems.", whereToFind: "More on the keyboard bar, Set line aside in the Margin"),
         Tool(name: "Margin lines", what: "Every margin line from every poem in one list. Put a line back where it came from, or start a new poem with it. Once a week an older line comes back to the top.", whereToFind: "The Margin lines filter in All poems"),
-        Tool(name: "Move a line", what: "Move the line with the cursor up or down one line at a time.", whereToFind: "More on the keyboard bar; VoiceOver actions; Command-Option-arrow keys"),
+        Tool(name: "Move a line", what: "Hold a line\u{2019}s number and drag it to a new place, or move the line with the cursor up or down. Swipe left on a line\u{2019}s number to set it aside in the Margin. Tap a number to select its line; tap a syllable count to correct it.", whereToFind: "The numbers beside the poem; More on the keyboard bar; VoiceOver actions; Command-Option-arrow keys"),
         Tool(name: "Join with next line", what: "Joins the line with the cursor to the one below it.", whereToFind: "More on the keyboard bar"),
         Tool(name: "Breath mark", what: "A faint mark for a pause inside a line. It shows in the editor and on pressed pages.", whereToFind: "More on the keyboard bar"),
     ]
@@ -44,13 +44,15 @@ struct HowItWorksView: View {
         Tool(name: "Keep this version", what: "Marks the current text as a version you want to find again.", whereToFind: "Poem, under the poem"),
         Tool(name: "Notebooks", what: "Separate collections of poems. A poem can be in one notebook or none; every poem is always in All poems.", whereToFind: "Notebooks at the top of the list"),
         Tool(name: "Press", what: "Typesets a poem as a Story image, a square image or PDF pages, with your name and the date it was first written. Select lines first to press only those.", whereToFind: "Press at the top of a poem"),
-        Tool(name: "Pull to press", what: "Pull the handle beside the page down and it inks line by line, then Share opens. Share does the same in one tap; Copy puts the page on the clipboard. Tap the page to see it full size.", whereToFind: "The Press"),
+        Tool(name: "Pressing", what: "Press and hold the page, or pull the handle beside it: the page settles and the ink comes up, then Share opens. Share does the same in one tap; Copy puts the page on this iPhone\u{2019}s clipboard. Tap the page to see it full size.", whereToFind: "The Press"),
+        Tool(name: "Pressed pages", what: "Every page you share or copy is kept as a small picture on this iPhone, in a row above your pressed poems.", whereToFind: "The Pressed filter in All poems"),
+        Tool(name: "Bring poems in", what: "Add poems from text files (each file becomes a poem) or paste one in, and set the date they were first written.", whereToFind: "Settings, Bring poems in"),
         Tool(name: "Stanza marks", what: "Dots, a star, a rule or a fleuron between stanzas, when reading and on pressed pages. Your poem’s text keeps its plain blank line.", whereToFind: "Settings, The page"),
         Tool(name: "Wastebasket", what: "Deleting a poem or notebook moves it here for 30 days, with every version. Undo appears right away; Restore works any time before then.", whereToFind: "Settings, Wastebasket"),
         Tool(name: "The Year in Lines", what: "Your poems from this year as a small book with a cover and contents, saved as a PDF. Free, and for you only.", whereToFind: "Settings, and All poems in December"),
         Tool(name: "Read", what: "The poem full screen with nothing else, whole or one line at a time. Tap the left side to step back a line. With VoiceOver, the action Read with line breaks pauses at every line.", whereToFind: "Read at the top of a poem, or press and hold a poem in the list"),
         Tool(name: "Start a poem from anywhere", what: "Ask Siri to \u{201C}Start a poem in Lineation\u{201D}, search for it in Spotlight, or add Start a poem to the Action button or a shortcut. It opens a new poem in the notebook you last used.", whereToFind: "Siri, Spotlight, the Shortcuts app"),
-        Tool(name: "Export", what: "A plain-text copy of every poem, free, to save anywhere.", whereToFind: "Settings"),
+        Tool(name: "Export", what: "A plain-text copy of every poem in one file, or a file for each poem with all its versions. Free, to save anywhere.", whereToFind: "Settings"),
     ]
 
     var body: some View {

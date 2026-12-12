@@ -33,8 +33,7 @@ struct VersionsView: View {
                 } else {
                     timeline
                     card(for: index)
-                        .id(index)
-                        .transition(reduceMotion ? .identity : .opacity)
+                        .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: index)
                     actions
                 }
             }
@@ -88,7 +87,6 @@ struct VersionsView: View {
     private func card(for i: Int) -> some View {
         let v = versions[i]
         let previous = i > 0 ? versions[i - 1] : nil
-        let change = VersionPolicy.change(from: previous?.body, to: v.body)
         let currentLines = Set(PoemText.lines(poem.body).map(\.text))
         return VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
@@ -103,51 +101,16 @@ struct VersionsView: View {
             if !v.title.isEmpty {
                 Text(v.title).font(.poem(.title3, weight: 500)).foregroundStyle(Color.lnText)
             }
+            // Every line in reading order: kept lines, added lines marked "+", and removed lines struck through
+            // where they used to be. Rows keep their identity from version to version, so Play the drafts shows
+            // a poem assembling line by line.
             VStack(alignment: .leading, spacing: 6) {
-                ForEach(Array(PoemText.lines(v.body).enumerated()), id: \.offset) { _, line in
-                    if line.isStanzaBreak {
-                        Spacer().frame(height: 6)
-                    } else {
-                        let isNew = previous != nil && change.added.contains(line.text)
-                        HStack(alignment: .firstTextBaseline, spacing: 6) {
-                            if isNew {
-                                Text("+").font(.body.weight(.semibold)).foregroundStyle(Color.lnAccent)
-                                    .accessibilityHidden(true)
-                            }
-                            Text(line.text)
-                                .font(.poem(.body))
-                                .foregroundStyle(Color.lnInk)
-                                .padding(.horizontal, isNew ? 3 : 0)
-                                .background(isNew ? Color.lnHighlight : Color.clear)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .accessibilityLabel(isNew ? "Added: \(line.text)" : line.text)
-                            if i < versions.count - 1, putBack.contains(line.text) {
-                                Text("Back in the poem")
-                                    .font(.footnote)
-                                    .foregroundStyle(Color.lnSecondary)
-                            } else if i < versions.count - 1, !currentLines.contains(line.text) {
-                                Button("Put back") {
-                                    poem.body = PoemEditing.putBack(line.text, into: poem.body)
-                                    putBack.insert(line.text)
-                                    AccessibilityNotification.Announcement("Back in the poem").post()
-                                }
-                                .font(.footnote.weight(.medium))
-                                .foregroundStyle(Color.lnAccent)
-                                .buttonStyle(TextActionStyle())
-                            }
-                        }
-                    }
-                }
-            }
-            if !change.removed.isEmpty, previous != nil {
-                VStack(alignment: .leading, spacing: 4) {
-                    ForEach(change.removed, id: \.self) { line in
-                        Text(line)
-                            .font(.poem(.callout))
-                            .strikethrough()
-                            .foregroundStyle(Color.lnSecondary)
-                            .accessibilityLabel("Removed: \(line)")
-                    }
+                ForEach(LineDiff.ops(from: previous.map { LineDiff.lines($0.body) } ?? LineDiff.lines(v.body),
+                                     to: LineDiff.lines(v.body))) { op in
+                    diffRow(op, isLatest: i == versions.count - 1, currentLines: currentLines)
+                        .transition(reduceMotion ? .opacity : .asymmetric(
+                            insertion: .opacity.combined(with: .move(edge: .top)),
+                            removal: .opacity))
                 }
             }
             Text(VersionPolicy.summary(from: previous?.body, oldTitle: previous?.title, to: v.body, newTitle: v.title))
@@ -159,6 +122,48 @@ struct VersionsView: View {
         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.lnRule))
     }
 
+    @ViewBuilder private func diffRow(_ op: LineDiff.Op, isLatest: Bool, currentLines: Set<String>) -> some View {
+        if op.text.isEmpty {
+            Spacer().frame(height: 6)
+        } else if op.kind == .removed {
+            Text(op.text)
+                .font(.poem(.body))
+                .strikethrough()
+                .foregroundStyle(Color.lnSecondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityLabel("Removed: \(op.text)")
+        } else {
+            let isNew = op.kind == .added
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                if isNew {
+                    Text("+").font(.body.weight(.semibold)).foregroundStyle(Color.lnAccent)
+                        .accessibilityHidden(true)
+                }
+                Text(op.text)
+                    .font(.poem(.body))
+                    .foregroundStyle(Color.lnInk)
+                    .padding(.horizontal, isNew ? 3 : 0)
+                    .background(isNew ? Color.lnHighlight : Color.clear)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityLabel(isNew ? "Added: \(op.text)" : op.text)
+                if !isLatest, putBack.contains(op.text) {
+                    Text("Back in the poem")
+                        .font(.footnote)
+                        .foregroundStyle(Color.lnSecondary)
+                } else if !isLatest, !currentLines.contains(op.text) {
+                    Button("Put back") {
+                        poem.body = PoemEditing.putBack(op.text, into: poem.body)
+                        putBack.insert(op.text)
+                        AccessibilityNotification.Announcement("Back in the poem").post()
+                    }
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(Color.lnAccent)
+                    .buttonStyle(TextActionStyle())
+                }
+            }
+        }
+    }
+
     /// Steps from the first version to now, one a second. With Reduce Motion the versions change without a fade.
     private func playDrafts() {
         guard versions.count > 1 else { return }
@@ -166,8 +171,8 @@ struct VersionsView: View {
         Task {
             for i in 0..<versions.count {
                 guard playing else { break }
-                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.35)) { position = Double(i) }
-                try? await Task.sleep(for: .seconds(1))
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.45)) { position = Double(i) }
+                try? await Task.sleep(for: .seconds(1.4))
             }
             playing = false
             position = -1

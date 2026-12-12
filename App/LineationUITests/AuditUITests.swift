@@ -183,11 +183,12 @@ final class AuditUITests: XCTestCase {
         tap("notebooksMenu", "Notebooks")
         step("J4-02-notebooks-menu")
         tapButton("New notebook\u{2026}")
-        let field = app.alerts.textFields.firstMatch
+        let field = el("notebookName")
         if field.waitForExistence(timeout: 5) {
-            step("J4-03-new-notebook-alert")
+            step("J4-03-new-notebook-sheet")
+            field.tap()
             field.typeText("Summer poems")
-            app.alerts.buttons["Create"].tap()
+            tap("notebookDone", "Done")
             sleep(1)
             step("J7-01-empty-notebook", audit: true)
         } else {
@@ -449,10 +450,11 @@ final class AuditUITests: XCTestCase {
         guard wait("notebooksMenu", "notebook appears") else { return }
         tap("notebooksMenu", "Notebooks")
         tapButton("New notebook\u{2026}")
-        let field = app.alerts.textFields.firstMatch
-        guard field.waitForExistence(timeout: 5) else { check(false, "new notebook alert"); return }
+        let field = el("notebookName")
+        guard field.waitForExistence(timeout: 5) else { check(false, "new notebook sheet"); return }
+        field.tap()
         field.typeText("Harbor")
-        app.alerts.buttons["Create"].tap()
+        tap("notebookDone", "Done")
         sleep(1)
         step("R-04-notebook-no-cover")
         tap("notebooksMenu", "Notebooks")
