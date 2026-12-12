@@ -58,6 +58,8 @@ Newest first. Refined decisions only, never Graham's own words. The full history
 
 | Date | Decision | Why |
 |---|---|---|
+| 2026-12-08 | Bundled lines follow one public-domain rule: original and translation public domain in the US, and author and translator dead more than 70 years; replaces "published before 1929". Lines stay on the device; sources are gathered and checked at build time, never fetched by the app | The app ships worldwide and has a paid unlock; a fixed year goes stale and covers only the US; no network calls |
+| 2026-12-08 | Epic 6d (Your thinkers) approved for 1.1 | Graham wants thought-provoking authors in the morning line and to choose his own |
 | 2026-12-07 | Palette: Plum ink (graphite neutrals, near-black buttons, plum accent, poems in plum, squarer shapes); no browns anywhere; Epic 6c built for the next test build | Graham chose board H after comparing nine palettes |
 | 2026-12-07 | 1.0 scope widened to include Epic 6b's quick capture (App Shortcuts), reading view and notebook covers; the Lock Screen and Home Screen widget waits for a separate go on its new bundle ID and App Group | Graham asked for the next most valuable work in this test build; a widget needs a permanent new bundle ID |
 | 2026-12-07 | UX audit fixes approved as proposed (four groups plus polish), with wording as written in docs/audit/findings.md; UX-18 moves to 1.1; merge and one test build approved for them | Graham's go to build everything through TestFlight |
@@ -80,7 +82,8 @@ Newest first. Refined decisions only, never Graham's own words. The full history
 
 ## Dated checks
 
-- None yet.
+- **Before 2027-04-01:** build with the iOS 27 SDK (Xcode 27) on the CI runner; Apple warned on build 1009 that
+  uploads made with the iOS 26 SDK stop being accepted then. Sonnet, in Poem Build.
 
 ## Backlog
 
@@ -212,6 +215,39 @@ Award and App Store Award winners and indie apps (grug, (Not Boring) Camera, Tid
    pressed pages. The poem's text keeps its blank line, so export and versions don't change.
 8. **Your year in poems.** In December, a private anthology: cover, counts (never comparisons), contents in the
    order written, Choose poems and Save as PDF. Free, like export.
+
+### 6d. Epic: Your thinkers (1.1, approved 2026-12-08)
+**Goal:** let the morning line bring the voices the writer finds thought-provoking, including authors they add.
+**Context:** the morning line (6c.1) draws from bundled poems only. Lines stay bundled; the app makes no network
+calls. Sources are gathered from Project Gutenberg texts and attribution is checked against Wikiquote at build time.
+
+1. **Choose your authors.** As a writer, I want to choose which authors the morning line draws from, so that it
+   brings me the voices I find thought-provoking.
+   - Given Settings, when I open The page, then "Morning line from" lists every bundled author with a group
+     (Poets, Thinkers, Sacred texts) and group shortcuts; at least one author stays on.
+   - Given only some authors are on, when the morning line or Another line picks a line, then it comes only from
+     those authors.
+   - Given a line, then it shows author and work, and the translator where there is one; a line Lineation
+     translated reads "translated for Lineation".
+   - Given any bundled line, then a unit test confirms it meets the public-domain requirement below.
+2. **Add your own lines.** As a writer, I want to add a passage I'm reading with its author, so that my own
+   authors join the morning line alongside the bundled ones.
+   - Given I add a line with an author, then that author appears in "Morning line from", turned on.
+   - Given my own lines, then they stay on the phone and are never bundled or shared.
+3. **Requirement: public-domain lines.** A bundled line ships only if the original and any translation are public
+   domain in the US and the author and translator died more than 70 years ago. Each line records its source,
+   translator and death years; a unit test enforces the rule, and a CI check confirms each line appears word for
+   word in its source text.
+
+- **First library:** Nietzsche (Common, Zimmern), Dostoevsky (Garnett), early Jung (1916 English editions), Rumi
+  (Nicholson, Whinfield), Tao Te Ching (Legge, Carus, Goddard), Bhagavad Gita (Arnold, Telang, Besant), Kafka
+  (translated for Lineation from his lifetime German; Graham approves each line), plus Kierkegaard, Pascal, Marcus
+  Aurelius, Montaigne, Emerson, Thoreau, William James where translations qualify.
+- **Out of scope:** fetching lines from any network source; downloadable line packs.
+- **Open question:** the 1.0 poem lines by Frost, Eliot, Williams, Hughes and Sandburg fail the new rule outside
+  the US, and the Dickinson lines use the dashes of a later edition; replace them before 1.0 ships (Graham decides).
+- **Steps:** Opus gathers and checks lines; Sonnet builds settings, the data model and the CI source check; Opus
+  reviews; Graham approves Kafka lines.
 
 ### 7. Epic: Practice and play (1.2)
 **Goal:** reasons to start a poem and to come back.
