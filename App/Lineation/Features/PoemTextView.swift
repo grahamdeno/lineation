@@ -232,6 +232,11 @@ final class PoemUITextView: UITextView {
         // Gutter gestures are off while a UI-test focus problem is traced (see roadmap 6e). Word actions,
         // keyboard shortcuts and VoiceOver actions still move and set aside lines.
         if UserDefaults.standard.bool(forKey: "gutterGestures") { addGutterGestures() }
+        // DEBUG ONLY: variants used by UI tests to find what stops a tap in the poem from focusing it.
+        #if DEBUG
+        if UserDefaults.standard.bool(forKey: "LNGutterStripsOnly") { addGutterGestures(recognizers: false) }
+        if UserDefaults.standard.bool(forKey: "LNGutterLightTouch") { addGutterGestures(lightTouch: true) }
+        #endif
     }
 
     // MARK: The gutter: tap a number to select its line, hold and drag it to move the line, swipe it left to
@@ -242,11 +247,22 @@ final class PoemUITextView: UITextView {
     private let numberStrip = UIView()
     private let countStrip = UIView()
 
-    private func addGutterGestures() {
+    private func addGutterGestures(recognizers: Bool = true, lightTouch: Bool = false) {
         for strip in [numberStrip, countStrip] {
             strip.backgroundColor = .clear
             strip.isAccessibilityElement = false
             addSubview(strip)
+        }
+        guard recognizers else { return }
+        defer {
+            if lightTouch {
+                for strip in [numberStrip, countStrip] {
+                    for g in strip.gestureRecognizers ?? [] {
+                        g.cancelsTouchesInView = false
+                        g.delaysTouchesEnded = false
+                    }
+                }
+            }
         }
         let tap = UITapGestureRecognizer(target: self, action: #selector(gutterTap(_:)))
         numberStrip.addGestureRecognizer(tap)

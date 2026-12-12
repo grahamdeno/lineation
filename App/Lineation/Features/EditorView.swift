@@ -37,6 +37,8 @@ struct EditorView: View {
     /// The writer has put the cursor somewhere in the poem, so Put back can return a line there.
     @State private var cursorPlaced = false
     @State private var marginUndo: MarginUndo?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @State private var savedTask: Task<Void, Never>?
     @Query(filter: #Predicate<Notebook> { $0.deletedAt == nil }, sort: \Notebook.createdAt) private var notebooks: [Notebook]
     @State private var wordRequest: WordRequest?
@@ -145,7 +147,8 @@ struct EditorView: View {
             poemView
 
             if showMargin && (!poem.ghostLines.isEmpty || discarded != nil) {
-                margin.transition(.opacity)
+                // The Margin slides up from the bar; under Reduce Motion it fades.
+                margin.transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             }
 
             if !keyboardUp { bottomBar }
@@ -469,6 +472,7 @@ struct EditorView: View {
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             HStack(spacing: 12) {
                                 Button("Put back") { putBack(i) }
+                                    .accessibilityHidden(voiceOver)
                                     .font(.subheadline.weight(.medium))
                                     .foregroundStyle(Color.lnAccent)
                                     .buttonStyle(TextActionStyle())
@@ -476,8 +480,14 @@ struct EditorView: View {
                                     .font(.subheadline)
                                     .foregroundStyle(Color.lnSecondary)
                                     .buttonStyle(TextActionStyle())
+                                    .accessibilityHidden(voiceOver)
                             }
                         }
+                        // With VoiceOver, each margin line is one stop with Put back and Discard as its actions.
+                        .accessibilityElement(children: voiceOver ? .combine : .contain)
+                        .accessibilityHint(voiceOver ? "Actions: Put back, Discard" : "")
+                        .accessibilityAction(named: "Put back") { putBack(i) }
+                        .accessibilityAction(named: "Discard") { discard(i) }
                     }
                 }
             }
@@ -568,8 +578,10 @@ struct EditorView: View {
                 .font(.subheadline.weight(.medium))
                 .padding(.horizontal, 14)
                 .frame(maxWidth: full ? .infinity : nil, minHeight: 44)
-                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.lnBorder))
-                .contentShape(RoundedRectangle(cornerRadius: 8))
+                // The same capsules as the keyboard bar, so the editor has one bar style.
+                .background(.regularMaterial, in: Capsule())
+                .overlay(Capsule().strokeBorder(Color.lnRule))
+                .contentShape(Capsule())
         }
         .foregroundStyle(Color.lnText)
         .accessibilityIdentifier(id)
@@ -599,7 +611,7 @@ struct EditorView: View {
                 Label(versionCount == 0 ? "Versions" : (versionCount == 1 ? "1 version" : "\(versionCount) versions"),
                       systemImage: "clock.arrow.circlepath")
             }
-            .buttonStyle(ChipStyle(selected: false))
+            .buttonStyle(BarButtonStyle())
             .accessibilityIdentifier("openVersions")
 
             if !poem.ghostLines.isEmpty && !typeSize.isAccessibilitySize {
@@ -608,7 +620,7 @@ struct EditorView: View {
                 } label: {
                     Label("Margin \u{00B7} \(poem.ghostLines.count) \(poem.ghostLines.count == 1 ? "line" : "lines")", systemImage: "text.badge.minus")
                 }
-                .buttonStyle(ChipStyle(selected: showMargin))
+                .buttonStyle(BarButtonStyle(selected: showMargin))
             }
 
             barMenu("View", icon: "eye", id: "editorView") { viewItems }
@@ -751,4 +763,22 @@ struct AnyLabelStyle: LabelStyle {
     private let make: (Configuration) -> AnyView
     init<S: LabelStyle>(_ style: S) { make = { AnyView(style.makeBody(configuration: $0)) } }
     func makeBody(configuration: Configuration) -> some View { make(configuration) }
+}
+
+/// The editor's bar buttons: capsules on the same frosted material as the keyboard bar.
+struct BarButtonStyle: ButtonStyle {
+    var selected = false
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.subheadline.weight(.medium))
+            .foregroundStyle(selected ? Color.lnOnAccent : Color.lnText)
+            .padding(.horizontal, 14)
+            .frame(minHeight: 44)
+            .background {
+                if selected { Capsule().fill(Color.lnAccentFill) } else { Capsule().fill(.regularMaterial) }
+            }
+            .overlay(Capsule().strokeBorder(selected ? Color.clear : Color.lnRule))
+            .opacity(configuration.isPressed ? 0.6 : 1)
+            .contentShape(Capsule())
+    }
 }

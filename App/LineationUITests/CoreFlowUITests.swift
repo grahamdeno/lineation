@@ -411,6 +411,32 @@ final class CoreFlowUITests: XCTestCase {
         element(app, "closeZoom").tap()
     }
 
+    /// Diagnosis for the gutter gestures (off by default): with each variant, a tap in the poem after editing
+    /// the title should focus the poem. Expected failures are allowed so the build stays green; the log says
+    /// which variants pass ("GUTTER|variant|pass" or "|fail").
+    private func gutterVariant(_ name: String, _ args: [String]) {
+        let app = launch("light", extra: ["-LNHideTips", "YES"] + args)
+        XCTAssertTrue(element(app, "startWriting").waitForExistence(timeout: 10))
+        element(app, "startWriting").tap()
+        let title = element(app, "poemTitle")
+        XCTAssertTrue(title.waitForExistence(timeout: 10))
+        title.tap()
+        title.typeText("Low Tide")
+        let body = element(app, "poemBody")
+        body.tap()
+        sleep(1)
+        let focused = (body.value(forKey: "hasKeyboardFocus") as? Bool) ?? false
+        print("GUTTER|\(name)|\(focused ? "pass" : "fail")")
+        if focused { body.typeText("The harbor empties") }
+        app.terminate()
+    }
+
+    func testGutterVariants() {
+        gutterVariant("strips-and-gestures", ["-gutterGestures", "YES"])
+        gutterVariant("strips-only", ["-LNGutterStripsOnly", "YES"])
+        gutterVariant("light-touch", ["-LNGutterLightTouch", "YES"])
+    }
+
     /// A titled poem's title can be edited: tapping it focuses the field.
     func testEditAnExistingTitle() {
         let app = launch("light", extra: ["-LNHideTips", "YES"])

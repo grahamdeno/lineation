@@ -46,6 +46,8 @@ the fresh-eyes design review in docs/audit/fable-design-review.md.
 | highlight | #EDE4F2 | #3A2A45 | Added text in Versions, always with a + mark |
 | warning | #8A5A00 | #E0A64A | The one warning color, always with words |
 
+With Increase Contrast on: textSecondary #3F4146 / #C4C6CC, rule #9A9CA1 / #6E7076, controlBorder #4A4C52 / #A2A4AA.
+
 ## Type
 
 | Style | Font | Size | Dynamic Type |
@@ -80,7 +82,7 @@ Each component has default, pressed, disabled and focused states, at least 44 by
   VoiceOver is on.
 - **Editor line:** line number (every fifth line by default, or every line), the line (hanging indent), syllable
   estimate marked "≈" (a dash for lines in other scripts). VoiceOver: "Line [n], about [count] syllables".
-- **Editor bar:** Versions, Margin, View (what shows and the poem's size and typeface) and Poem (form, notebook, keep,
+- **Editor bar:** capsules on frosted material, the same as the keyboard bar. Versions, Margin, View (what shows and the poem's size and typeface) and Poem (form, notebook, keep,
   scansion, help). At accessibility sizes, one full-width Options button holds all of it.
 - **Keyboard bar:** Stanza, Rhymes, More (set line aside in the Margin, move line up or down, join, breath mark),
   Done as a plain word.
