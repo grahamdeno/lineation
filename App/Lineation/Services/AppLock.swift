@@ -125,8 +125,11 @@ final class AppLock: ObservableObject {
 
     private func showCover() {
         guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else { return }
-        // Nothing keeps typing into a hidden poem: close the keyboard in every other window.
-        for w in scene.windows where w !== window { w.endEditing(true) }
+        // Once locked, nothing keeps typing into a hidden poem: close the keyboard in every other window.
+        // (A moment in Control Center leaves the keyboard where it was.)
+        if state.locked || state.backgroundedAt != nil {
+            for w in scene.windows where w !== window { w.endEditing(true) }
+        }
         if let window { window.isHidden = false; return }
         previousKey = scene.windows.first(where: \.isKeyWindow)
         let w = UIWindow(windowScene: scene)
@@ -140,6 +143,7 @@ final class AppLock: ObservableObject {
     }
 
     private func hideCover() {
+        guard window != nil else { return }
         window?.isHidden = true
         window = nil
         // Hand key status back, so taps in the poem focus it as before.
@@ -203,9 +207,9 @@ struct LockView: View {
             Text("Lineation")
                 .font(.poem(.largeTitle, weight: 500))
                 .foregroundStyle(Color.lnText)
-            Text("Your poems are locked.")
-                .foregroundStyle(Color.lnSecondary)
             if lock.locked {
+                Text("Your poems are locked.")
+                    .foregroundStyle(Color.lnSecondary)
                 Button("Unlock with \(lock.methodName)") { Task { await lock.unlock() } }
                     .buttonStyle(PrimaryButtonStyle())
                     .frame(maxWidth: 320)

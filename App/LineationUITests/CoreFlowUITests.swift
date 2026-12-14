@@ -426,9 +426,14 @@ final class CoreFlowUITests: XCTestCase {
         element(app, "seeExample").tap()
         let body = element(app, "poemBody")
         XCTAssertTrue(body.waitForExistence(timeout: 10))
+        let before = (body.value as? String) ?? ""
+        let firstLine = before.components(separatedBy: "\n").first ?? ""
         body.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.04)).tap()
         sleep(1)
-        XCTAssertTrue((body.value(forKey: "hasKeyboardFocus") as? Bool) ?? false, "A number tap should put the poem in focus")
+        // The whole first line is selected, so one letter replaces it.
+        app.typeText("x")
+        let after = (body.value as? String) ?? ""
+        XCTAssertFalse(after.contains(firstLine), "Tapping line 1's number should select the line; got: \(after.prefix(60))")
         shot(app, "light-60-line-selected")
     }
 

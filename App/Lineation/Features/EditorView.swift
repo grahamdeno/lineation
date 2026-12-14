@@ -211,6 +211,10 @@ struct EditorView: View {
                 // Quick capture: straight to the line.
                 Self.focusPoemFor = nil
                 try? await Task.sleep(for: .milliseconds(450))
+                // Under the lock, the keyboard waits until the writer has unlocked.
+                while AppLock.shared.locked {
+                    do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
+                }
                 bodyFocus += 1
                 return
             }
@@ -222,7 +226,9 @@ struct EditorView: View {
             guard PoemText.isBlank(poem.title), PoemText.isBlank(poem.body) else { return }
             try? await Task.sleep(for: .milliseconds(450))
             // Under the lock, the keyboard waits until the writer has unlocked.
-            while AppLock.shared.locked { try? await Task.sleep(for: .milliseconds(300)) }
+            while AppLock.shared.locked {
+                do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
+            }
             bodyFocus += 1
         }
         .onChange(of: showGutterTip) { if showGutterTip { gutterTipShown = true } }
