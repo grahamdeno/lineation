@@ -411,36 +411,30 @@ final class CoreFlowUITests: XCTestCase {
         element(app, "closeZoom").tap()
     }
 
-    /// Diagnosis for the gutter gestures (off by default): with each variant, a tap in the poem after editing
-    /// the title should focus the poem. Expected failures are allowed so the build stays green; the log says
-    /// which variants pass ("GUTTER|variant|pass" or "|fail").
-    private func gutterVariant(_ name: String, _ args: [String]) {
-        let app = launch("light", extra: ["-LNHideTips", "YES"] + args)
-        XCTAssertTrue(element(app, "startWriting").waitForExistence(timeout: 10))
-        element(app, "startWriting").tap()
-        let title = element(app, "poemTitle")
-        XCTAssertTrue(title.waitForExistence(timeout: 10))
-        title.tap()
-        title.typeText("Low Tide")
-        let body = element(app, "poemBody")
-        body.tap()
-        sleep(1)
-        // What the test sees: how many elements carry the poem's id, where it is, and what has focus.
-        let matches = app.descendants(matching: .any).matching(identifier: "poemBody")
-        let holder = app.descendants(matching: .any).matching(NSPredicate(format: "hasKeyboardFocus == true")).firstMatch
-        let focusedID = holder.exists ? "\(holder.identifier)/\(holder.elementType.rawValue)" : "none"
-        let focused = focusedID.hasPrefix("poemBody")
-        print("GUTTER|\(name)|\(focused ? "pass" : "fail")|matches=\(matches.count)|frame=\(body.frame)|hittable=\(body.isHittable)|focus=\(focusedID)")
-        if focused { body.typeText("The harbor empties") }
-        app.terminate()
+    /// With the lock on, the app opens on the lock page (Face ID can't run in the simulator, so it stays there).
+    func testLockCoversThePoems() {
+        let app = launch("light", extra: ["-LNHideTips", "YES", "-lockEnabled", "YES"])
+        XCTAssertTrue(element(app, "unlockButton").waitForExistence(timeout: 10), "The lock page should show")
+        XCTAssertFalse(element(app, "startWriting").isHittable, "Nothing under the lock should be reachable")
+        shot(app, "light-59-locked")
     }
 
-    func testGutterVariants() {
-        gutterVariant("none", [])
-        gutterVariant("strips-and-gestures", ["-gutterGestures", "YES"])
-        gutterVariant("strips-only", ["-LNGutterStripsOnly", "YES"])
-        gutterVariant("light-touch", ["-LNGutterLightTouch", "YES"])
-        gutterVariant("delegate-no-views", ["-LNGutterDelegate", "YES"])
+    /// Tapping a line number selects that line (gutter gestures on the text view).
+    func testTapALineNumberSelectsTheLine() {
+        let app = launch("light", extra: ["-LNHideTips", "YES", "-numberEveryLine", "YES"])
+        XCTAssertTrue(element(app, "seeExample").waitForExistence(timeout: 10))
+        element(app, "seeExample").tap()
+        let body = element(app, "poemBody")
+        XCTAssertTrue(body.waitForExistence(timeout: 10))
+        let before = (body.value as? String) ?? ""
+        let firstLine = before.components(separatedBy: "\n").first ?? ""
+        body.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.04)).tap()
+        sleep(1)
+        // The whole first line is selected, so one letter replaces it.
+        app.typeText("x")
+        let after = (body.value as? String) ?? ""
+        XCTAssertFalse(after.contains(firstLine), "Tapping line 1's number should select the line; got: \(after.prefix(60))")
+        shot(app, "light-60-line-selected")
     }
 
     /// A titled poem's title can be edited: tapping it focuses the field.

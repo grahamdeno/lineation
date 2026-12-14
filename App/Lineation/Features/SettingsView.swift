@@ -16,6 +16,7 @@ struct SettingsView: View {
     @State private var license: LicenseText?
     @State private var exportFailed = false
     @State private var confirmClear = false
+    @ObservedObject private var lock = AppLock.shared
     @Environment(\.modelContext) private var context
     @AppStorage("lastExportedAt") private var lastExportedAt = 0.0
     @State private var shareFiles: ShareFiles?
@@ -42,6 +43,25 @@ struct SettingsView: View {
                         .accessibilityIdentifier("yearInPoems")
                     NavigationLink("Wastebasket") { WastebasketView() }
                         .accessibilityIdentifier("wastebasket")
+                }
+
+                Section {
+                    Toggle("Lock with \(lock.methodName)", isOn: Binding(
+                        get: { lock.enabled },
+                        set: { on in Task { await lock.setEnabled(on) } }))
+                        .accessibilityIdentifier("lockToggle")
+                    if lock.enabled {
+                        Picker("Lock after", selection: $lock.lockAfter) {
+                            Text("Immediately").tag(0.0)
+                            Text("1 minute away").tag(60.0)
+                            Text("5 minutes away").tag(300.0)
+                        }
+                    }
+                } header: {
+                    Text("Privacy").foregroundStyle(Color.lnSecondary)
+                } footer: {
+                    Text(lock.message ?? "When it\u{2019}s on, Lineation asks for \(lock.methodName) when it opens and when you come back to it, and hides your poems in the app switcher. Your iPhone passcode works too.")
+                        .foregroundStyle(Color.lnSecondary)
                 }
 
                 Section {
