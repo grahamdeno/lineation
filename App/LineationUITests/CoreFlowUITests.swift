@@ -411,6 +411,27 @@ final class CoreFlowUITests: XCTestCase {
         element(app, "closeZoom").tap()
     }
 
+    /// With the lock on, the app opens on the lock page (Face ID can't run in the simulator, so it stays there).
+    func testLockCoversThePoems() {
+        let app = launch("light", extra: ["-LNHideTips", "YES", "-lockEnabled", "YES"])
+        XCTAssertTrue(element(app, "unlockButton").waitForExistence(timeout: 10), "The lock page should show")
+        XCTAssertFalse(element(app, "startWriting").isHittable, "Nothing under the lock should be reachable")
+        shot(app, "light-59-locked")
+    }
+
+    /// Tapping a line number selects that line (gutter gestures on the text view).
+    func testTapALineNumberSelectsTheLine() {
+        let app = launch("light", extra: ["-LNHideTips", "YES", "-numberEveryLine", "YES"])
+        XCTAssertTrue(element(app, "seeExample").waitForExistence(timeout: 10))
+        element(app, "seeExample").tap()
+        let body = element(app, "poemBody")
+        XCTAssertTrue(body.waitForExistence(timeout: 10))
+        body.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.04)).tap()
+        sleep(1)
+        XCTAssertTrue((body.value(forKey: "hasKeyboardFocus") as? Bool) ?? false, "A number tap should put the poem in focus")
+        shot(app, "light-60-line-selected")
+    }
+
     /// A titled poem's title can be edited: tapping it focuses the field.
     func testEditAnExistingTitle() {
         let app = launch("light", extra: ["-LNHideTips", "YES"])

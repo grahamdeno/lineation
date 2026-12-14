@@ -19,15 +19,17 @@ final class AppLock: ObservableObject {
 
     @Published private(set) var locked = false
     @Published var message: String?
-    private var backgroundedAt: Date?
+    private var state = LockState()
     private var authenticating = false
     private var window: UIWindow?
+    private weak var previousKey: UIWindow?
+    private var didLaunch = false
 
     /// Whether this iPhone can lock at all (it needs a passcode set).
     var canLock: Bool { LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: nil) }
 
-    /// "Face ID", "Touch ID" or "Passcode", for the words on screen.
-    var methodName: String {
+    /// "Face ID", "Touch ID" or "Passcode", for the words on screen. Worked out once.
+    lazy var methodName: String = {
         let c = LAContext()
         _ = c.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)
         switch c.biometryType {
@@ -35,17 +37,17 @@ final class AppLock: ObservableObject {
         case .touchID: return "Touch ID"
         default: return "Passcode"
         }
-    }
+    }()
 
-    /// True when the app should ask again: always at first open, otherwise after being away long enough.
+    /// True when the app should ask again after being away: when the time away reaches the chosen time.
     nonisolated static func shouldLock(backgroundedAt: Date?, now: Date, after: Double) -> Bool {
-        guard let backgroundedAt else { return true }
+        guard let backgroundedAt else { return false }
         return now.timeIntervalSince(backgroundedAt) >= after
     }
 
     // MARK: Turning it on and off
 
-    /// Turning the lock on asks once, so the writer knows it works before relying on it.
+    /// Turning the lock on asks once, so the writer knows it works before relying on it. It doesn't lock now.
     func setEnabled(_ on: Bool) async {
         message = nil
         guard on else { enabled = false; return }
@@ -53,43 +55,46 @@ final class AppLock: ObservableObject {
             message = "Set a passcode for this iPhone in Settings first; the lock needs one."
             return
         }
-        if await evaluate(reason: "Turn on the lock for your poems") { enabled = true }
+        if await evaluate(reason: "Turn on the lock for your poems") {
+            state = LockState()
+            enabled = true
+        }
     }
 
     // MARK: The app's life
 
-    private var didLaunch = false
-
     func launched() {
-        guard enabled, !didLaunch else { return }
+        guard !didLaunch else { return }
         didLaunch = true
-        locked = true
-        showCover()
+        apply(.launched)
     }
 
     func phaseChanged(to phase: ScenePhase) {
-        guard enabled, !authenticating else { return }
         switch phase {
-        case .background:
-            backgroundedAt = .now
-            // Cover the poems now, so the app switcher's picture shows none.
-            showCover()
-        case .active:
-            if locked || Self.shouldLock(backgroundedAt: backgroundedAt, now: .now, after: lockAfter) {
-                locked = true
-                showCover()
-                Task { await unlock() }
-            } else {
-                hideCover()
-            }
-        default:
-            break
+        case .background: apply(.background(.now))
+        case .inactive: apply(.inactive)
+        case .active: apply(.active(.now))
+        @unknown default: break
         }
+    }
+
+    private func apply(_ event: LockEvent) {
+        guard enabled else { return }
+        let out = LockState.step(state, event, lockAfter: lockAfter, authenticating: authenticating)
+        state = out.state
+        locked = state.locked
+        switch out.cover {
+        case .show: showCover()
+        case .hide: hideCover()
+        case .keep: break
+        }
+        if out.prompt { Task { await unlock() } }
     }
 
     func unlock() async {
         guard locked, !authenticating else { return }
         if await evaluate(reason: "Unlock your poems") {
+            state.locked = false
             locked = false
             message = nil
             hideCover()
@@ -104,8 +109,14 @@ final class AppLock: ObservableObject {
         do {
             return try await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)
         } catch {
-            message = (error as? LAError)?.code == .userCancel || (error as? LAError)?.code == .appCancel
-                ? nil : "That didn\u{2019}t work. Try again."
+            switch (error as? LAError)?.code {
+            case .userCancel?, .appCancel?, .systemCancel?:
+                message = nil
+            case .passcodeNotSet?:
+                message = "Set a passcode for this iPhone in Settings to unlock your poems."
+            default:
+                message = "That didn\u{2019}t work. Try again."
+            }
             return false
         }
     }
@@ -113,13 +124,17 @@ final class AppLock: ObservableObject {
     // MARK: The cover window
 
     private func showCover() {
+        guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else { return }
+        // Nothing keeps typing into a hidden poem: close the keyboard in every other window.
+        for w in scene.windows where w !== window { w.endEditing(true) }
         if let window { window.isHidden = false; return }
-        guard let scene = UIApplication.shared.connectedScenes
-            .compactMap({ $0 as? UIWindowScene })
-            .first(where: { $0.activationState != .unattached }) else { return }
+        previousKey = scene.windows.first(where: \.isKeyWindow)
         let w = UIWindow(windowScene: scene)
         w.windowLevel = .alert + 1
-        w.rootViewController = UIHostingController(rootView: LockView().environmentObject(self))
+        let host = UIHostingController(rootView: LockView().environmentObject(self))
+        // VoiceOver stays on the lock page; nothing under it can be reached.
+        host.view.accessibilityViewIsModal = true
+        w.rootViewController = host
         w.makeKeyAndVisible()
         window = w
     }
@@ -127,7 +142,55 @@ final class AppLock: ObservableObject {
     private func hideCover() {
         window?.isHidden = true
         window = nil
+        // Hand key status back, so taps in the poem focus it as before.
+        previousKey?.makeKey()
     }
+}
+
+/// The lock as plain state, so every sequence of app events can be tested without a phone.
+struct LockState: Equatable {
+    var locked = false
+    /// Ask for Face ID the next time the app becomes active (after launch or a real trip to the background).
+    var promptWhenActive = false
+    var backgroundedAt: Date?
+
+    enum Cover: Equatable { case show, hide, keep }
+
+    static func step(_ s: LockState, _ e: LockEvent, lockAfter: Double, authenticating: Bool)
+        -> (state: LockState, cover: Cover, prompt: Bool) {
+        var n = s
+        switch e {
+        case .launched:
+            n.locked = true
+            n.promptWhenActive = true
+            return (n, .show, false)
+        case .background(let t):
+            if n.backgroundedAt == nil { n.backgroundedAt = t }
+            n.promptWhenActive = true
+            return (n, .show, false)
+        case .inactive:
+            // Cover the poems while the app switcher (or Control Center) is up; not while Face ID is asking.
+            return (n, authenticating ? .keep : .show, false)
+        case .active(let t):
+            if authenticating { return (n, .keep, false) }
+            if !n.locked, AppLock.shouldLock(backgroundedAt: n.backgroundedAt, now: t, after: lockAfter) { n.locked = true }
+            n.backgroundedAt = nil
+            guard n.locked else {
+                n.promptWhenActive = false
+                return (n, .hide, false)
+            }
+            let prompt = n.promptWhenActive
+            n.promptWhenActive = false
+            return (n, .show, prompt)
+        }
+    }
+}
+
+enum LockEvent: Equatable {
+    case launched
+    case background(Date)
+    case inactive
+    case active(Date)
 }
 
 /// What shows while Lineation is locked: the name, a word button, and no poems.

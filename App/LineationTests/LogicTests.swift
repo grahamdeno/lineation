@@ -556,11 +556,59 @@ final class AwardReviewTwoTests: XCTestCase {
 
 
 final class AppLockTests: XCTestCase {
-    func testLocksAtFirstOpenAndAfterTimeAway() {
-        let now = Date(timeIntervalSince1970: 1_765_000_000)
-        XCTAssertTrue(AppLock.shouldLock(backgroundedAt: nil, now: now, after: 60))
-        XCTAssertFalse(AppLock.shouldLock(backgroundedAt: now.addingTimeInterval(-30), now: now, after: 60))
-        XCTAssertTrue(AppLock.shouldLock(backgroundedAt: now.addingTimeInterval(-61), now: now, after: 60))
-        XCTAssertTrue(AppLock.shouldLock(backgroundedAt: now.addingTimeInterval(-1), now: now, after: 0))
+    let t0 = Date(timeIntervalSince1970: 1_765_000_000)
+
+    private func run(_ events: [LockEvent], after: Double = 60, from start: LockState = LockState(),
+                     authenticating: Bool = false) -> (state: LockState, prompts: Int) {
+        var s = start, prompts = 0
+        for e in events {
+            let out = LockState.step(s, e, lockAfter: after, authenticating: authenticating)
+            s = out.state
+            if out.prompt { prompts += 1 }
+        }
+        return (s, prompts)
+    }
+
+    func testTimeAway() {
+        XCTAssertFalse(AppLock.shouldLock(backgroundedAt: nil, now: t0, after: 60))
+        XCTAssertFalse(AppLock.shouldLock(backgroundedAt: t0.addingTimeInterval(-30), now: t0, after: 60))
+        XCTAssertTrue(AppLock.shouldLock(backgroundedAt: t0.addingTimeInterval(-61), now: t0, after: 60))
+        XCTAssertTrue(AppLock.shouldLock(backgroundedAt: t0.addingTimeInterval(-1), now: t0, after: 0))
+    }
+
+    func testLaunchAsksOnceThenStaysUnlockedThroughControlCenter() {
+        var r = run([.launched, .active(t0)])
+        XCTAssertTrue(r.state.locked)
+        XCTAssertEqual(r.prompts, 1)
+        var s = r.state
+        s.locked = false // unlocked by Face ID
+        r = run([.inactive, .active(t0.addingTimeInterval(5))], from: s)
+        XCTAssertFalse(r.state.locked, "Control Center and back must not lock again")
+        XCTAssertEqual(r.prompts, 0)
+    }
+
+    func testCancelDoesNotPromptAgain() {
+        var r = run([.launched, .active(t0)])
+        XCTAssertEqual(r.prompts, 1)
+        r = run([.active(t0.addingTimeInterval(2))], from: r.state)
+        XCTAssertTrue(r.state.locked)
+        XCTAssertEqual(r.prompts, 0, "After a cancel the writer rests on the lock page")
+    }
+
+    func testShortTripAwayStaysUnlockedLongTripLocksOnce() {
+        let r1 = run([.background(t0), .active(t0.addingTimeInterval(30))])
+        XCTAssertFalse(r1.state.locked)
+        XCTAssertEqual(r1.prompts, 0)
+        let r2 = run([.background(t0), .active(t0.addingTimeInterval(61))])
+        XCTAssertTrue(r2.state.locked)
+        XCTAssertEqual(r2.prompts, 1)
+        let r3 = run([.background(t0), .active(t0.addingTimeInterval(1))], after: 0)
+        XCTAssertTrue(r3.state.locked, "Immediately locks on any trip away")
+    }
+
+    func testFaceIDPromptItselfChangesNothing() {
+        let r = run([.inactive, .active(t0)], from: LockState(locked: true), authenticating: true)
+        XCTAssertTrue(r.state.locked)
+        XCTAssertEqual(r.prompts, 0)
     }
 }
