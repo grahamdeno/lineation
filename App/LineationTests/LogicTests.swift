@@ -553,3 +553,14 @@ final class AwardReviewTwoTests: XCTestCase {
         XCTAssertFalse(NotebookExport.fileName(for: ".hidden", taken: &taken).hasPrefix("."))
     }
 }
+
+
+final class AppLockTests: XCTestCase {
+    func testLocksAtFirstOpenAndAfterTimeAway() {
+        let now = Date(timeIntervalSince1970: 1_765_000_000)
+        XCTAssertTrue(AppLock.shouldLock(backgroundedAt: nil, now: now, after: 60))
+        XCTAssertFalse(AppLock.shouldLock(backgroundedAt: now.addingTimeInterval(-30), now: now, after: 60))
+        XCTAssertTrue(AppLock.shouldLock(backgroundedAt: now.addingTimeInterval(-61), now: now, after: 60))
+        XCTAssertTrue(AppLock.shouldLock(backgroundedAt: now.addingTimeInterval(-1), now: now, after: 0))
+    }
+}

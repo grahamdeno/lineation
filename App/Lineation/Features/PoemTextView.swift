@@ -229,54 +229,15 @@ final class PoemUITextView: UITextView {
         placeholder.isAccessibilityElement = false
         addSubview(placeholder)
         accessibilityCustomRotors = [linesRotor()]
-        // Gutter gestures are off while a UI-test focus problem is traced (see roadmap 6e). Word actions,
-        // keyboard shortcuts and VoiceOver actions still move and set aside lines.
-        if UserDefaults.standard.bool(forKey: "gutterGestures") { addGutterGestures() }
-        // DEBUG ONLY: variants used by UI tests to find what stops a tap in the poem from focusing it.
-        #if DEBUG
-        if UserDefaults.standard.bool(forKey: "LNGutterStripsOnly") { addGutterGestures(recognizers: false) }
-        if UserDefaults.standard.bool(forKey: "LNGutterLightTouch") { addGutterGestures(lightTouch: true) }
-        if UserDefaults.standard.bool(forKey: "LNGutterDelegate") { addGutterGesturesOnTextView() }
-        #endif
+        // Gutter gestures sit on the text view itself, admitted only for touches that start in a gutter column
+        // beside a line. (Clear views laid over the gutter kept taps in the poem from focusing it; see roadmap 6e.)
+        addGutterGesturesOnTextView()
     }
 
     // MARK: The gutter: tap a number to select its line, hold and drag it to move the line, swipe it left to
     // set the line aside; tap a count to correct it. Every one of these is also a word in More and a VoiceOver action.
 
-    /// The gestures live on two clear strips over the gutter columns, so touches in the poem itself go to the
-    /// text view exactly as before.
-    private let numberStrip = UIView()
-    private let countStrip = UIView()
-
-    private func addGutterGestures(recognizers: Bool = true, lightTouch: Bool = false) {
-        for strip in [numberStrip, countStrip] {
-            strip.backgroundColor = .clear
-            strip.isAccessibilityElement = false
-            addSubview(strip)
-        }
-        guard recognizers else { return }
-        defer {
-            if lightTouch {
-                for strip in [numberStrip, countStrip] {
-                    for g in strip.gestureRecognizers ?? [] {
-                        g.cancelsTouchesInView = false
-                        g.delaysTouchesEnded = false
-                    }
-                }
-            }
-        }
-        let tap = UITapGestureRecognizer(target: self, action: #selector(gutterTap(_:)))
-        numberStrip.addGestureRecognizer(tap)
-        let hold = UILongPressGestureRecognizer(target: self, action: #selector(gutterDrag(_:)))
-        hold.minimumPressDuration = 0.3
-        numberStrip.addGestureRecognizer(hold)
-        let swipe = UISwipeGestureRecognizer(target: self, action: #selector(gutterSwipe(_:)))
-        swipe.direction = .left
-        numberStrip.addGestureRecognizer(swipe)
-        countStrip.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(gutterTap(_:))))
-    }
-
-    /// The fourth design (from review): no extra views. The recognizers sit on the text view itself, and a
+    /// No extra views. The recognizers sit on the text view itself, and a
     /// separate delegate lets them see a touch only when it starts in a shown gutter column beside a line.
     private lazy var gutterDelegate = GutterGestureDelegate(textView: self)
 
@@ -298,13 +259,6 @@ final class PoemUITextView: UITextView {
         strip(at: p) != nil && lineLocation(atY: p.y) != nil
     }
 
-    private func layoutStrips(height: CGFloat) {
-        let inset = textContainerInset
-        numberStrip.isHidden = !display.lineNumbers
-        countStrip.isHidden = !display.syllables
-        numberStrip.frame = CGRect(x: 0, y: 0, width: max(0, inset.left - 6), height: height)
-        countStrip.frame = CGRect(x: bounds.width - inset.right + 6, y: 0, width: max(0, inset.right - 6), height: height)
-    }
 
 
 
@@ -554,7 +508,6 @@ final class PoemUITextView: UITextView {
     private func layoutGutterFrame() {
         let size = CGSize(width: bounds.width, height: max(contentSize.height, bounds.height))
         if gutter.frame.size != size { gutter.frame = CGRect(origin: .zero, size: size) }
-        layoutStrips(height: size.height)
     }
 
     override func layoutSubviews() {

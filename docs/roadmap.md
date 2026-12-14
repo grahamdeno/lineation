@@ -58,6 +58,7 @@ Newest first. Refined decisions only, never Graham's own words. The full history
 
 | Date | Decision | Why |
 |---|---|---|
+| 2026-12-14 | Face ID lock (6f) added to 1.0 for build 1013, with the gutter gestures switched on (the design that passed the diagnosis) | Graham approved the story as read back |
 | 2026-12-12 | Build 1011 without the card-to-poem zoom (I9) and with gutter gestures off by default; both to a later round | Both kept taps in the poem from focusing it in UI tests; Graham agreed to drop the zoom 2026-12-12 13:29 |
 | 2026-12-12 | App icon: Hanging line (option A), with dark and tinted versions, in build 1010 | Graham picked A of three Plum ink options |
 | 2026-12-12 | Fresh-eyes design review (docs/audit/fable-design-review.md) approved in full for 1.0, in two test builds: 1010 (defects, home, editor, Press output, wording, accessibility basics) and 1011 (direct line handling, the press moment and gallery, per-line drafts, icon, welcome, import). Full-resolution images become free; the unlock sells papers and typefaces only. Plum becomes a free house paper. Bundled typefaces: Libre Caslon Text and Courier Prime (Open Font License) | Graham's go to fix everything and take it to TestFlight |
@@ -288,6 +289,19 @@ focuses it; with the clear strip views, with or without recognizers, it does not
 no-extra-views design after a check on a phone.
 **Not done:** Save to Photos as its own button: it needs a new photo-library permission; the share sheet already has
 Save Image. The widget waits on its bundle ID decision.
+
+### 6f. Story: Lock with Face ID (1.0, approved 2026-12-14)
+As a writer, I want Lineation to lock behind Face ID, so that nobody who picks up my phone can read my poems.
+- Off until turned on in Settings, Privacy, "Lock with Face ID"; turning it on asks once to confirm.
+- Locks when the app opens and when the writer comes back after being away longer than the chosen time
+  (Immediately, 1 minute, 5 minutes; 1 minute by default).
+- The iPhone passcode works as a fallback; Touch ID on phones that have it.
+- While locked, and in the app switcher, a plain page with the name and an Unlock button shows; no poems.
+- Quick capture opens under the lock, so a locked notebook stays locked.
+- Nothing leaves the phone; no account; no network.
+- **Requirement:** iOS asks permission only when the lock is turned on, with "Lineation uses Face ID to keep your
+  poems private." (NSFaceIDUsageDescription).
+- **Steps:** Opus builds (2026-12-14), Fable reviews in full (permissions and app start), Graham checks on his phone.
 
 ### 7. Epic: Practice and play (1.2)
 **Goal:** reasons to start a poem and to come back.
