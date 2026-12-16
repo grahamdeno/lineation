@@ -273,7 +273,7 @@ final class PoemVoice: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
 
     /// A stanza as speech: a short breath at each line end, a little longer where the line ends a sentence.
     /// The poem's words are escaped, so they are only ever read, never taken as markup.
-    static func ssml(for stanza: [String]) -> String {
+    nonisolated static func ssml(for stanza: [String]) -> String {
         func esc(_ raw: String) -> String {
             // Characters XML can't hold (pasted control characters) are dropped first.
             let t = String(String.UnicodeScalarView(raw.unicodeScalars.filter {
