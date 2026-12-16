@@ -90,7 +90,7 @@ struct VersionsView: View {
     private var timeline: some View {
         VStack(alignment: .leading, spacing: 4) {
             if versions.count > 1 {
-                Slider(value: Binding(get: { Double(index) }, set: { paused = false; position = $0 }),
+                Slider(value: Binding(get: { Double(index) }, set: { stopPlaying(); position = $0 }),
                        in: 0...Double(versions.count - 1), step: 1) {
                     Text("Version")
                 } minimumValueLabel: {
@@ -270,7 +270,8 @@ struct CompareView: View {
         keptNow.insert(i)
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         let open = pairs.indices.filter { pairs[$0].then != pairs[$0].now && !keptNow.contains($0) }
-        if open.isEmpty { dismiss() }
+        // Not while an Undo is still on offer.
+        if open.isEmpty && toast == nil { dismiss() }
     }
 
     /// "Version 2": the older version's place in the poem's history.
@@ -335,7 +336,7 @@ struct CompareView: View {
                     .buttonStyle(ChipStyle(selected: false))
                     .frame(maxWidth: .infinity)
                     .accessibilityLabel(current ? "Keep the stanza as it is now" : "Use this stanza from \(versionLabel)")
-                    .accessibilityHint(current ? "Closes Compare without changing the poem" : "Replaces the poem's stanza in the same place")
+                    .accessibilityHint(current ? "Leaves this stanza as it is" : "Replaces the poem's stanza in the same place")
             }
         }
         .padding(12)

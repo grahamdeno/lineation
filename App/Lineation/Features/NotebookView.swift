@@ -121,6 +121,7 @@ struct NotebookView: View {
                 // The poem opens out of its card; the system makes this a fade under Reduce Motion.
                 EditorView(poem: poem).navigationTransition(.zoom(sourceID: poem.id, in: zoom))
             }
+            .toolbarTitleMenu { densityMenu }
             .toolbar {
                 if current != nil && !poems.isEmpty {
                     ToolbarItem(placement: .principal) { Text("").accessibilityHidden(true) }
@@ -167,6 +168,12 @@ struct NotebookView: View {
                     currentID = id
                     showShelf = false
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { newPoem() }
+                } onAddFiles: {
+                    showShelf = false
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { importingFiles = true }
+                } onWastebasket: {
+                    showShelf = false
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { showWastebasket = true }
                 }
             }
             .fullScreenCover(item: $galleryPage) { page in
@@ -378,8 +385,11 @@ struct NotebookView: View {
         .padding(.trailing, search.isEmpty ? 14 : 0)
         .padding(.vertical, 6)
         .frame(minHeight: 46)
-        .background(Capsule().fill(Color.lnSurface))
-        .overlay(Capsule().strokeBorder(Color.lnRule))
+        .background(RoundedRectangle(cornerRadius: 23).fill(Color.lnSurface))
+        .overlay(RoundedRectangle(cornerRadius: 23).strokeBorder(Color.lnRule))
+        // A tap anywhere on the field, including a wrapped prompt, starts the search.
+        .contentShape(Rectangle())
+        .onTapGesture { searchFocused = true }
     }
 
     /// Move to, as a submenu: one hold and a pick, no dialog.
@@ -822,41 +832,20 @@ struct NotebookView: View {
         .padding(.bottom, 12)
     }
 
+    /// Notebooks opens the shelf: every notebook as a book, The Year in Lines, New notebook, bringing poems in
+    /// and the Wastebasket. One tap, one place.
     private var notebooksMenu: some View {
-        Menu {
-            Button {
-                currentID = ""
-            } label: {
-                if current == nil { Label("All poems", systemImage: "checkmark") } else { Text("All poems") }
-            }
-            ForEach(notebooks) { nb in
-                Button {
-                    currentID = nb.id.uuidString
-                } label: {
-                    if current?.id == nb.id { Label(nb.name, systemImage: "checkmark") } else { Text(nb.name) }
-                }
-            }
-            Divider()
-            Button("All notebooks") { showShelf = true }
-            Button("New notebook\u{2026}") { createNotebook(moving: nil) }
-            Divider()
-            Picker("Cards show", selection: $cardDensity) {
-                Text("Titles only").tag(0)
-                Text("First line").tag(1)
-                Text("First two lines").tag(2)
-            }
-            Divider()
-            Button("The Year in Lines") { showAnthology = true }
-                .accessibilityIdentifier("yearInPoems")
-            Button("Add poems from files\u{2026}") { importingFiles = true }
-                .accessibilityIdentifier("addFromFiles")
-            Button("Wastebasket") { showWastebasket = true }
-                .accessibilityIdentifier("wastebasket")
-        } label: {
-            // A word, not an icon: the iOS 26 toolbar shows a Label's icon alone.
-            Text("Notebooks")
+        Button("Notebooks") { showShelf = true }
+            .accessibilityIdentifier("notebooksMenu")
+    }
+
+    /// How much of each poem the cards show, chosen from the page's title.
+    @ViewBuilder private var densityMenu: some View {
+        Picker("Cards show", selection: $cardDensity) {
+            Text("Titles only").tag(0)
+            Text("First line").tag(1)
+            Text("First two lines").tag(2)
         }
-        .accessibilityIdentifier("notebooksMenu")
     }
 
     /// New notebook opens one sheet for its name, description and cover. Cancel takes the notebook away.
@@ -1121,6 +1110,8 @@ struct NotebookShelf: View {
     let onNew: () -> Void
     var onYear: () -> Void = {}
     var onNewPoemIn: (String) -> Void = { _ in }
+    var onAddFiles: () -> Void = {}
+    var onWastebasket: () -> Void = {}
     static let newPoemToken = "lineation:new-poem"
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -1191,12 +1182,37 @@ struct NotebookShelf: View {
                     .accessibilityIdentifier("shelfNewNotebook")
                 }
                 .padding(20)
+                // The shelf's other two tools, as plain rows under the books.
+                VStack(spacing: 0) {
+                    shelfRow("Add poems from files\u{2026}", id: "addFromFiles", action: onAddFiles)
+                    Divider().padding(.leading, 16)
+                    shelfRow("Wastebasket", id: "wastebasket", action: onWastebasket)
+                }
+                .background(RoundedRectangle(cornerRadius: Radius.card).fill(Color.lnSurface))
+                .padding(.horizontal, 20)
+                .padding(.bottom, 20)
             }
             .background(Color.lnGround)
             .navigationTitle("Notebooks")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
         }
+    }
+
+    private func shelfRow(_ title: String, id: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack {
+                Text(title).foregroundStyle(Color.lnText)
+                Spacer()
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color.lnSecondary)
+                    .accessibilityHidden(true)
+            }
+            .padding(.horizontal, 16)
+            .frame(minHeight: 48)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(id)
     }
 
     /// The Year in Lines, as a book on the shelf.
@@ -1219,7 +1235,8 @@ struct NotebookShelf: View {
             }
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("The Year in Lines, a small book of this year's poems")
+        .accessibilityLabel("The Year in Lines")
+        .accessibilityHint("A small book of this year's poems")
         .accessibilityIdentifier("shelfYear")
     }
 
@@ -1262,7 +1279,8 @@ struct NotebookShelf: View {
             }
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(title), \(count == 1 ? "1 poem" : "\(count) poems")\(blurb.isEmpty ? "" : ", \(blurb)")")
+        .accessibilityLabel(title)
+        .accessibilityValue("\(count == 1 ? "1 poem" : "\(count) poems")\(blurb.isEmpty ? "" : ", \(blurb)")")
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

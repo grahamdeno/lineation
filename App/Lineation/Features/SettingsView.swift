@@ -11,6 +11,8 @@ struct SettingsView: View {
     @AppStorage("stanzaOrnament") private var ornament = StanzaOrnament.space.rawValue
     @AppStorage("writerName") private var writerName = ""
     @AppStorage("readingVoice") private var readingVoice = ""
+    @State private var voices: [AVSpeechSynthesisVoice] = []
+    @State private var onlyBasic = false
     @ObservedObject private var overrides = SyllableOverrides.shared
     @State private var shareItem: ShareItem?
     @State private var showUnlock = false
@@ -60,9 +62,8 @@ struct SettingsView: View {
                     // Listen reads with this voice. Every voice runs on this iPhone.
                     Picker("Reading voice", selection: $readingVoice) {
                         Text("Best available").tag("")
-                        ForEach(PoemVoice.englishVoices(), id: \.identifier) { v in
-                            Text(v.name + (v.quality == .premium ? " (Premium)" : v.quality == .enhanced ? " (Enhanced)" : ""))
-                                .tag(v.identifier)
+                        ForEach(voices, id: \.identifier) { v in
+                            Text(PoemVoice.label(v)).tag(v.identifier)
                         }
                     }
                     LabeledContent("Name on the page") {
@@ -73,9 +74,7 @@ struct SettingsView: View {
                 } header: {
                     Text("The page").foregroundStyle(Color.lnSecondary)
                 } footer: {
-                    Text(PoemVoice.onlyBasicVoices
-                         ? "The stanza mark shows when reading and on pressed pages. For a more natural reading voice, download an Enhanced or Premium voice in the Settings app: Accessibility, Read & Speak, Voices."
-                         : "The stanza mark shows when reading and on pressed pages.").foregroundStyle(Color.lnSecondary)
+                    Text("The stanza mark shows when reading and on pressed pages." + (onlyBasic ? " " + PoemVoice.voiceHint : "")).foregroundStyle(Color.lnSecondary)
                 }
 
                 Section {
@@ -113,6 +112,9 @@ struct SettingsView: View {
             }
             .scrollContentBackground(.hidden)
             .background(Color.lnGround)
+            .onAppear(perform: loadVoices)
+            // A voice downloaded while Lineation is open shows up at once.
+            .onReceive(NotificationCenter.default.publisher(for: AVSpeechSynthesizer.availableVoicesDidChangeNotification)) { _ in loadVoices() }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
@@ -152,6 +154,13 @@ struct SettingsView: View {
                 }
             }
         }
+    }
+
+    private func loadVoices() {
+        voices = PoemVoice.englishVoices()
+        onlyBasic = !voices.contains { $0.quality != .default }
+        // A chosen voice that was since deleted falls back to the best available.
+        if !readingVoice.isEmpty && !voices.contains(where: { $0.identifier == readingVoice }) { readingVoice = "" }
     }
 
     private var exportPage: some View {

@@ -109,8 +109,8 @@ struct ReadingView: View {
     private var bottomBar: some View {
         VStack(spacing: 6) {
             // Only the basic voices on this iPhone: say where a natural one comes from, once it has been heard.
-            if !lineByLine && voice.heardOnce && PoemVoice.onlyBasicVoices {
-                Text("For a more natural voice, download an Enhanced or Premium English voice in the Settings app: Accessibility, Read & Speak, Voices. Then choose it in Lineation\u{2019}s Settings.")
+            if !lineByLine && voice.heardOnce && !voice.speaking && PoemVoice.onlyBasicVoices {
+                Text(PoemVoice.voiceHint)
                     .font(.footnote)
                     .foregroundStyle(Color.lnSecondary)
                     .multilineTextAlignment(.center)
@@ -231,25 +231,39 @@ final class PoemVoice: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
         utterances.forEach { synth.speak($0) }
     }
 
-    /// The most natural voice on this iPhone: the one chosen in Settings, else the best English voice installed
-    /// (Premium, then Enhanced, then the built-in one). All of them run on the phone.
+    /// The most natural voice on this iPhone: the one chosen in Settings, else the best Premium or Enhanced
+    /// English voice installed, else the system's own voice for the language. All of them run on the phone.
     static func bestVoice() -> AVSpeechSynthesisVoice? {
-        if let id = UserDefaults.standard.string(forKey: "readingVoice"), let v = AVSpeechSynthesisVoice(identifier: id) {
-            return v
+        if let id = UserDefaults.standard.string(forKey: "readingVoice"), !id.isEmpty,
+           let v = AVSpeechSynthesisVoice(identifier: id) { return v }
+        let code = AVSpeechSynthesisVoice.currentLanguageCode()
+        let region = code.hasPrefix("en") ? code : "en-US"
+        let better = englishVoices().filter { $0.quality != .default }
+        if let top = better.first {
+            return better.first { $0.quality == top.quality && $0.language == region } ?? top
         }
-        let region = Locale.current.identifier.replacingOccurrences(of: "_", with: "-")
-        let english = AVSpeechSynthesisVoice.speechVoices().filter { $0.language.hasPrefix("en") && !$0.voiceTraits.contains(.isNoveltyVoice) }
-        let ranked = english.sorted { a, b in
-            if a.quality != b.quality { return a.quality.rawValue > b.quality.rawValue }
-            return (a.language == region ? 0 : 1) < (b.language == region ? 0 : 1)
-        }
-        return ranked.first ?? AVSpeechSynthesisVoice(language: "en-US")
+        return AVSpeechSynthesisVoice(language: region) ?? AVSpeechSynthesisVoice(language: "en-US")
     }
 
     /// English voices on this iPhone, best first, for the choice in Settings.
     static func englishVoices() -> [AVSpeechSynthesisVoice] {
         AVSpeechSynthesisVoice.speechVoices().filter { $0.language.hasPrefix("en") && !$0.voiceTraits.contains(.isNoveltyVoice) }
             .sorted { $0.quality.rawValue != $1.quality.rawValue ? $0.quality.rawValue > $1.quality.rawValue : $0.name < $1.name }
+    }
+
+    /// Where the iPhone keeps its voices, by the name this version of iOS uses.
+    static var voiceHint: String {
+        let page: String
+        if #available(iOS 26, *) { page = "Read & Speak" } else { page = "Spoken Content" }
+        return "For a more natural voice, download an Enhanced or Premium English voice in the Settings app: Accessibility, \(page), Voices. Lineation will use it."
+    }
+
+    /// A label for the voice list: its name, where its English is from, and its quality.
+    static func label(_ v: AVSpeechSynthesisVoice) -> String {
+        let regionCode = Locale(identifier: v.language).region?.identifier ?? ""
+        let region = Locale.current.localizedString(forRegionCode: regionCode) ?? v.language
+        let quality = v.quality == .premium ? " (Premium)" : v.quality == .enhanced ? " (Enhanced)" : ""
+        return "\(v.name) \u{00B7} \(region)\(quality)"
     }
 
     /// True when only the basic built-in voices are installed: the app suggests downloading a better one.
@@ -259,9 +273,13 @@ final class PoemVoice: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
 
     /// A stanza as speech: a short breath at each line end, a little longer where the line ends a sentence.
     /// The poem's words are escaped, so they are only ever read, never taken as markup.
-    static func utterance(for stanza: [String]) -> AVSpeechUtterance {
-        func esc(_ t: String) -> String {
-            t.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
+    nonisolated static func ssml(for stanza: [String]) -> String {
+        func esc(_ raw: String) -> String {
+            // Characters XML can't hold (pasted control characters) are dropped first.
+            let t = String(String.UnicodeScalarView(raw.unicodeScalars.filter {
+                $0 == "\t" || ($0.value >= 0x20 && $0.value != 0xFFFE && $0.value != 0xFFFF)
+            }))
+            return t.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
              .replacingOccurrences(of: ">", with: "&gt;").replacingOccurrences(of: "\"", with: "&quot;")
              .replacingOccurrences(of: "'", with: "&apos;")
         }
@@ -273,8 +291,12 @@ final class PoemVoice: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
                 body += ends ? "<break time=\"450ms\"/> " : "<break time=\"220ms\"/> "
             }
         }
-        return AVSpeechUtterance(ssmlRepresentation: "<speak>\(body)</speak>")
-            ?? AVSpeechUtterance(string: stanza.joined(separator: "\n"))
+        // With markup the pace comes from the markup: an utterance's rate is ignored for SSML.
+        return "<speak><prosody rate=\"92%\">\(body)</prosody></speak>"
+    }
+
+    static func utterance(for stanza: [String]) -> AVSpeechUtterance {
+        AVSpeechUtterance(ssmlRepresentation: ssml(for: stanza)) ?? AVSpeechUtterance(string: stanza.joined(separator: "\n"))
     }
 
     func stop() {
