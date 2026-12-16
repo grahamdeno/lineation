@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftData
 import SwiftUI
 import UniformTypeIdentifiers
@@ -9,6 +10,7 @@ struct SettingsView: View {
     @AppStorage("morningLinesOn") private var morningLinesOn = true
     @AppStorage("stanzaOrnament") private var ornament = StanzaOrnament.space.rawValue
     @AppStorage("writerName") private var writerName = ""
+    @AppStorage("readingVoice") private var readingVoice = ""
     @ObservedObject private var overrides = SyllableOverrides.shared
     @State private var shareItem: ShareItem?
     @State private var showUnlock = false
@@ -55,6 +57,14 @@ struct SettingsView: View {
                     Picker("Between stanzas", selection: $ornament) {
                         ForEach(StanzaOrnament.allCases) { o in Text(o.title).tag(o.rawValue) }
                     }
+                    // Listen reads with this voice. Every voice runs on this iPhone.
+                    Picker("Reading voice", selection: $readingVoice) {
+                        Text("Best available").tag("")
+                        ForEach(PoemVoice.englishVoices(), id: \.identifier) { v in
+                            Text(v.name + (v.quality == .premium ? " (Premium)" : v.quality == .enhanced ? " (Enhanced)" : ""))
+                                .tag(v.identifier)
+                        }
+                    }
                     LabeledContent("Name on the page") {
                         TextField("Name on the page", text: $writerName, prompt: Text("Your name").foregroundStyle(Color.lnSecondary))
                             .textContentType(.name)
@@ -63,7 +73,9 @@ struct SettingsView: View {
                 } header: {
                     Text("The page").foregroundStyle(Color.lnSecondary)
                 } footer: {
-                    Text("The stanza mark shows when reading and on pressed pages.").foregroundStyle(Color.lnSecondary)
+                    Text(PoemVoice.onlyBasicVoices
+                         ? "The stanza mark shows when reading and on pressed pages. For a more natural reading voice, download an Enhanced or Premium voice in the Settings app: Accessibility, Read & Speak, Voices."
+                         : "The stanza mark shows when reading and on pressed pages.").foregroundStyle(Color.lnSecondary)
                 }
 
                 Section {
