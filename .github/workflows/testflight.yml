@@ -75,6 +75,10 @@ jobs:
           # The archive is built unsigned; export re-signs it for the App Store.
           APP="$RUNNER_TEMP/Lineation.xcarchive/Products/Applications/Lineation.app"
           find "$APP" -depth \( -name "*.framework" -o -name "*.dylib" \) -print -exec codesign --force --sign - {} \;
+          # The widget extension (build 1016) is signed before the app that holds it.
+          if [ -d "$APP/PlugIns" ]; then
+            find "$APP/PlugIns" -depth -name "*.appex" -print -exec codesign --force --sign - --generate-entitlement-der {} \;
+          fi
           codesign --force --sign - --generate-entitlement-der "$APP"
 
       - name: Export and upload

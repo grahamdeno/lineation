@@ -135,12 +135,17 @@ struct PoemTextView: UIViewRepresentable {
         var lastMarginUndo: UUID?
         var lastFlash: UUID?
         private var lastOffset: CGFloat = 0
-        private var lastWord: String?
+        private var lastWord: NSRange?
+        private var lastBoundsHeight: CGFloat = 0
 
         func scrollViewDidScroll(_ sv: UIScrollView) {
             let y = sv.contentOffset.y
-            defer { lastOffset = y }
+            let h = sv.bounds.height
+            defer { lastOffset = y; lastBoundsHeight = h }
             guard sv.isDragging || sv.isDecelerating else { return }
+            // A short poem never hides the bar, and a change of height (the bar itself moving) is not a scroll.
+            guard sv.contentSize.height > h + 80, abs(h - lastBoundsHeight) < 1 else { return }
+            if UIAccessibility.isSwitchControlRunning { return }
             if y <= 4 { parent.onScrollDown(false); return }
             if y - lastOffset > 6 { parent.onScrollDown(true) } else if lastOffset - y > 6 { parent.onScrollDown(false) }
         }
@@ -236,7 +241,7 @@ struct PoemTextView: UIViewRepresentable {
             if !applyingExternal, parent.text != tv.text {
                 // Return three times at the very end: a new poem may be starting.
                 if tv.text.hasSuffix("\n\n\n"), tv.selectedRange.location == (tv.text as NSString).length,
-                   !parent.text.hasSuffix("\n\n\n") {
+                   !parent.text.hasSuffix("\n\n\n"), !PoemText.isBlank(tv.text) {
                     parent.onTripleReturn()
                 }
                 parent.text = tv.text
@@ -260,10 +265,15 @@ struct PoemTextView: UIViewRepresentable {
                PoemUITextView.stanzaRange(in: p.text, at: p.selectedRange.location)?.location != p.focusedStanza?.location {
                 p.applyStyle()
             }
-            if parent.followWords, let p = tv as? PoemUITextView, let w = p.wordAtSelection(), w.0 != lastWord {
-                lastWord = w.0
+            if !parent.followWords { lastWord = nil }
+            if parent.followWords, let p = tv as? PoemUITextView, let w = p.wordAtSelection(), w.1 != lastWord {
+                lastWord = w.1
                 let found = w
-                DispatchQueue.main.async { [weak self] in self?.parent.onWordAtCursor(found.0, found.1) }
+                DispatchQueue.main.async { [weak self] in
+                    // Only while the sheet is still open (not after Replace closed it).
+                    guard let self, self.parent.followWords else { return }
+                    self.parent.onWordAtCursor(found.0, found.1)
+                }
             }
             let r = tv.selectedRange
             DispatchQueue.main.async { [weak self] in
@@ -466,13 +476,14 @@ final class PoemUITextView: UITextView {
         guard r.location + r.length <= textStorage.length else { return }
         let para = ((textStorage.attribute(.paragraphStyle, at: min(r.location, max(0, textStorage.length - 1)), effectiveRange: nil)
                      as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle) ?? NSMutableParagraphStyle()
-        para.paragraphSpacingBefore = poemFont.lineHeight * 0.9
-        let range = r.length > 0 ? r : NSRange(location: r.location, length: min(1, textStorage.length - r.location))
-        if range.length > 0 {
-            UIView.animate(withDuration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.15) {
-                self.textStorage.addAttribute(.paragraphStyle, value: para, range: range)
-            }
+        // The line lands after the target when moving down, before it when moving up: the gap opens there.
+        if let from = dragFrom, target > from {
+            para.paragraphSpacing = poemFont.lineHeight * 0.9
+        } else {
+            para.paragraphSpacingBefore = poemFont.lineHeight * 0.9
         }
+        let range = r.length > 0 ? r : NSRange(location: r.location, length: min(1, textStorage.length - r.location))
+        if range.length > 0 { textStorage.addAttribute(.paragraphStyle, value: para, range: range) }
     }
 
     /// A line put back from the Margin arrives: a band of highlight drifts up into its place and fades.
@@ -558,12 +569,10 @@ final class PoemUITextView: UITextView {
             size = Self.defaultPoemSize
             scaled = true
         }
-        if display.sans {
-            let base = UIFont.systemFont(ofSize: size)
-            return scaled ? UIFontMetrics(forTextStyle: .body).scaledFont(for: base) : base
-        }
         let wanted = scaled ? UIFontMetrics(forTextStyle: .body).scaledValue(for: size) : size
-        return Fonts.newsreader(wordsFit(wanted))
+        // At the accessibility sizes, small enough that no word breaks across rows.
+        let fitted = traitCollection.preferredContentSizeCategory.isAccessibilityCategory ? wordsFit(wanted) : wanted
+        return display.sans ? UIFont.systemFont(ofSize: fitted) : Fonts.newsreader(fitted)
     }
 
     /// The size, made smaller only if a single word would otherwise be wider than the line and break in two.
@@ -578,10 +587,13 @@ final class PoemUITextView: UITextView {
     }
 
     private func measureWordsFit(_ size: CGFloat) -> CGFloat {
+        // A wrapped row starts at the hanging indent, so a word must fit in the narrower width.
         let avail = bounds.width - textContainerInset.left - textContainerInset.right - textContainer.lineFragmentPadding * 2
+            - min(size * 1.2, 28)
         guard avail > 40, !text.isEmpty else { return size }
         let font = display.sans ? UIFont.systemFont(ofSize: size) : Fonts.newsreader(size)
-        let widest = text.split(whereSeparator: { $0 == " " || $0 == "\n" })
+        // Very long runs (a pasted web address) are left to wrap rather than shrinking the whole poem.
+        let widest = text.split(whereSeparator: { $0 == " " || $0 == "\n" }).filter { $0.count <= 20 }
             .map { (String($0) as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
         guard widest > avail else { return size }
         return max(12, floor(size * avail / widest * 0.97))

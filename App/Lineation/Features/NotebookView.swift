@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 
 struct NotebookView: View {
     enum StartAction: Equatable { case newPoem, example }
+    @MainActor static var resumeChecked = false
 
     enum Filter: String, CaseIterable, Identifiable {
         case all = "All", pressed = "Pressed", kept = "Margin lines"
@@ -26,6 +27,7 @@ struct NotebookView: View {
     @State private var importingFiles = false
     @State private var pendingImport: [(title: String, body: String)] = []
     @State private var importDate = Date.now
+    @State private var importSkipped = 0
     @FocusState private var searchFocused: Bool
     @Environment(\.dynamicTypeSize) private var typeSize
     @AppStorage("morningLinesOn") private var morningLinesOn = true
@@ -181,10 +183,9 @@ struct NotebookView: View {
                     toast = Toast(message: "No text could be read from those files.", actionTitle: "OK") {}
                 } else {
                     importDate = .now
-                    pendingImport = found
-                    if skipped > 0 {
-                        toast = Toast(message: "\(skipped) \(skipped == 1 ? "file" : "files") couldn\u{2019}t be read.", actionTitle: "OK") {}
-                    }
+                    importSkipped = skipped
+                    // Let the file picker finish closing before the review sheet opens.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { pendingImport = found }
                 }
             }
             .sheet(isPresented: Binding(get: { !pendingImport.isEmpty }, set: { if !$0 { pendingImport = [] } })) {
@@ -220,10 +221,14 @@ struct NotebookView: View {
             .onChange(of: capture.pending) { handleCapture() }
             .onAppear {
                 handleCapture()
-                // Opened again soon after leaving mid-poem: straight back to that poem.
-                if capture.pending == nil, path.isEmpty, let id = ResumePoem.take(),
-                   let poem = poems.first(where: { $0.id == id }) {
-                    path = [poem]
+                // Opened again soon after leaving mid-poem: straight back to that poem. Checked once per launch,
+                // and the record is always taken, so it can never reopen a poem the writer has just left.
+                if !Self.resumeChecked {
+                    Self.resumeChecked = true
+                    let id = ResumePoem.take()
+                    if capture.pending == nil, path.isEmpty, let id, let poem = poems.first(where: { $0.id == id }) {
+                        path = [poem]
+                    }
                 }
                 Wastebasket.purge(in: context)
                 removeUnnamedNotebooks()
@@ -617,7 +622,9 @@ struct NotebookView: View {
                             poem.notebook = current
                         }
                         pendingImport = []
-                        toast = Toast(message: n == 1 ? "Added 1 poem" : "Added \(n) poems", actionTitle: "OK") {}
+                        let skipped = importSkipped == 0 ? ""
+                            : ". \(importSkipped) \(importSkipped == 1 ? "file" : "files") couldn\u{2019}t be read"
+                        toast = Toast(message: (n == 1 ? "Added 1 poem" : "Added \(n) poems") + skipped, actionTitle: "OK") {}
                     }
                 }
             }
@@ -1077,21 +1084,25 @@ struct NotebookShelf: View {
                 // Drag New poem onto a notebook to start a poem there (or hold a notebook: New poem here).
                 if !notebooks.isEmpty {
                 HStack(spacing: 10) {
-                    Text("New poem")
-                        .font(.headline)
-                        .foregroundStyle(Color.lnOnAccent)
-                        .padding(.horizontal, 20)
-                        .frame(minHeight: 46)
-                        .background(Capsule().fill(Color.lnAccentFill))
-                        .draggable(Self.newPoemToken)
-                        .accessibilityHint("Drag onto a notebook to start a poem there")
+                    // Tap: a new poem in the notebook that's open. Drag onto a book: a new poem in that notebook.
+                    Button { onNewPoemIn(currentID) } label: {
+                        Text("New poem")
+                            .font(.headline)
+                            .foregroundStyle(Color.lnOnAccent)
+                            .padding(.horizontal, 20)
+                            .frame(minHeight: 46)
+                            .background(Capsule().fill(Color.lnAccentFill))
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .draggable(Self.newPoemToken)
+                    .accessibilityHint("Starts a poem here. To start one in another notebook, hold that notebook and choose New poem here.")
                     Text("Drag onto a notebook")
                         .font(.footnote)
                         .foregroundStyle(Color.lnSecondary)
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 12)
-                .accessibilityElement(children: .combine)
                 }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: typeSize.isAccessibilitySize ? 260 : 150), spacing: 16)],
                           spacing: 20) {

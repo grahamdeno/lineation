@@ -1,5 +1,6 @@
 import SwiftData
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct PressRequest: Identifiable {
     let id = UUID()
@@ -39,6 +40,9 @@ struct EditorView: View {
     @State private var newPoemOffer: Toast?
     /// A margin line was just dropped into the poem.
     @State private var dropping = false
+    /// The margin line being dragged, by its place in the Margin.
+    @State private var draggedMargin: (index: Int, line: String)?
+    @Environment(\.undoManager) private var undoManager
     @Environment(\.scenePhase) private var scenePhase
     /// The body right after the paste, so any later change withdraws the offer.
     @State private var titleOfferBody: String?
@@ -234,11 +238,9 @@ struct EditorView: View {
             // A margin line dragged into the poem has left the Margin.
             if dropping {
                 dropping = false
-                for (i, line) in poem.ghostLines.enumerated().reversed()
-                where new.contains(line) && !old.contains(line) {
-                    poem.ghostLines.remove(at: i)
-                }
+                landDroppedMarginLine(old: old, new: new)
             }
+            if newPoemOffer != nil { newPoemOffer = nil }
             if PoemText.isBlank(old), PoemText.isBlank(poem.title), new.contains("\n") {
                 let p = PoemImport.poem(pasted: new)
                 if !p.title.isEmpty, !p.body.isEmpty { offerTitle(p.title) }
@@ -304,6 +306,8 @@ struct EditorView: View {
         // Left mid-poem: reopening Lineation within five minutes comes back here.
         .onChange(of: scenePhase) {
             if scenePhase == .background { ResumePoem.leftOpen(poem.id) }
+            // Back in the app with the poem still open: nothing to resume.
+            if scenePhase == .active { ResumePoem.clear() }
         }
         .onDisappear {
             if gutterTipShown { gutterTipSeen = true }
@@ -552,7 +556,10 @@ struct EditorView: View {
                             HangingText([line], style: .callout, italic: true)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 // Drag a margin line to the exact place in the poem where it belongs.
-                                .onDrag { NSItemProvider(object: (line + "\n") as NSString) }
+                                .onDrag {
+                                    draggedMargin = (i, line)
+                                    return Self.inAppText(line + "\n")
+                                }
                             HStack(spacing: 12) {
                                 Button("Put back") { putBack(i) }
                                     .accessibilityHidden(voiceOver)
@@ -794,6 +801,46 @@ struct EditorView: View {
 
     /// Rhymes for the word at the cursor. A word with no stress (the, a, of) has no useful rhymes, so the
     /// line's last word is looked up instead.
+    /// Text that can be dragged only within Lineation: never to another app or device.
+    static func inAppText(_ text: String) -> NSItemProvider {
+        let p = NSItemProvider()
+        p.registerDataRepresentation(forTypeIdentifier: UTType.utf8PlainText.identifier, visibility: .ownProcess) { done in
+            done(Data(text.utf8), nil)
+            return nil
+        }
+        return p
+    }
+
+    /// A margin line dropped into the poem leaves the Margin: exactly that line, with its own Undo, and on a row of
+    /// its own (a drop in the middle of a line starts a new line for it).
+    private func landDroppedMarginLine(old: String, new: String) {
+        guard let d = draggedMargin else { return }
+        draggedMargin = nil
+        let lines = new.components(separatedBy: "\n")
+        let before = old.components(separatedBy: "\n").filter { $0 == d.line }.count
+        let landed = lines.filter { $0 == d.line }.count > before
+        if !landed, new.count > old.count, let r = new.range(of: d.line), new.count - old.count >= d.line.count {
+            // Dropped mid-line: give it its own row.
+            var fixed = new
+            if r.lowerBound > fixed.startIndex, fixed[fixed.index(before: r.lowerBound)] != "\n" {
+                fixed.insert("\n", at: r.lowerBound)
+            }
+            poem.body = fixed
+        } else if !landed {
+            return
+        }
+        guard poem.ghostLines.indices.contains(d.index), poem.ghostLines[d.index] == d.line else { return }
+        poem.ghostLines.remove(at: d.index)
+        let p = poem
+        let line = d.line, index = d.index
+        // Undo puts the line back in the Margin; a second undo takes it out of the poem. Nothing is lost.
+        undoManager?.registerUndo(withTarget: p) { target in
+            target.ghostLines.insert(line, at: min(index, target.ghostLines.count))
+        }
+        flash = LineFlash(range: ((poem.body as NSString).range(of: line)))
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+    }
+
     /// Return three times at the end: the poem may be done and a new one starting.
     private func offerNewPoem() {
         newPoemOffer = Toast(message: "Start a new poem here?", actionTitle: "New poem") {
