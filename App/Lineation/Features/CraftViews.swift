@@ -191,6 +191,11 @@ struct ScansionView: View {
                     Text("/ stressed   x unstressed   \u{00B7} either (one-syllable words). Stress comes from a pronouncing dictionary and is an estimate.")
                         .font(.footnote)
                         .foregroundStyle(Color.lnSecondary)
+                    if rhyme.shared.isEmpty {
+                        Text("No two lines share a rhyme, so there are no rhyme letters.")
+                            .font(.footnote)
+                            .foregroundStyle(Color.lnSecondary)
+                    }
                 }
                 .listRowBackground(Color.lnSurface)
 
@@ -199,18 +204,24 @@ struct ScansionView: View {
                         let s = scanned[i]
                         let n = Syllables.count(line: line, overrides: overrides)
                         VStack(alignment: .leading, spacing: 6) {
-                            HStack(alignment: .firstTextBaseline) {
-                                Text("\(i + 1)").font(.caption.monospacedDigit()).foregroundStyle(Color.lnSecondary)
-                                Text(line).font(.poem(.body)).foregroundStyle(Color.lnText)
-                            }
-                            HStack(spacing: 12) {
-                                Text(Scansion.marks(s.beats)).font(.system(.footnote, design: .monospaced))
-                                    .foregroundStyle(Color.lnText)
+                            HStack {
+                                Text("Line \(i + 1) \u{00B7} about \(n) syllables").font(.footnote).foregroundStyle(Color.lnSecondary)
                                 Spacer(minLength: 0)
-                                Text("\(n)").font(.footnote.monospacedDigit()).foregroundStyle(Color.lnSecondary)
-                                if let l = rhyme.letters[safe: i], !l.isEmpty {
-                                    Text(l).font(.footnote.weight(rhyme.shared.contains(l) ? .bold : .regular))
+                                // A rhyme letter only where two lines share it; an unrhymed poem shows none.
+                                if let l = rhyme.letters[safe: i], !l.isEmpty, rhyme.shared.contains(l) {
+                                    Text("rhyme \(l)").font(.footnote.weight(.bold))
                                         .foregroundStyle(Color.lnSecondary)
+                                }
+                            }
+                            // Each mark sits over the syllables of its own word.
+                            FlowLayout(spacing: 8) {
+                                ForEach(Array(Scansion.wordBeats(for: line, overrides: overrides).enumerated()), id: \.offset) { _, w in
+                                    VStack(spacing: 0) {
+                                        Text(Scansion.marks(w.beats))
+                                            .font(.system(.caption, design: .monospaced).weight(.semibold))
+                                            .foregroundStyle(Color.lnAccent)
+                                        Text(w.word).font(.poem(.body)).foregroundStyle(Color.lnInk)
+                                    }
                                 }
                             }
                             if meter != nil, !s.breaks.isEmpty {
@@ -329,14 +340,19 @@ struct FormGuideView: View {
 
                 ForEach(Array(form.stanzas.enumerated()), id: \.offset) { s, size in
                     let start = form.stanzas.prefix(s).reduce(0, +)
-                    Section(header: SectionLabel("Stanza \(s + 1)")) {
+                    Section(header: HStack {
+                        SectionLabel("Stanza \(s + 1)")
+                        Spacer()
+                        // The right-hand column, labelled once, so "A 10" isn't read as the line's own count.
+                        if s == 0 { SectionLabel(scheme == nil ? "syllables asked" : "rhyme \u{00B7} syllables asked") }
+                    }) {
                         ForEach(0..<size, id: \.self) { j in
                             let i = start + j
                             HStack(alignment: .firstTextBaseline, spacing: 10) {
                                 Text("\(i + 1)").font(.caption.monospacedDigit()).foregroundStyle(Color.lnSecondary)
                                     .frame(minWidth: 20, alignment: .trailing)
                                 if let line = current[safe: i], !PoemText.isBlank(line) {
-                                    Text(line).font(.poem(.callout)).foregroundStyle(Color.lnText)
+                                    HangingText([line], style: .callout)
                                 } else {
                                     Text(slotHint(i)).font(.poem(.callout, italic: true)).foregroundStyle(Color.lnSecondary)
                                 }

@@ -64,6 +64,7 @@ struct RootView: View {
     @State private var startAction: NotebookView.StartAction?
     @ObservedObject private var capture = QuickCapture.shared
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.modelContext) private var context
 
     init() {
         let d = UserDefaults.standard
@@ -75,7 +76,14 @@ struct RootView: View {
     var body: some View {
         NotebookView(startAction: $startAction)
             // The lock (off unless the writer turns it on) covers everything, sheets included.
-            .onAppear { AppLock.shared.launched() }
+            .onAppear {
+                // A line written on the lock page becomes a new poem; nothing is shown before unlocking.
+                AppLock.shared.saveQuickLine = { text in
+                    context.insert(Poem(body: String(text.prefix(2_000))))
+                    try? context.save()
+                }
+                AppLock.shared.launched()
+            }
             .onChange(of: scenePhase) { AppLock.shared.phaseChanged(to: scenePhase) }
             .onReceive(capture.$pending.compactMap { $0 }) { _ in
                 // Starting a poem from a shortcut means the person already knows the app: skip the welcome.

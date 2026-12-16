@@ -187,7 +187,7 @@ struct SettingsView: View {
                 Button("Courier Prime typeface (SIL Open Font License)") { license = LicenseText(title: "Courier Prime", file: "CourierPrime-OFL") }
                 Button("CMU Pronouncing Dictionary") { license = LicenseText(title: "CMU Pronouncing Dictionary", file: "CMUdict-LICENSE") }
             } footer: {
-                Text("Syllables, stress and rhymes come from the Carnegie Mellon University Pronouncing Dictionary, stored on this iPhone.").foregroundStyle(Color.lnSecondary)
+                Text("Syllables, stress and rhymes come from the Carnegie Mellon University Pronouncing Dictionary, stored on this iPhone. Every line in Today\u{2019}s line comes with the app and is public domain in the United States and wherever copyright runs 70 years after death: published before 1931, by writers (and any translator) who died more than 70 years ago.").foregroundStyle(Color.lnSecondary)
             }
         }
         .scrollContentBackground(.hidden)

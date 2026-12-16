@@ -98,6 +98,17 @@ enum Scansion {
         return out
     }
 
+    /// The line's words, each with its own beats, so marks can sit over the syllables they belong to.
+    static func wordBeats(for line: String, pronouncer: Pronouncer = .shared, overrides: [String: Int] = [:]) -> [(word: String, beats: [Beat])] {
+        Syllables.words(in: line.replacingOccurrences(of: Breath.mark, with: " ")).map { word in
+            if overrides[Syllables.normalize(word)] == nil, let s = pronouncer.stresses(word), !s.isEmpty {
+                return (word, s.count == 1 ? [.either] : s.map { $0 == 0 ? .unstressed : .stressed })
+            }
+            let n = Syllables.count(word: word, overrides: overrides)
+            return (word, Array(repeating: Beat.either, count: max(1, n)))
+        }
+    }
+
     /// Positions where `beats` goes against `meter`, starting the pattern at the first syllable.
     static func mismatches(_ beats: [Beat], _ meter: Meter) -> [Int] {
         beats.enumerated().compactMap { i, b in

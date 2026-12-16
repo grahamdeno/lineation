@@ -58,6 +58,7 @@ Newest first. Refined decisions only, never Graham's own words. The full history
 
 | Date | Decision | Why |
 |---|---|---|
+| 2026-12-16 | The rest of the second review (canvas "Lineation: the rest of the review", pages 11 to 20) approved for 1.0 as epic 6h, build 1015, including the three rule changes: plum filled buttons in both modes, system share and search symbols beside words, and writing one new line from the lock page | Graham's go to build all the latest mockup enhancements and take them to TestFlight |
 | 2026-12-16 | Second fresh-eyes review (docs/audit/fable-design-review-2.md): its top 10 approved for 1.0 as epic 6g, build 1014, Opus deciding each open call (listed in 6g). The rest of the review is mocked up next, item by item | Graham's go to implement everything and take it to TestFlight |
 | 2026-12-14 | Face ID lock (6f) added to 1.0 for build 1013, with the gutter gestures switched on (the design that passed the diagnosis) | Graham approved the story as read back |
 | 2026-12-12 | Build 1011 without the card-to-poem zoom (I9) and with gutter gestures off by default; both to a later round | Both kept taps in the poem from focusing it in UI tests; Graham agreed to drop the zoom 2026-12-12 13:29 |
@@ -345,6 +346,34 @@ paper is removed.
 whole-card taps on top cards, reopening the last poem within five minutes, and the remaining review items, which are
 mocked up next.
 **Steps:** Opus builds (2026-12-16), Fable reviews the diff, test build 1014, Graham checks on his phone.
+
+### 6h. Epic: Award review, round two: everything else (1.0, approved 2026-12-16)
+Source: docs/audit/fable-design-review-2.md outside its top 10; mockups in the canvas "Lineation: the rest of the review".
+- **Reading:** a short poem sits a little above the middle; one word switches mode; line by line shows one line large
+  with the next faint, Back and Next line only, fading between lines; **Listen** reads the poem with the on-device
+  voice, pausing at line and stanza breaks.
+- **Notebooks:** the open notebook shows a small book and its description, with Edit beside it (Delete lives in the
+  edit sheet); poems group by when they were first written, with This week first; the shelf has The Year in Lines as
+  a book, a dashed New notebook book, and New poem here on each notebook; the description counter shows past 100; the
+  unused rename alert is gone. All poems can show titles only, the first line, or the first two lines.
+- **Gutter and form guide:** the gutter tip card becomes "line" and "syllables, estimated" labels in place, gone
+  after the first edit; the form guide labels its right column once and wraps lines with the hanging indent.
+- **Scansion:** marks sit over each word's syllables; rhyme letters show only where two lines share one.
+- **Versions:** a light tick at each version while playing, tap to pause; Compare with now puts one earlier stanza
+  back (saved first, with Undo), keeping the rest of the poem exactly.
+- **Press:** one "Name on the page" field (empty means none); a Text format that shares plain text (never locked);
+  the unlock is titled "More papers and typefaces"; Share carries its symbol.
+- **Help and Wastebasket:** How it works is searchable and ten entries shorter; the public-domain note moves to
+  Acknowledgements; Wastebasket rows preview on hold, and Restore says so with Open.
+- **Year in Lines and lock:** two matched buttons, no footer, the cover pages through the book; the lock page shows
+  the app's mark and offers Write a new line: a blank page only, kept as a new poem, nothing shown before unlocking.
+- **Writing mechanics:** a dragged line lifts with a shadow; Current stanza focus (View) dims the other stanzas while
+  typing; a pasted poem with a short first line offers it as the title; Start writing straightens the welcome page
+  into the editor; syllable counts have a wider tap area.
+- **Let it rest:** a poem leaves the list for a week and returns as a top card (Open it, Another week). No
+  notification.
+- **Rules changed:** filled buttons are plum in both modes (CLAUDE.md and the design system updated).
+**Steps:** Opus builds (2026-12-16), Fable reviews the diff, test build 1015, Graham checks on his phone.
 
 ### 7. Epic: Practice and play (1.2)
 **Goal:** reasons to start a poem and to come back.

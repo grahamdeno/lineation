@@ -7,6 +7,8 @@ import UIKit
 /// the app switcher. Nothing about it leaves the phone.
 @MainActor
 final class AppLock: ObservableObject {
+    /// Keeps a line written from the lock page as a new poem, without unlocking. Set by the app at launch.
+    var saveQuickLine: ((String) -> Void)?
     static let shared = AppLock()
 
     @Published var enabled = UserDefaults.standard.bool(forKey: "lockEnabled") {
@@ -200,10 +202,13 @@ enum LockEvent: Equatable {
 /// What shows while Lineation is locked: the name, a word button, and no poems.
 struct LockView: View {
     @EnvironmentObject private var lock: AppLock
+    @State private var writing = false
+    @State private var kept = false
 
     var body: some View {
         VStack(spacing: 18) {
             Spacer()
+            LineationMark().frame(width: 64, height: 64).accessibilityHidden(true)
             Text("Lineation")
                 .font(.poem(.largeTitle, weight: 500))
                 .foregroundStyle(Color.lnText)
@@ -214,6 +219,12 @@ struct LockView: View {
                     .buttonStyle(PrimaryButtonStyle())
                     .frame(maxWidth: 320)
                     .accessibilityIdentifier("unlockButton")
+                // A line can be caught before unlocking: a blank page only, nothing else is shown.
+                Button(kept ? "Line kept. Write another" : "Write a new line") { writing = true }
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(Color.lnAccent)
+                    .buttonStyle(TextActionStyle())
+                    .accessibilityIdentifier("lockedWrite")
             }
             if let m = lock.message {
                 Text(m).font(.footnote).foregroundStyle(Color.lnSecondary).multilineTextAlignment(.center)
@@ -223,5 +234,68 @@ struct LockView: View {
         .padding(28)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.lnGround.ignoresSafeArea())
+        .sheet(isPresented: $writing) {
+            QuickLineView { text in
+                lock.saveQuickLine?(text)
+                kept = true
+            }
+        }
+        .onChange(of: lock.locked) { if !lock.locked { writing = false; kept = false } }
+    }
+}
+
+/// A blank page for one new poem, reachable while the notebook is locked. It shows nothing that's already there.
+struct QuickLineView: View {
+    let onKeep: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var text = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        NavigationStack {
+            TextEditor(text: $text)
+                .font(.poem(.body))
+                .foregroundStyle(Color.lnInk)
+                .scrollContentBackground(.hidden)
+                .padding(.horizontal, 16)
+                .background(Color.lnSurface)
+                .focused($focused)
+                .accessibilityLabel("New poem")
+                .accessibilityIdentifier("quickLineText")
+                .navigationTitle("New poem")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Keep") {
+                            let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                            if !t.isEmpty { onKeep(t) }
+                            dismiss()
+                        }
+                        .accessibilityIdentifier("quickLineKeep")
+                    }
+                }
+                .onAppear { focused = true }
+        }
+    }
+}
+
+/// The app's mark, drawn: a plum tile with a line that wraps under itself, indented.
+struct LineationMark: View {
+    var body: some View {
+        GeometryReader { g in
+            let s = g.size.width
+            ZStack(alignment: .topLeading) {
+                RoundedRectangle(cornerRadius: s * 0.22).fill(Color(uiColor: Theme.dynamic(0x4F2463, 0x8552A3)))
+                VStack(alignment: .leading, spacing: s * 0.1) {
+                    Capsule().fill(.white).frame(width: s * 0.58, height: s * 0.06)
+                    Capsule().fill(.white).frame(width: s * 0.42, height: s * 0.06).padding(.leading, s * 0.12)
+                    Capsule().fill(.white).frame(width: s * 0.52, height: s * 0.06)
+                }
+                .padding(.leading, s * 0.2)
+                .padding(.top, s * 0.3)
+            }
+        }
+        .aspectRatio(1, contentMode: .fit)
     }
 }

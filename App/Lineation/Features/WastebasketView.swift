@@ -7,6 +7,9 @@ struct WastebasketView: View {
     @Query(filter: #Predicate<Poem> { $0.deletedAt != nil }, sort: \Poem.updatedAt, order: .reverse) private var poems: [Poem]
     @Query(filter: #Predicate<Notebook> { $0.deletedAt != nil }, sort: \Notebook.createdAt) private var notebooks: [Notebook]
     @State private var confirmEmpty = false
+    /// Opens a restored poem (closing the Wastebasket first). Nil where there's nowhere to open it.
+    var onOpen: ((Poem) -> Void)? = nil
+    @State private var toast: Toast?
 
     var body: some View {
         List {
@@ -26,7 +29,13 @@ struct WastebasketView: View {
                     ForEach(poems) { p in
                         row(title: p.displayTitle,
                             detail: "\(plural(PoemText.lineCount(p.body), "line")), \(plural(p.versions.count, "version")) · \(left(p.deletedAt))",
-                            restore: { Wastebasket.restore(p) })
+                            restore: { restore(p) })
+                            // Hold a row to read the poem before restoring it.
+                            .contextMenu {
+                                Button("Restore") { restore(p) }
+                            } preview: {
+                                PoemPreview(poem: p)
+                            }
                     }
                 } header: {
                     Text("Poems").foregroundStyle(Color.lnSecondary)
@@ -55,13 +64,33 @@ struct WastebasketView: View {
         }
         .scrollContentBackground(.hidden)
         .background(Color.lnGround)
+        .overlay(alignment: .bottom) {
+            if let t = toast {
+                ToastView(toast: t) { withAnimation(Motion.quick) { toast = nil } }
+                    .padding(.bottom, 8)
+                    .transition(.opacity)
+                    .id(t.id)
+            }
+        }
+        .animation(Motion.quick, value: toast?.id)
         .navigationTitle("Wastebasket")
         .navigationBarTitleDisplayMode(.inline)
         .confirmationDialog("Delete everything in the wastebasket?", isPresented: $confirmEmpty, titleVisibility: .visible) {
             Button("Delete for good", role: .destructive) { Wastebasket.emptyNow(in: context) }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("These poems and their versions can’t be brought back. Notebooks' poems stay in All poems.")
+            Text("These poems and their versions can’t be brought back. Notebooks\u{2019} poems stay in All poems.")
+        }
+    }
+
+    /// Restoring says so, and offers to open the poem.
+    private func restore(_ p: Poem) {
+        Wastebasket.restore(p)
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        if let onOpen {
+            toast = Toast(message: "Restored \u{201C}\(p.displayTitle)\u{201D}", actionTitle: "Open") { onOpen(p) }
+        } else {
+            toast = Toast(message: "Restored \u{201C}\(p.displayTitle)\u{201D}", actionTitle: "OK") {}
         }
     }
 

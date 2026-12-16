@@ -230,25 +230,28 @@ final class CoreFlowUITests: XCTestCase {
         shot(app, "light-31-title-then-poem")
     }
 
-    /// UX-5: the gutter key shows once, clears on Got it, and stays gone.
+    /// UX-5: the gutter key shows once, in place, goes after the first edit, and stays gone.
     func testGutterTipShowsOnce() {
         let app = launch("light", extra: ["-LNResetTips", "YES"])
         let example = element(app, "seeExample")
         XCTAssertTrue(example.waitForExistence(timeout: 10))
         example.tap()
-        let gotIt = element(app, "tipGotIt")
-        XCTAssertTrue(gotIt.waitForExistence(timeout: 10), "The gutter tip should appear the first time numbers show")
+        let labels = element(app, "gutterLabels")
+        XCTAssertTrue(labels.waitForExistence(timeout: 10), "The gutter key should appear the first time numbers show")
         shot(app, "light-32-gutter-tip")
-        gotIt.tap()
+        let body = element(app, "poemBody")
+        body.tap()
+        body.typeText(" ")
         sleep(1)
-        XCTAssertFalse(gotIt.exists, "Got it should clear the tip")
+        XCTAssertFalse(labels.exists, "The first edit should clear the key")
+        element(app, "keyboardDone").tap()
         app.navigationBars.buttons.element(boundBy: 0).tap()
         let card = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Low Tide'")).firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 10))
         card.tap()
         XCTAssertTrue(element(app, "poemTitle").waitForExistence(timeout: 10))
         sleep(1)
-        XCTAssertFalse(element(app, "tipGotIt").exists, "The tip should stay gone")
+        XCTAssertFalse(element(app, "gutterLabels").exists, "The key should stay gone")
     }
 
     /// UX-2: How Lineation works opens from Settings and lists the hidden tools.
@@ -333,9 +336,8 @@ final class CoreFlowUITests: XCTestCase {
         sleep(1)
         XCTAssertTrue(app.staticTexts["Poems written by the water"].waitForExistence(timeout: 5), "The description should show under the name")
         shot(app, "light-44-notebook-cover")
-        // Editing it later shows its name, and Cancel leaves it as it was.
-        menu.tap()
-        app.buttons["Edit this notebook\u{2026}"].tap()
+        // Editing it later (Edit beside its description) shows its name, and Cancel leaves it as it was.
+        element(app, "editNotebook").tap()
         let name = element(app, "notebookName")
         XCTAssertTrue(name.waitForExistence(timeout: 5))
         XCTAssertEqual(name.value as? String, "Harbor", "Edit should show the notebook's name")

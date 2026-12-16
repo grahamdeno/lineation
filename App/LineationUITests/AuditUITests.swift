@@ -193,8 +193,8 @@ final class AuditUITests: XCTestCase {
             check(false, "J4 New notebook asks for a name")
         }
 
-        tap("notebooksMenu", "Notebooks")
-        tapButton("Delete this notebook")
+        tap("editNotebook", "Edit")
+        tap("deleteNotebook", "Delete this notebook")
         sleep(1)
         step("J3-05-notebook-deleted-undo")
         check(el("toastAction").exists, "J3 deleting a notebook offers Undo")
