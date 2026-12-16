@@ -194,23 +194,16 @@ struct ScansionView: View {
         let typicalFeet = scanned.map(\.feet).sorted()[safe: scanned.count / 2] ?? 0
         return NavigationStack {
             List {
+                // The key and the overall lean, as one short paragraph above the lines.
                 Section {
-                    if let meter {
-                        Text("Mostly \(Scansion.meterName(meter, feet: typicalFeet).lowercased())")
-                            .font(.poem(.title3, weight: 500))
-                    } else {
-                        Text("No regular meter").font(.poem(.title3, weight: 500))
-                    }
-                    Text("/ stressed   x unstressed   \u{00B7} either (one-syllable words). Stress comes from a pronouncing dictionary and is an estimate.")
+                    Text("/ stressed \u{00B7} x unstressed. A dot marks a one-syllable word that could go either way. Stress comes from a pronouncing dictionary and is an estimate. "
+                         + (meter.map { "Leans toward \(Scansion.meterName($0, feet: typicalFeet).lowercased())." } ?? "No regular meter."))
                         .font(.footnote)
                         .foregroundStyle(Color.lnSecondary)
-                    if rhyme.shared.isEmpty {
-                        Text("No two lines share a rhyme, so there are no rhyme letters.")
-                            .font(.footnote)
-                            .foregroundStyle(Color.lnSecondary)
-                    }
+                        .fixedSize(horizontal: false, vertical: true)
+                        .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
                 }
-                .listRowBackground(Color.lnSurface)
+                .listRowBackground(Color.clear)
 
                 Section {
                     ForEach(Array(lines.enumerated()), id: \.offset) { i, line in
@@ -246,6 +239,12 @@ struct ScansionView: View {
                         .padding(.vertical, 4)
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel(accessibilityText(i, line, s, n, rhyme.letters[safe: i]))
+                    }
+                } footer: {
+                    if rhyme.shared.isEmpty {
+                        Text("No rhyme letters: no two lines here share a rhyme.")
+                            .font(.footnote)
+                            .foregroundStyle(Color.lnSecondary)
                     }
                 }
                 .listRowBackground(Color.lnSurface)
