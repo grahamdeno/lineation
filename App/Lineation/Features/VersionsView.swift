@@ -11,6 +11,8 @@ struct VersionsView: View {
     /// Lines put back from an earlier version during this visit, so the button can say it worked.
     @State private var putBack: Set<String> = []
     @State private var playing = false
+    /// Paused mid-play: a tap on the card goes on from here.
+    @State private var paused = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var versions: [PoemVersion] { poem.sortedVersions }
@@ -36,8 +38,18 @@ struct VersionsView: View {
                     card(for: index)
                         .animation(reduceMotion ? nil : Motion.standard, value: index)
                         // While the drafts play, a tap on the card pauses.
-                        .onTapGesture { if playing { playing = false } }
-                        .accessibilityAction(named: "Pause") { playing = false }
+                        // While the drafts play, a tap on the card pauses; another goes on.
+                        .onTapGesture {
+                            if playing { playing = false; paused = true } else if paused { playDrafts(from: index) }
+                        }
+                        .accessibilityAction(named: playing ? "Pause" : "Play on") {
+                            if playing { playing = false; paused = true } else if paused { playDrafts(from: index) }
+                        }
+                    if playing || paused {
+                        Text(playing ? "A light tap at each version. Tap the card to pause." : "Tap the card to go on.")
+                            .font(.footnote)
+                            .foregroundStyle(Color.lnSecondary)
+                    }
                     actions
                 }
             }
@@ -101,7 +113,8 @@ struct VersionsView: View {
                 .padding(.horizontal, 44)
                 .accessibilityHidden(true)
             }
-            Text("Version \(index + 1) of \(versions.count)\(index == versions.count - 1 ? " · current" : "")")
+            Text("Version \(index + 1) of \(versions.count)" + (playing ? " \u{00B7} playing" : paused ? " \u{00B7} paused"
+                 : index == versions.count - 1 ? " \u{00B7} current" : ""))
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Color.lnText)
         }
@@ -187,27 +200,28 @@ struct VersionsView: View {
     }
 
     /// Steps from the first version to now, one a second. With Reduce Motion the versions change without a fade.
-    private func playDrafts() {
+    private func playDrafts(from start: Int = 0) {
         guard versions.count > 1 else { return }
         playing = true
+        paused = false
         Task {
-            for i in 0..<versions.count {
+            for i in start..<versions.count {
                 guard playing else { break }
                 withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.45)) { position = Double(i) }
                 // A light tick at each version.
                 UIImpactFeedbackGenerator(style: .light).impactOccurred(intensity: 0.6)
                 try? await Task.sleep(for: .seconds(1.4))
             }
-            playing = false
-            position = -1
+            // Finished (not paused): back to now.
+            if playing { playing = false; position = -1 }
         }
     }
 
     private var actions: some View {
         FlowLayout(spacing: 10) {
             if versions.count > 1 {
-                Button(playing ? "Stop" : "Play the drafts") {
-                    if playing { playing = false } else { playDrafts() }
+                Button(playing || paused ? "Stop" : "Play the drafts") {
+                    if playing || paused { playing = false; paused = false; position = -1 } else { playDrafts() }
                 }
                 .buttonStyle(PrimaryButtonStyle())
                 .fixedSize()
@@ -235,6 +249,12 @@ struct CompareView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var toast: Toast?
 
+    /// "Version 2": the older version's place in the poem's history.
+    private var versionLabel: String {
+        let all = poem.sortedVersions
+        return all.firstIndex(where: { $0.id == older.id }).map { "Version \($0 + 1)" } ?? "Earlier"
+    }
+
     private var pairs: [(then: [String], now: [String])] {
         let a = StanzaSwap.stanzas(older.body), b = StanzaSwap.stanzas(poem.body)
         return (0..<max(a.count, b.count)).map { (a[safe: $0] ?? [], b[safe: $0] ?? []) }
@@ -244,21 +264,21 @@ struct CompareView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    Text("Version from \(older.savedAt.formatted(date: .abbreviated, time: .shortened)) beside the poem now, stanza by stanza.")
-                        .font(.subheadline)
-                        .foregroundStyle(Color.lnSecondary)
                     ForEach(Array(pairs.enumerated()), id: \.offset) { i, pair in
                         VStack(alignment: .leading, spacing: 8) {
                             SectionTitle("Stanza \(i + 1)")
                             let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 10))
                                                                       : AnyLayout(HStackLayout(alignment: .top, spacing: 10))
                             layout {
-                                side("Then", pair.then, current: false,
+                                side(versionLabel, pair.then, current: false,
                                      action: pair.then == pair.now ? nil : { use(pair.then, at: i) })
-                                side("Now", pair.now, current: true, action: nil)
+                                side("Now", pair.now, current: true, action: pair.then == pair.now ? nil : { dismiss() })
                             }
                         }
                     }
+                    Text("Pick a stanza, then any earlier version. \u{201C}Use this\u{201D} restores just that stanza, with Undo.")
+                        .font(.footnote)
+                        .foregroundStyle(Color.lnSecondary)
                 }
                 .padding(Spacing.page)
             }
@@ -285,10 +305,12 @@ struct CompareView: View {
                 HangingText(lines, style: .callout)
             }
             if let action, !lines.isEmpty {
-                Button("Use this", action: action)
+                Button(current ? "Keep now" : "Use this", action: action)
                     .buttonStyle(ChipStyle(selected: false))
-                    .accessibilityLabel("Use this stanza from then")
-                    .accessibilityHint("Replaces the poem's stanza in the same place")
+                    .foregroundStyle(current ? Color.lnText : Color.lnAccent)
+                    .frame(maxWidth: .infinity)
+                    .accessibilityLabel(current ? "Keep the stanza as it is now" : "Use this stanza from \(versionLabel)")
+                    .accessibilityHint(current ? "Closes Compare without changing the poem" : "Replaces the poem's stanza in the same place")
             }
         }
         .padding(12)
