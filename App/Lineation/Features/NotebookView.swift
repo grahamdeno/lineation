@@ -1009,14 +1009,39 @@ struct PoemCard: View {
         return parts.joined(separator: " · ")
     }
 
+    /// Titles only: one row, the title and a short date ("Mon" this week, "Dec 14" before).
+    private var shortDate: String {
+        let weekAgo = Calendar.current.date(byAdding: .day, value: -6, to: Calendar.current.startOfDay(for: .now)) ?? .now
+        return poem.firstWritten >= weekAgo ? poem.firstWritten.formatted(.dateTime.weekday(.abbreviated))
+                                            : poem.firstWritten.formatted(.dateTime.month(.abbreviated).day())
+    }
+
     var body: some View {
+        if density == 0 { compactRow } else { fullCard }
+    }
+
+    private var compactRow: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text(poem.displayTitle)
+                .font(.poem(.body))
+                .foregroundStyle(poem.title.isEmpty ? Color.lnSecondary : Color.lnText)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Text(shortDate).font(.footnote).foregroundStyle(Color.lnSecondary)
+        }
+        .padding(.horizontal, 16)
+        .frame(minHeight: 48)
+        .background(RoundedRectangle(cornerRadius: 12).fill(Color.lnSurface))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.lnRule))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel([poem.displayTitle, meta].joined(separator: ", "))
+    }
+
+    private var fullCard: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(poem.displayTitle)
                 .font(.poem(.title3, weight: 500))
                 .foregroundStyle(poem.title.isEmpty ? Color.lnSecondary : Color.lnText)
-            if density == 0 {
-                EmptyView()
-            } else if firstLine != nil {
+            if firstLine != nil {
                 // The opening lines, wrapped under themselves like the editor, never cut mid-word.
                 HangingText(opening, style: .callout, maxRows: density == 1 ? 2 : 4)
             } else {
