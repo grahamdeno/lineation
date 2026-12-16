@@ -266,7 +266,7 @@ struct PressView: View {
         inkedPreview
             .scaleEffect(holding && !reduceMotion ? 0.97 : 1)
             .shadow(color: .black.opacity(holding ? 0.08 : 0), radius: 2, y: 1)
-            .animation(.easeOut(duration: 0.25), value: holding)
+            .animation(Motion.quick, value: holding)
             .contentShape(Rectangle())
             .onTapGesture { zoomed = true }
             .onLongPressGesture(minimumDuration: 1.2, maximumDistance: 30) {
@@ -318,7 +318,7 @@ struct PressView: View {
     private func cancelHold() {
         holdTask?.cancel()
         holding = false
-        withAnimation(.easeOut(duration: 0.2)) { pull = 0 }
+        withAnimation(Motion.quick) { pull = 0 }
     }
 
     /// While the page is held, it inks from the top down.
@@ -507,7 +507,7 @@ struct PressView: View {
             Divider()
             Toggle("\u{201C}Pressed with Lineation\u{201D}", isOn: $showCredit).frame(minHeight: 48)
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, Spacing.page)
         .background(RoundedRectangle(cornerRadius: 12).fill(Color.lnSurface))
     }
 
@@ -587,7 +587,7 @@ struct UnlockView: View {
                             .clipShape(RoundedRectangle(cornerRadius: Radius.page))
                             .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
                             .padding(.horizontal, 30)
-                        Text(s.title).font(.poem(.subheadline, weight: 600)).foregroundStyle(Color.lnText)
+                        Text(s.title).font(.poem(.subheadline, weight: 500)).foregroundStyle(Color.lnText)
                     }
                     .padding(.bottom, 34)
                     .accessibilityElement(children: .ignore)
@@ -653,13 +653,13 @@ struct PageZoomView: View {
                 .gesture(MagnifyGesture()
                     .updating($pinch) { v, state, _ in state = v.magnification }
                     .onEnded { v in scale = min(4, max(1, scale * v.magnification)) })
-                .onTapGesture(count: 2) { withAnimation(.easeOut(duration: 0.2)) { scale = scale > 1 ? 1 : 2 } }
+                .onTapGesture(count: 2) { withAnimation(Motion.quick) { scale = scale > 1 ? 1 : 2 } }
             }
             .background(Color.lnGroundDeep.ignoresSafeArea())
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() }.accessibilityIdentifier("closeZoom") }
                 ToolbarItem(placement: .primaryAction) {
-                    Button(scale > 1 ? "Fit" : "Zoom in") { withAnimation(.easeOut(duration: 0.2)) { scale = scale > 1 ? 1 : 2 } }
+                    Button(scale > 1 ? "Fit" : "Zoom in") { withAnimation(Motion.quick) { scale = scale > 1 ? 1 : 2 } }
                 }
                 if shareable {
                     ToolbarItem(placement: .bottomBar) {

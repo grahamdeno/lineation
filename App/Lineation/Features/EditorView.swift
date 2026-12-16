@@ -227,10 +227,10 @@ struct EditorView: View {
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
-            withAnimation(.easeOut(duration: 0.2)) { keyboardUp = true }
+            withAnimation(Motion.quick) { keyboardUp = true }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-            withAnimation(.easeOut(duration: 0.2)) { keyboardUp = false }
+            withAnimation(Motion.quick) { keyboardUp = false }
         }
         .onChange(of: poem.body) { old, new in
             // Several lines pasted into an empty, untitled poem: offer the short first line as the title.
@@ -366,7 +366,7 @@ struct EditorView: View {
         let detail = "\u{00B7} \(lines.count) of \(form.lineCount)"
         return Button { showFormGuide = true } label: {
             HStack(spacing: 5) {
-                Text(form.title).font(.poem(.subheadline, weight: 600)).foregroundStyle(Color.lnText)
+                Text(form.title).font(.poem(.subheadline, weight: 500)).foregroundStyle(Color.lnText)
                 Text(detail).font(.footnote).foregroundStyle(Color.lnSecondary)
                 Spacer(minLength: 0)
                 Text("Guide").font(.subheadline.weight(.medium)).foregroundStyle(Color.lnAccent)
@@ -377,7 +377,7 @@ struct EditorView: View {
             .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.lnRule))
         }
         .buttonStyle(.plain)
-        .padding(.horizontal, 16)
+        .padding(.horizontal, Spacing.page)
         .padding(.bottom, 6)
         .accessibilityLabel("\(form.title), \(lines.count) of \(form.lineCount) lines\(notes.isEmpty ? "" : ", \(notes.count) places where it differs")")
         .accessibilityHint("Shows the form’s structure and how this poem compares")
@@ -455,7 +455,7 @@ struct EditorView: View {
         .padding(.vertical, 4)
         .background(RoundedRectangle(cornerRadius: 12).fill(Color.lnSurface))
         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.lnRule))
-        .padding(.horizontal, 16)
+        .padding(.horizontal, Spacing.page)
         .padding(.bottom, 6)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("marginTip")
@@ -485,7 +485,7 @@ struct EditorView: View {
         .padding(.horizontal, 14)
         .background(RoundedRectangle(cornerRadius: 12).fill(Color.lnSurface))
         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.lnRule))
-        .padding(.horizontal, 16)
+        .padding(.horizontal, Spacing.page)
         .padding(.bottom, 6)
         .transition(.opacity)
     }
@@ -609,7 +609,7 @@ struct EditorView: View {
             }
         }
         .labelStyle(.titleAndIcon)
-        .padding(.horizontal, 16)
+        .padding(.horizontal, Spacing.page)
         .padding(.vertical, 8)
         .background(Color.lnGround)
         .overlay(alignment: .top) { Rectangle().fill(Color.lnRule).frame(height: 1) }

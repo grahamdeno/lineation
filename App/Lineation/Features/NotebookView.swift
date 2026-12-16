@@ -130,7 +130,7 @@ struct NotebookView: View {
             .safeAreaInset(edge: .bottom) {
                 VStack(spacing: 8) {
                     if let t = toast {
-                        ToastView(toast: t) { withAnimation(.easeOut(duration: 0.25)) { toast = nil } }
+                        ToastView(toast: t) { withAnimation(Motion.quick) { toast = nil } }
                             .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
                             .id(t.id)
                     }
@@ -145,8 +145,8 @@ struct NotebookView: View {
 
     private func presentations(_ content: some View) -> some View {
         content
-            .animation(.easeOut(duration: 0.25), value: toast?.id)
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: filter)
+            .animation(Motion.quick, value: toast?.id)
+            .animation(reduceMotion ? nil : Motion.standard, value: filter)
             .sheet(isPresented: $showShelf, onDismiss: {
                 if newNotebookAfterShelf { newNotebookAfterShelf = false; createNotebook(moving: nil) }
             }) {
@@ -801,7 +801,7 @@ struct NotebookView: View {
                 .buttonStyle(TextActionStyle())
                 .frame(maxWidth: .infinity)
         }
-        .padding(.horizontal, 28)
+        .padding(.horizontal, Spacing.page)
         .padding(.bottom, 12)
     }
 
@@ -1055,7 +1055,7 @@ struct PoemPreview: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if !PoemText.isBlank(poem.title) {
-                Text(poem.title).font(.poem(.title3, weight: 600)).foregroundStyle(Color.lnText)
+                Text(poem.title).font(.poem(.title3, weight: 500)).foregroundStyle(Color.lnText)
             }
             if poem.body.isEmpty {
                 Text("No lines yet.").font(.poem(.body)).foregroundStyle(Color.lnSecondary)
@@ -1198,7 +1198,7 @@ struct NotebookShelf: View {
                     Rectangle().fill(Color.black.opacity(0.12)).frame(width: 8).frame(maxHeight: .infinity, alignment: .leading)
                     // On a colored cover the name sits on a paper label, so it reads on every cover.
                     Text(title)
-                        .font(.poem(.headline, weight: 600))
+                        .font(.poem(.headline, weight: 500))
                         .foregroundStyle(Color.lnText)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, onCover ? 6 : 0)

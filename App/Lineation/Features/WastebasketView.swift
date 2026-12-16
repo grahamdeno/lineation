@@ -156,7 +156,7 @@ struct ToastView: View {
         .padding(.trailing, 6)
         .padding(.vertical, 6)
         .background(RoundedRectangle(cornerRadius: 12).fill(Color.lnText))
-        .padding(.horizontal, 16)
+        .padding(.horizontal, Spacing.page)
         .accessibilityElement(children: .contain)
         .accessibilityAction(named: "Dismiss") { dismiss() }
         .offset(y: max(0, drag))

@@ -89,7 +89,7 @@ struct AnthologyView: View {
 
     private var cover: some View {
         VStack(spacing: 10) {
-            Text(String(year)).font(.poem(.subheadline)).tracking(3).foregroundStyle(Color.white.opacity(0.75))
+            Text(String(year)).font(.poem(.subheadline)).foregroundStyle(Color.white.opacity(0.75))
             Rectangle().fill(Color.white.opacity(0.6)).frame(width: 30, height: 2)
             Text("The Year\nin Lines").font(.poem(.title, weight: 500)).multilineTextAlignment(.center).foregroundStyle(.white)
             if !writerName.trimmingCharacters(in: .whitespaces).isEmpty {

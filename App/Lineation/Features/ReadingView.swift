@@ -29,7 +29,7 @@ struct ReadingView: View {
             }
             .background(Color.lnGround.ignoresSafeArea())
             .toolbar(chromeVisible ? .visible : .hidden, for: .navigationBar)
-            .animation(.easeInOut(duration: 0.3), value: chromeVisible)
+            .animation(Motion.standard, value: chromeVisible)
             .task(id: chromeTick) {
                 // VoiceOver users keep the bar, so Close and the reading choice are always reachable.
                 guard !UIAccessibility.isVoiceOverRunning, !UserDefaults.standard.bool(forKey: "LNKeepChrome") else { return }
@@ -138,7 +138,7 @@ struct ReadingView: View {
         .padding(.vertical, 10)
     }
 
-    private var fade: Animation? { reduceMotion ? nil : .easeOut(duration: 0.35) }
+    private var fade: Animation? { reduceMotion ? nil : Motion.standard }
 
     private func next() {
         guard current < wordLines.count - 1 else { return }

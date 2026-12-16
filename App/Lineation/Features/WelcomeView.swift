@@ -50,7 +50,7 @@ struct WelcomeView: View {
                     .foregroundStyle(Color.lnText)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(.horizontal, 28)
+            .padding(.horizontal, Spacing.page)
             .frame(maxWidth: .infinity, alignment: .leading)
             // At the largest text sizes the buttons scroll with the page instead of covering it.
             if typeSize.isAccessibilitySize { startButtons.padding(.top, 24) }
@@ -84,7 +84,7 @@ struct WelcomeView: View {
                     .frame(maxWidth: .infinity)
                     .accessibilityIdentifier("seeExample")
             }
-            .padding(.horizontal, 28)
+            .padding(.horizontal, Spacing.page)
             .padding(.top, 12)
             .padding(.bottom, 8)
             .background(Color.lnGround)

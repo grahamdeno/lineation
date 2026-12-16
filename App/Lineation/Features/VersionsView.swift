@@ -34,7 +34,7 @@ struct VersionsView: View {
                 } else {
                     timeline
                     card(for: index)
-                        .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: index)
+                        .animation(reduceMotion ? nil : Motion.standard, value: index)
                         // While the drafts play, a tap on the card pauses.
                         .onTapGesture { if playing { playing = false } }
                         .accessibilityAction(named: "Pause") { playing = false }

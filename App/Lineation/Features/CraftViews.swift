@@ -70,7 +70,7 @@ struct WordsView: View {
                          : "No \(kinds[kind].lowercased()) found for \u{201C}\(word)\u{201D}.")
                         .multilineTextAlignment(.center)
                         .foregroundStyle(Color.lnSecondary)
-                        .padding(.horizontal, 28)
+                        .padding(.horizontal, Spacing.page)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     // A list of words. Tapping one opens Replace and Copy in place; nothing changes until you choose.

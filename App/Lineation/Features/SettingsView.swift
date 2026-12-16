@@ -204,7 +204,7 @@ struct SettingsView: View {
                 Section {
                     ForEach(Array(pendingImport.enumerated()), id: \.offset) { _, p in
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(p.title.isEmpty ? "Untitled" : p.title).font(.poem(.body, weight: 600))
+                            Text(p.title.isEmpty ? "Untitled" : p.title).font(.poem(.body, weight: 500))
                             Text(p.body.components(separatedBy: "\n").first ?? "")
                                 .font(.poem(.callout, italic: true)).foregroundStyle(Color.lnSecondary).lineLimit(1)
                         }
