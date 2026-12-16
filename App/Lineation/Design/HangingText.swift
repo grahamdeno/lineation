@@ -41,8 +41,8 @@ struct HangingText: UIViewRepresentable {
 
     func updateUIView(_ label: UILabel, context: Context) {
         label.numberOfLines = maxRows
+        label.attributedText = Self.attributed(lines, style: style, truncates: maxRows > 0)
         label.lineBreakMode = maxRows > 0 ? .byTruncatingTail : .byWordWrapping
-        label.attributedText = Self.attributed(lines, style: style)
         label.accessibilityLabel = lines.map { line in
             line.removed ? "Removed: \(line.text)" : (line.added ? "Added: \(line.text)" : line.text)
         }.filter { !$0.isEmpty }.joined(separator: ", ")
@@ -54,7 +54,7 @@ struct HangingText: UIViewRepresentable {
         return CGSize(width: width, height: ceil(fit.height))
     }
 
-    static func attributed(_ lines: [Line], style: UIFont.TextStyle) -> NSAttributedString {
+    static func attributed(_ lines: [Line], style: UIFont.TextStyle, truncates: Bool = false) -> NSAttributedString {
         let out = NSMutableAttributedString()
         for (i, line) in lines.enumerated() {
             let font = Fonts.newsreader(style: style, italic: line.italic)
@@ -62,7 +62,7 @@ struct HangingText: UIViewRepresentable {
             let indent = min(font.pointSize * 1.2, 28)
             para.headIndent = indent
             para.firstLineHeadIndent = 0
-            para.lineBreakMode = .byWordWrapping
+            para.lineBreakMode = truncates ? .byTruncatingTail : .byWordWrapping
             para.lineBreakStrategy = .standard
             para.paragraphSpacing = line.text.isEmpty ? 0 : font.pointSize * 0.15
             var attrs: [NSAttributedString.Key: Any] = [

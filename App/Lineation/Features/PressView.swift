@@ -250,7 +250,7 @@ struct PressView: View {
             .simultaneousGesture(
                 DragGesture(minimumDistance: 24)
                     .onEnded { v in
-                        guard abs(v.translation.width) > 50, abs(v.translation.width) > abs(v.translation.height) else { return }
+                        guard pull < 0.98, abs(v.translation.width) > 50, abs(v.translation.width) > abs(v.translation.height) else { return }
                         cancelHold()
                         stepPaper(v.translation.width < 0 ? 1 : -1)
                     }
@@ -332,6 +332,8 @@ struct PressView: View {
         pressedOnce = true
         Task {
             try? await Task.sleep(for: .milliseconds(400))
+            // The paper could have changed during the rest; a locked paper never exports.
+            guard canPress else { pull = 0; return }
             share()
             try? await Task.sleep(for: .milliseconds(400))
             pull = 0
@@ -340,7 +342,9 @@ struct PressView: View {
 
     private var preview: some View {
         let image = PressCard.image(content, style: style, format: format, options: options, scale: 2)
-        let maxH: CGFloat = format == .square ? 300 : 440
+        // Capped by the screen, so the paper's name and swatches stay in view under the page.
+        let screenH = UIScreen.main.bounds.height
+        let maxH: CGFloat = format == .square ? min(300, screenH * 0.36) : min(440, screenH * 0.48)
         return Image(uiImage: image)
             .resizable()
             .aspectRatio(format.size, contentMode: .fit)

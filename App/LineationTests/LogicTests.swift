@@ -640,8 +640,10 @@ final class AppLockTests: XCTestCase {
         XCTAssertEqual(NotebookView.Filter.allCases.map(\.rawValue), ["All", "Pressed", "Margin lines"])
     }
 
-    func testDefaultPoemSizeFitsATenSyllableLine() {
-        // 393-point screen, gutters 30 and 38, text container padding 5 each side.
+    @MainActor
+    func testDefaultPoemSizeFitsTheExampleLine() {
+        // 393-point screen, gutters 30 and 38, text container padding 5 each side. Holds for this line; a longer
+        // ten-syllable line can still wrap, which is what "Fit my longest line" is for.
         let width: CGFloat = 393 - 30 - 38 - 10
         let font = Fonts.newsreader(PoemUITextView.defaultPoemSize)
         let line = "The harbor empties like a held breath," as NSString

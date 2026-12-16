@@ -280,7 +280,7 @@ final class AuditUITests: XCTestCase {
         step("J7-04-pressed-filter-empty")
         tapButton("All")
 
-        let search = app.searchFields.firstMatch
+        let search = el("searchPoems")
         if !search.exists { app.swipeDown() }
         if search.waitForExistence(timeout: 3) {
             search.tap()
@@ -333,7 +333,7 @@ final class AuditUITests: XCTestCase {
         step("J8-02-heavy-after-fast-scroll")
         for _ in 0..<8 { app.swipeDown(velocity: .fast) }
 
-        let search = app.searchFields.firstMatch
+        let search = el("searchPoems")
         if search.waitForExistence(timeout: 3) {
             let ts = Date()
             search.tap()

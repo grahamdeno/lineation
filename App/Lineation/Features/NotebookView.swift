@@ -28,6 +28,7 @@ struct NotebookView: View {
     @State private var showAnthology = false
     @State private var showWastebasket = false
     @FocusState private var searchFocused: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
     @AppStorage("morningLinesOn") private var morningLinesOn = true
     @AppStorage("morningDay") private var morningDay = ""
     @AppStorage("morningOffset") private var morningOffset = 0
@@ -116,7 +117,14 @@ struct NotebookView: View {
             }
             // New poem lives in the bottom bar beside a search field you can see, so nothing floats over the list.
             .safeAreaInset(edge: .bottom) {
-                if !poems.isEmpty { bottomBar }
+                VStack(spacing: 8) {
+                    if let t = toast {
+                        ToastView(toast: t) { withAnimation(.easeOut(duration: 0.25)) { toast = nil } }
+                            .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                            .id(t.id)
+                    }
+                    if !poems.isEmpty { bottomBar }
+                }
             }
     }
 
@@ -148,14 +156,6 @@ struct NotebookView: View {
 
     private func presentations(_ content: some View) -> some View {
         content
-            .overlay(alignment: .bottom) {
-                if let t = toast {
-                    ToastView(toast: t) { withAnimation(.easeOut(duration: 0.25)) { toast = nil } }
-                        .padding(.bottom, 8)
-                        .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
-                        .id(t.id)
-                }
-            }
             .animation(.easeOut(duration: 0.25), value: toast?.id)
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: filter)
             .sheet(isPresented: $showShelf, onDismiss: {
@@ -297,9 +297,12 @@ struct NotebookView: View {
 
     /// Search you can see, and the one New poem button.
     private var bottomBar: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 10) { searchField; NewPoemButton(action: newPoem) }
-            VStack(spacing: 8) { searchField; NewPoemButton(action: newPoem) }
+        Group {
+            if typeSize.isAccessibilitySize {
+                VStack(spacing: 8) { searchField; NewPoemButton(action: newPoem) }
+            } else {
+                HStack(spacing: 10) { searchField; NewPoemButton(action: newPoem).fixedSize() }
+            }
         }
         .padding(.horizontal, Spacing.page)
         .padding(.top, 8)
@@ -311,11 +314,12 @@ struct NotebookView: View {
     private var searchField: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass").foregroundStyle(Color.lnSecondary).accessibilityHidden(true)
-            TextField("Search", text: $search, prompt: Text("Search poems and margins").foregroundStyle(Color.lnSecondary))
+            TextField("Search", text: $search, prompt: Text("Search").foregroundStyle(Color.lnSecondary))
                 .focused($searchFocused)
                 .submitLabel(.search)
                 .autocorrectionDisabled()
                 .accessibilityIdentifier("searchPoems")
+                .accessibilityHint("Searches your poems and margin lines")
             if !search.isEmpty {
                 Button { search = ""; searchFocused = false } label: {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(Color.lnSecondary)
@@ -353,7 +357,7 @@ struct NotebookView: View {
         let text = PoemText.isBlank(poem.title) ? poem.body : poem.title + "\n\n" + poem.body
         UIPasteboard.general.setItems([["public.utf8-plain-text": text]], options: [.localOnly: true])
         UINotificationFeedbackGenerator().notificationOccurred(.success)
-        AccessibilityNotification.Announcement("Copied").post()
+        toast = Toast(message: "Copied \u{201C}\(poem.displayTitle)\u{201D}", actionTitle: "OK") {}
     }
 
     /// The pages this writer has pressed, newest first: a small gallery above the Pressed list.
@@ -787,6 +791,7 @@ struct NotebookView: View {
     private func removeEmptyPoems() {
         for p in poems where PoemText.isBlank(p.title) && PoemText.isBlank(p.body) && p.ghostLines.isEmpty {
             PressedPages.remove(poemID: p.id)
+            Epigraphs.set(nil, for: p.id)
             context.delete(p)
         }
     }
@@ -876,7 +881,8 @@ struct PoemCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 12).fill(Color.lnSurface))
         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.lnRule))
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel([poem.displayTitle, firstLine ?? "Empty", meta].joined(separator: ", "))
     }
 }
 

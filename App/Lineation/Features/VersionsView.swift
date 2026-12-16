@@ -62,8 +62,10 @@ struct VersionsView: View {
         toast = Toast(message: "Restored version \(number)", actionTitle: "Undo") {
             poem.title = before.title
             poem.body = before.body
-            poem.updatedAt = .now
-            VersionKeeper.save(poem, in: context, force: true)
+            // Saved after the restored version, so the list ends on what the writer now has.
+            let at = max(Date.now, (poem.latestVersion?.savedAt ?? .now).addingTimeInterval(1))
+            poem.updatedAt = at
+            VersionKeeper.save(poem, in: context, force: true, now: at)
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
         }
     }
@@ -153,9 +155,10 @@ struct VersionsView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
         } else {
             let isNew = op.kind == .added
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
+            HStack(alignment: .top, spacing: 6) {
                 if isNew {
                     Text("+").font(.body.weight(.semibold)).foregroundStyle(Color.lnAccent)
+                        .padding(.top, 1)
                         .accessibilityHidden(true)
                 }
                 HangingText(lines: [.init(text: op.text, added: isNew)])

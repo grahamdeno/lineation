@@ -11,8 +11,6 @@ struct PressRequest: Identifiable {
 struct EditorView: View {
     /// Set by quick capture: the next time this poem opens, the cursor goes straight into the poem.
     @MainActor static var focusPoemFor: UUID?
-    /// Set by Begin a poem from it: the poem opens with its margin showing the morning's line.
-    @MainActor static var showMarginFor: UUID?
 
     @Bindable var poem: Poem
     @Environment(\.modelContext) private var context
@@ -35,6 +33,7 @@ struct EditorView: View {
     @State private var marginTipShown = false
     @State private var versionNotice = false
     @State private var epigraph: Epigraphs.Epigraph?
+    @State private var leaving = false
     /// The poem already had lines when it was opened (the press hint waits for a return visit).
     @State private var openedWithLines = false
     @State private var lastLineCount = 0
@@ -202,10 +201,10 @@ struct EditorView: View {
         }
         .onChange(of: selection) { cursorPlaced = true }
         .onChange(of: versionCount) {
-            if versionCount == 2, !versionsNoticeSeen {
+            // Shown while the writer is here; a version saved on leaving waits for the next visit.
+            if versionCount >= 2, !versionsNoticeSeen, !leaving {
                 versionsNoticeSeen = true
                 versionNotice = true
-                Task { try? await Task.sleep(for: .seconds(6)); versionNotice = false }
             }
         }
         .onChange(of: poem.title) {
@@ -220,6 +219,10 @@ struct EditorView: View {
         }
         .task {
             epigraph = Epigraphs.get(poem.id)
+            if versionCount >= 2, !versionsNoticeSeen {
+                versionsNoticeSeen = true
+                versionNotice = true
+            }
             lastLineCount = lineCount
             openedWithLines = lineCount > 0
             if Self.focusPoemFor == poem.id {
@@ -233,10 +236,6 @@ struct EditorView: View {
                 bodyFocus += 1
                 return
             }
-            if Self.showMarginFor == poem.id {
-                Self.showMarginFor = nil
-                showMargin = true
-            }
             // A new poem opens ready to type on its first line; most poems are titled last.
             guard PoemText.isBlank(poem.title), PoemText.isBlank(poem.body) else { return }
             try? await Task.sleep(for: .milliseconds(450))
@@ -247,6 +246,7 @@ struct EditorView: View {
             bodyFocus += 1
         }
         .onChange(of: showGutterTip) { if showGutterTip { gutterTipShown = true } }
+        .onAppear { leaving = false }
         .onDisappear {
             if gutterTipShown { gutterTipSeen = true }
             if marginTipShown { marginTipSeen = true }
@@ -525,7 +525,11 @@ struct EditorView: View {
                 // One full-width word button; Versions and the margin are its first items, so no word breaks.
                 optionsMenu(big: true)
             } else {
-                HStack(spacing: 8) { barItems }
+                // One row when it fits; otherwise the buttons wrap instead of cutting their words.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { barItems }
+                    FlowLayout(spacing: 8) { barItems }
+                }
             }
         }
         .labelStyle(.titleAndIcon)
@@ -588,7 +592,7 @@ struct EditorView: View {
             Label(title, systemImage: icon)
                 .labelStyle(.titleOnly)
                 .font(.subheadline.weight(.medium))
-                .lineLimit(1)
+                .fixedSize()
                 .padding(.horizontal, 14)
                 .frame(maxWidth: .infinity, minHeight: 44)
                 // The same capsules as the keyboard bar, so the editor has one bar style.
@@ -621,7 +625,7 @@ struct EditorView: View {
         NavigationLink {
             VersionsView(poem: poem)
         } label: {
-            Text("Versions").lineLimit(1).frame(maxWidth: .infinity)
+            Text("Versions").fixedSize().frame(maxWidth: .infinity)
         }
         .buttonStyle(BarButtonStyle())
         .accessibilityLabel(versionCount == 1 ? "Versions, 1 saved" : "Versions, \(versionCount) saved")
@@ -631,7 +635,7 @@ struct EditorView: View {
             Button {
                 withAnimation(Motion.quick) { showMargin.toggle() }
             } label: {
-                Text("Margin \u{00B7} \(poem.ghostLines.count)").lineLimit(1).frame(maxWidth: .infinity)
+                Text("Margin \u{00B7} \(poem.ghostLines.count)").fixedSize().frame(maxWidth: .infinity)
             }
             .buttonStyle(BarButtonStyle(selected: showMargin))
             .accessibilityLabel("Margin, \(poem.ghostLines.count) \(poem.ghostLines.count == 1 ? "line" : "lines")")
@@ -657,8 +661,9 @@ struct EditorView: View {
                     .font(.footnote.weight(.medium))
                     .foregroundStyle(poem.notebook == nil ? Color.lnSecondary : Color.lnAccent)
                     .lineLimit(1)
-                    .frame(minHeight: 28)
+                    .frame(minWidth: 44, minHeight: 44, alignment: .leading)
                     .contentShape(Rectangle())
+                    .padding(.vertical, -8)
             }
             .accessibilityLabel("Notebook: \(poem.notebook?.name ?? "none")")
             .accessibilityHint("Moves this poem to another notebook")
@@ -733,6 +738,7 @@ struct EditorView: View {
         poem.ghostLines.append(result.line)
         discarded = nil
         showMargin = true
+        AccessibilityNotification.Announcement("Line set aside").post()
     }
 
     private var marginTitle: some View {
@@ -776,6 +782,7 @@ struct EditorView: View {
 
     /// Leaving the poem saves the current text as a version. Empty poems are tidied away by the Notebook.
     private func leave() {
+        leaving = true
         VersionKeeper.save(poem, in: context, force: true)
     }
 }

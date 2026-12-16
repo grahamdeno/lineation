@@ -150,8 +150,6 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 
     func application(_ application: UIApplication, configurationForConnecting session: UISceneSession,
                      options: UIScene.ConnectionOptions) -> UISceneConfiguration {
-        // Launched from the quick action: the request waits until the notebook is on screen.
-        if let item = options.shortcutItem { _ = QuickActions.handle(item) }
         let config = UISceneConfiguration(name: nil, sessionRole: session.role)
         config.delegateClass = QuickActionSceneDelegate.self
         return config
@@ -159,6 +157,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 }
 
 final class QuickActionSceneDelegate: NSObject, UIWindowSceneDelegate {
+    /// Launched from the quick action: the request waits until the notebook is on screen.
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
+        if let item = connectionOptions.shortcutItem { _ = QuickActions.handle(item) }
+    }
+
     func windowScene(_ windowScene: UIWindowScene, performActionFor shortcutItem: UIApplicationShortcutItem,
                      completionHandler: @escaping (Bool) -> Void) {
         completionHandler(QuickActions.handle(shortcutItem))

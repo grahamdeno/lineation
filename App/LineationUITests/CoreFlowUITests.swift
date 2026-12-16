@@ -257,8 +257,11 @@ final class CoreFlowUITests: XCTestCase {
         XCTAssertTrue(element(app, "poemTitle").waitForExistence(timeout: 10))
         app.navigationBars.buttons.element(boundBy: 0).tap()
         app.buttons["Settings"].tap()
+        // How Lineation works is in About, at the end of Settings.
         let how = element(app, "howItWorks")
-        XCTAssertTrue(how.waitForExistence(timeout: 10))
+        var tries = 0
+        while !how.waitForExistence(timeout: 2) && tries < 4 { app.swipeUp(); tries += 1 }
+        XCTAssertTrue(how.exists)
         how.tap()
         let first = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Lines and stanzas'")).firstMatch
         XCTAssertTrue(first.waitForExistence(timeout: 5), "How it works should list the tools")
@@ -358,7 +361,7 @@ final class CoreFlowUITests: XCTestCase {
         sleep(1)
         // The Wastebasket lives in the Notebooks menu (build 1014).
         element(app, "notebooksMenu").tap()
-        let basket = element(app, "wastebasket")
+        let basket = app.buttons["Wastebasket"]
         XCTAssertTrue(basket.waitForExistence(timeout: 10))
         basket.tap()
         let restore = app.buttons["Restore Low Tide"]
@@ -495,7 +498,7 @@ final class CoreFlowUITests: XCTestCase {
         element(app, "keyboardDone").tap()
         app.navigationBars.buttons.element(boundBy: 0).tap()
         element(app, "notebooksMenu").tap()
-        let year = element(app, "yearInPoems")
+        let year = app.buttons["The Year in Lines"]
         XCTAssertTrue(year.waitForExistence(timeout: 10))
         year.tap()
         XCTAssertTrue(element(app, "saveAnthology").waitForExistence(timeout: 5), "This year's poem should make a book")

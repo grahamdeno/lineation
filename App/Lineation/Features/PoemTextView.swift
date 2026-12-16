@@ -413,12 +413,17 @@ final class PoemUITextView: UITextView {
         let inset = textContainerInset
         let width = bounds.width - inset.left - inset.right - textContainer.lineFragmentPadding * 2
         guard width > 40 else { return Self.defaultPoemSize }
-        let probe = display.sans ? UIFont.systemFont(ofSize: 100) : Fonts.newsreader(100)
-        let w100 = text.components(separatedBy: "\n")
-            .map { ($0 as NSString).size(withAttributes: [.font: probe]).width }.max() ?? 0
-        guard w100 > 0 else { return Self.defaultPoemSize }
-        let fit = floor(100 * width / w100 * 0.98)
-        return min(30, max(14, fit))
+        // Measured with the real font at each size (Newsreader changes shape with its optical size).
+        let lines = text.components(separatedBy: "\n").filter { !$0.isEmpty }
+        guard !lines.isEmpty else { return Self.defaultPoemSize }
+        var size: CGFloat = 30
+        while size > 14 {
+            let font = display.sans ? UIFont.systemFont(ofSize: size) : Fonts.newsreader(size)
+            let widest = lines.map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
+            if widest <= width - 2 { break }
+            size -= 1
+        }
+        return size
     }
 
     /// The same change the writer could make by typing, made through `replace`, so it can be undone.
@@ -579,9 +584,9 @@ final class PoemUITextView: UITextView {
         super.layoutSubviews()
         let size = CGSize(width: bounds.width, height: max(contentSize.height, bounds.height))
         if size != lastGutterSize {
-            lastGutterSize = size
             // "Fit my longest line" depends on the width, so it's measured again when the width changes.
-            if display.fitLongest { applyStyle() }
+            if display.fitLongest, size.width != lastGutterSize.width { applyStyle() }
+            lastGutterSize = size
             refreshGutter()
         }
     }
@@ -609,7 +614,7 @@ final class PoemUITextView: UITextView {
                 ghost.isUserInteractionEnabled = false
                 addSubview(ghost)
                 let reduce = UIAccessibility.isReduceMotionEnabled
-                let travel = max(80, bounds.maxY + contentOffset.y - rect.maxY)
+                let travel = max(80, bounds.maxY - rect.maxY)
                 UIView.animate(withDuration: reduce ? 0.25 : 0.45, delay: 0, options: [.curveEaseIn]) {
                     ghost.alpha = 0
                     if !reduce { ghost.transform = CGAffineTransform(translationX: 0, y: travel).scaledBy(x: 0.92, y: 0.92) }

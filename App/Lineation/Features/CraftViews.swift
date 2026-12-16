@@ -40,9 +40,8 @@ struct WordsView: View {
                 .padding(.horizontal, Spacing.page)
 
                 if let p = picked {
-                    HStack(spacing: 16) {
+                    FlowLayout(spacing: 16) {
                         Text(p).font(.poem(.title3, weight: 500)).foregroundStyle(Color.lnText)
-                        Spacer(minLength: 0)
                         Button("Replace \u{201C}\(word)\u{201D}") {
                             onPick(matchCase(p))
                             dismiss()
@@ -63,6 +62,7 @@ struct WordsView: View {
                     }
                     .padding(.horizontal, Spacing.page)
                     .padding(.vertical, 4)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .background(Color.lnHighlight)
                     .accessibilityElement(children: .contain)
                 }
