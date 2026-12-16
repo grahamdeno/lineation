@@ -59,13 +59,15 @@ struct AnthologyView: View {
                     contents
                     // Two buttons of one size and shape.
                     HStack(spacing: 12) {
-                        Button(choosing ? "Done choosing" : "Choose poems") { choosing.toggle() }
-                            .font(.headline)
-                            .foregroundStyle(Color.lnText)
-                            .frame(maxWidth: .infinity, minHeight: 48)
-                            .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Color.lnBorder))
-                            .contentShape(Rectangle())
-                            .buttonStyle(.plain)
+                        Button { choosing.toggle() } label: {
+                            Text(choosing ? "Done choosing" : "Choose poems")
+                                .font(.headline)
+                                .foregroundStyle(Color.lnText)
+                                .frame(maxWidth: .infinity, minHeight: 48)
+                                .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Color.lnBorder))
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
                         Button("Save as PDF") { save() }
                             .buttonStyle(PrimaryButtonStyle())
                             .disabled(chosen.isEmpty)
@@ -100,8 +102,8 @@ struct AnthologyView: View {
         .onTapGesture { if !chosen.isEmpty { paging = true } }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Cover: \(String(year)), The Year in Lines")
-        .accessibilityAddTraits(.isButton)
-        .accessibilityHint("Pages through the book")
+        .accessibilityAddTraits(chosen.isEmpty ? [] : .isButton)
+        .accessibilityHint(chosen.isEmpty ? "" : "Pages through the book")
         .accessibilityIdentifier("anthologyCover")
     }
 

@@ -204,13 +204,14 @@ struct PoemTextView: UIViewRepresentable {
         }
 
         func textViewDidEndEditing(_ tv: UITextView) {
-            if let p = tv as? PoemUITextView, p.display.focusStanza { p.applyStyle() }
+            // After the keyboard has gone, so every stanza is shown at full strength again.
+            if let p = tv as? PoemUITextView, p.display.focusStanza { DispatchQueue.main.async { p.applyStyle() } }
         }
 
         func textViewDidChangeSelection(_ tv: UITextView) {
             // Current stanza: restyle only when the cursor moves into another stanza.
             if let p = tv as? PoemUITextView, p.display.focusStanza, p.isFirstResponder,
-               PoemUITextView.stanzaRange(in: p.text, at: p.selectedRange.location) != p.focusedStanza {
+               PoemUITextView.stanzaRange(in: p.text, at: p.selectedRange.location)?.location != p.focusedStanza?.location {
                 p.applyStyle()
             }
             let r = tv.selectedRange
@@ -429,7 +430,6 @@ final class PoemUITextView: UITextView {
     private func endDrag() {
         if let ghost = dragGhost {
             UIView.animate(withDuration: 0.15, animations: { ghost.alpha = 0 }, completion: { _ in ghost.removeFromSuperview() })
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
         }
         dragGhost = nil
         panGestureRecognizer.isEnabled = true

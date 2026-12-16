@@ -28,7 +28,9 @@ struct EditorView: View {
     /// Current stanza: while typing, the other stanzas are dimmed.
     @AppStorage("poemFocusStanza") private var poemFocusStanza = false
     /// A pasted poem whose short first line could be its title.
-    @State private var titleOffer: (title: String, body: String)?
+    @State private var titleOffer: Toast?
+    /// The body right after the paste, so any later change withdraws the offer.
+    @State private var titleOfferBody: String?
     /// At the accessibility text sizes the gutters are off unless the writer turns them on there.
     @AppStorage("showLineNumbersLarge") private var showLineNumbersLarge = false
     @AppStorage("showSyllablesLarge") private var showSyllablesLarge = false
@@ -165,12 +167,11 @@ struct EditorView: View {
         .background(Color.lnGround)
         .overlay(alignment: .bottom) {
             if let offer = titleOffer {
-                ToastView(toast: Toast(message: "Make \u{201C}\(offer.title)\u{201D} the title?", actionTitle: "Make it the title") {
-                    poem.title = offer.title
-                    poem.body = offer.body
-                }) {
+                ToastView(toast: offer) {
                     titleOffer = nil
+                    titleOfferBody = nil
                 }
+                .id(offer.id)
                 .padding(.bottom, keyboardUp ? 8 : 72)
                 .transition(.opacity)
             } else if versionNotice {
@@ -182,7 +183,7 @@ struct EditorView: View {
             }
         }
         .animation(Motion.quick, value: versionNotice)
-        .animation(Motion.quick, value: titleOffer?.title)
+        .animation(Motion.quick, value: titleOffer?.id)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -207,9 +208,10 @@ struct EditorView: View {
         }
         .onChange(of: poem.body) { old, new in
             // Several lines pasted into an empty, untitled poem: offer the short first line as the title.
+            if titleOfferBody != nil, new != titleOfferBody { titleOffer = nil; titleOfferBody = nil }
             if PoemText.isBlank(old), PoemText.isBlank(poem.title), new.contains("\n") {
                 let p = PoemImport.poem(pasted: new)
-                if !p.title.isEmpty, !p.body.isEmpty { titleOffer = (p.title, p.body) }
+                if !p.title.isEmpty, !p.body.isEmpty { offerTitle(p.title) }
             }
             poem.updatedAt = .now
             VersionKeeper.save(poem, in: context, force: false)
@@ -458,7 +460,7 @@ struct EditorView: View {
         .foregroundStyle(Color.lnAccent)
         .padding(.horizontal, 4)
         .padding(.top, 6)
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .bottom)
         .background(Color.lnSurface)
         .overlay(alignment: .top) { Rectangle().fill(Color.lnRule).frame(height: 1) }
         .contentShape(Rectangle())
@@ -726,6 +728,20 @@ struct EditorView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.lnSurface)
         .overlay(alignment: .top) { Rectangle().fill(Color.lnRule).frame(height: 1) }
+    }
+
+    /// Offers a pasted poem's short first line as its title. Taking it moves exactly that line (and the blank line
+    /// after it) from the poem, and only if the poem still begins that way.
+    private func offerTitle(_ title: String) {
+        titleOfferBody = poem.body
+        titleOffer = Toast(message: "Make \u{201C}\(title)\u{201D} the title?", actionTitle: "Make it the title") {
+            let lines = poem.body.components(separatedBy: "\n")
+            guard let first = lines.firstIndex(where: { !PoemText.isBlank($0) }),
+                  lines[first].trimmingCharacters(in: .whitespaces) == title,
+                  lines.indices.contains(first + 1), PoemText.isBlank(lines[first + 1]) else { return }
+            poem.title = title
+            poem.body = lines[(first + 2)...].joined(separator: "\n")
+        }
     }
 
     /// Rhymes for the word at the cursor. A word with no stress (the, a, of) has no useful rhymes, so the

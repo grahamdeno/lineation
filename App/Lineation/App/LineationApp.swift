@@ -25,6 +25,11 @@ struct LineationApp: App {
         if defaults.bool(forKey: "LNResetTips") { defaults.removeObject(forKey: "tipGutterSeen") }
         if defaults.bool(forKey: "LNResetPressSetup") { defaults.removeObject(forKey: "pressSetupDone") }
         #endif
+        // Build 1015 made "Name on the page" the one switch: a writer who had turned the name off keeps it off.
+        if defaults.object(forKey: "pressShowName") as? Bool == false {
+            defaults.removeObject(forKey: "writerName")
+        }
+        defaults.removeObject(forKey: "pressShowName")
         switch defaults.string(forKey: "LNAppearance") {
         case "dark": forcedScheme = .dark
         case "light": forcedScheme = .light
@@ -79,7 +84,7 @@ struct RootView: View {
             .onAppear {
                 // A line written on the lock page becomes a new poem; nothing is shown before unlocking.
                 AppLock.shared.saveQuickLine = { text in
-                    context.insert(Poem(body: String(text.prefix(2_000))))
+                    context.insert(Poem(body: text))
                     try? context.save()
                 }
                 AppLock.shared.launched()

@@ -42,7 +42,7 @@ the fresh-eyes design review in docs/audit/fable-design-review.md.
 | rule | #E3E3E5 | #2A2B2F | Dividers only, never a control edge |
 | controlBorder | #7A7C82 | #6E7076 | Unselected control outlines (3:1 or better on every paper step) |
 | accent | #4F2463 | #A891D6 | Plum: accent text, card edges, selected marks |
-| accentFill | #17171A | #8552A3 | Filled buttons with white text (3:1 against page and cards) |
+| accentFill | #4F2463 | #8552A3 | Filled buttons with white text (3:1 against page and cards) |
 | highlight | #EDE4F2 | #3A2A45 | Added text in Versions, always with a + mark |
 | warning | #8A5A00 | #E0A64A | The one warning color, always with words |
 

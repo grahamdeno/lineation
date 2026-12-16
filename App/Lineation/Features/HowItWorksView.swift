@@ -28,6 +28,7 @@ struct HowItWorksView: View {
         Tool(name: "Margin", what: "Set a line aside without losing it. Put it back where you\u{2019}re working, or discard it later. Every margin line also waits in Margin lines on All poems.", whereToFind: "Set aside on the keyboard bar"),
         Tool(name: "Margin lines", what: "Every margin line from every poem in one list. Put a line back where it came from, or start a new poem with it. Once a week an older line comes back to the top.", whereToFind: "The Margin lines filter in All poems"),
         Tool(name: "Move a line", what: "Hold a line\u{2019}s number and drag it to a new place, or move the line with the cursor up or down. Swipe left on a line\u{2019}s number to set it aside in the Margin. Tap a number to select its line; tap a syllable count to correct it.", whereToFind: "The numbers beside the poem; More on the keyboard bar; VoiceOver actions; Command-Option-arrow keys"),
+        Tool(name: "Current stanza focus", what: "While you type, the other stanzas step back so the one you're in stands out.", whereToFind: "View, Poem text"),
     ]
 
     private let craft: [Tool] = [
@@ -45,10 +46,18 @@ struct HowItWorksView: View {
         Tool(name: "The Year in Lines", what: "Your poems from this year as a small book with a cover and contents, saved as a PDF. Free, and for you only.", whereToFind: "Notebooks, and All poems in December"),
         Tool(name: "Read", what: "The poem full screen with nothing else, whole or one line at a time. Tap the left side to step back a line. With VoiceOver, the action Read with line breaks pauses at every line.", whereToFind: "Read at the top of a poem, or swipe right on a poem in the list"),
         Tool(name: "Start a poem from anywhere", what: "Hold the Lineation icon and choose New poem, ask Siri to \u{201C}Start a poem in Lineation\u{201D}, or add Start a poem to the Action button or a shortcut. It opens a new poem in the notebook you last used.", whereToFind: "The Home Screen icon, Siri, the Shortcuts app"),
+        Tool(name: "Listen", what: "This iPhone reads the poem aloud, pausing at each line and longer between stanzas. Nothing leaves the phone.", whereToFind: "Read, Listen"),
+        Tool(name: "Compare with now", what: "An earlier version's stanzas beside the poem now. Use this puts one stanza back, after saving the poem as it is, with Undo.", whereToFind: "Versions"),
+        Tool(name: "Let it rest", what: "A poem leaves the list for a week, then comes back at the top. No reminders. Bring it back sooner from its menu or by searching.", whereToFind: "Hold a poem in the list"),
+        Tool(name: "Share as text", what: "The poem as plain words, line breaks kept, for a message or a note. Free.", whereToFind: "Press, Format, Text"),
     ]
 
     var body: some View {
         let list = List {
+            if !query.trimmingCharacters(in: .whitespaces).isEmpty
+                && [writing, craft, keeping].allSatisfy({ filtered($0).isEmpty }) {
+                Text("No tools match \u{201C}\(query)\u{201D}.").foregroundStyle(Color.lnSecondary)
+            }
             section("Writing", filtered(writing))
             section("Craft", filtered(craft))
             section("Keeping and sharing", filtered(keeping))

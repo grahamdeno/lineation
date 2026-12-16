@@ -288,6 +288,7 @@ struct CompareView: View {
                 Button("Use this", action: action)
                     .buttonStyle(ChipStyle(selected: false))
                     .accessibilityLabel("Use this stanza from then")
+                    .accessibilityHint("Replaces the poem's stanza in the same place")
             }
         }
         .padding(12)

@@ -100,7 +100,7 @@ enum Scansion {
 
     /// The line's words, each with its own beats, so marks can sit over the syllables they belong to.
     static func wordBeats(for line: String, pronouncer: Pronouncer = .shared, overrides: [String: Int] = [:]) -> [(word: String, beats: [Beat])] {
-        Syllables.words(in: line.replacingOccurrences(of: Breath.mark, with: " ")).map { word in
+        Syllables.words(in: line.replacingOccurrences(of: Breath.mark, with: " ")).map { word -> (word: String, beats: [Beat]) in
             if overrides[Syllables.normalize(word)] == nil, let s = pronouncer.stresses(word), !s.isEmpty {
                 return (word, s.count == 1 ? [.either] : s.map { $0 == 0 ? .unstressed : .stressed })
             }

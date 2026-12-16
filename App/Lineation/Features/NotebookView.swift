@@ -62,7 +62,9 @@ struct NotebookView: View {
         _ = restTick
         let base: [Poem]
         switch filter {
-        case .all: base = search.isEmpty ? inScope.filter { !Resting.isResting($0.id) } : inScope
+        case .all:
+            let resting = search.isEmpty ? Resting.restingIDs() : []
+            base = resting.isEmpty ? inScope : inScope.filter { !resting.contains($0.id) }
         case .pressed: base = inScope.filter { $0.pressedAt != nil }
         case .kept: base = []
         }
@@ -82,9 +84,11 @@ struct NotebookView: View {
         let recent = shown.filter { $0.firstWritten >= weekAgo }
         let older = shown.filter { $0.firstWritten < weekAgo }
         let groups = Dictionary(grouping: older) { cal.dateInterval(of: .month, for: $0.firstWritten)?.start ?? $0.firstWritten }
-        var out: [(String, [Poem])] = recent.isEmpty ? [] : [("This week", recent)]
+        // Within a group, newest first by when it was written, so editing never reorders a poem.
+        let newest: (Poem, Poem) -> Bool = { $0.firstWritten > $1.firstWritten }
+        var out: [(String, [Poem])] = recent.isEmpty ? [] : [("This week", recent.sorted(by: newest))]
         out += groups.keys.sorted(by: >).map { key in
-            (key.formatted(.dateTime.month(.wide).year()), groups[key] ?? [])
+            (key.formatted(.dateTime.month(.wide).year()), (groups[key] ?? []).sorted(by: newest))
         }
         return out
     }
@@ -284,7 +288,11 @@ struct NotebookView: View {
                                 Button("Press") { pressing = poem }
                                     .disabled(PoemText.lineCount(poem.body) == 0)
                                 Button("Duplicate") { duplicate(poem) }
-                                Button("Let it rest") { rest(poem) }
+                                if Resting.isResting(poem.id) {
+                                    Button("Bring it back") { Resting.wake(poem.id); restTick += 1 }
+                                } else {
+                                    Button("Let it rest") { rest(poem) }
+                                }
                                 Button("Delete", role: .destructive) { delete(poem) }
                             } preview: {
                                 PoemPreview(poem: poem)
@@ -684,7 +692,12 @@ struct NotebookView: View {
             case .pressed:
                 EmptyNote(title: "Nothing pressed yet.", message: "A poem shows here once you share or copy it from the Press.")
             case .all, .kept:
-                EmptyNote(title: "Nothing in this notebook yet.", message: "A poem you start here stays here.")
+                if !inScope.isEmpty {
+                    // Everything here is resting: say so, so it never looks lost.
+                    EmptyNote(title: "Resting.", message: "Poems you let rest come back here in a week. Search finds them sooner.")
+                } else {
+                    EmptyNote(title: "Nothing in this notebook yet.", message: "A poem you start here stays here.")
+                }
             }
         }
     }

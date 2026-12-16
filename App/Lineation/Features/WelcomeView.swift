@@ -63,6 +63,7 @@ struct WelcomeView: View {
     }
 
     private func start() {
+        guard !starting else { return }
         guard !reduceMotion else { onStart(.newPoem); return }
         withAnimation(.easeIn(duration: 0.35)) { starting = true }
         Task {

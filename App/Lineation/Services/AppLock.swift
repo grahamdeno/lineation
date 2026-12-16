@@ -9,6 +9,17 @@ import UIKit
 final class AppLock: ObservableObject {
     /// Keeps a line written from the lock page as a new poem, without unlocking. Set by the app at launch.
     var saveQuickLine: ((String) -> Void)?
+    /// What's being written on the lock page. Held here so unlocking (even automatically) never loses it.
+    @Published var quickDraft = ""
+    /// The blank page is open on the lock screen: no automatic Face ID prompt over it.
+    @Published var writingQuickLine = false
+
+    /// Keeps the draft as a new poem, if it has any words, and clears it.
+    func keepQuickDraft() {
+        let t = quickDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !t.isEmpty { saveQuickLine?(t) }
+        quickDraft = ""
+    }
     static let shared = AppLock()
 
     @Published var enabled = UserDefaults.standard.bool(forKey: "lockEnabled") {
@@ -90,12 +101,15 @@ final class AppLock: ObservableObject {
         case .hide: hideCover()
         case .keep: break
         }
-        if out.prompt { Task { await unlock() } }
+        if out.prompt && !writingQuickLine { Task { await unlock() } }
     }
 
     func unlock() async {
         guard locked, !authenticating else { return }
         if await evaluate(reason: "Unlock your poems") {
+            // A line being written on the lock page is kept before the page goes away.
+            keepQuickDraft()
+            writingQuickLine = false
             state.locked = false
             locked = false
             message = nil
@@ -234,21 +248,25 @@ struct LockView: View {
         .padding(28)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.lnGround.ignoresSafeArea())
-        .sheet(isPresented: $writing) {
-            QuickLineView { text in
-                lock.saveQuickLine?(text)
+        .sheet(isPresented: $writing, onDismiss: { lock.writingQuickLine = false }) {
+            QuickLineView(text: $lock.quickDraft) {
+                lock.keepQuickDraft()
                 kept = true
+            } onCancel: {
+                lock.quickDraft = ""
             }
         }
+        .onChange(of: writing) { if writing { lock.writingQuickLine = true } }
         .onChange(of: lock.locked) { if !lock.locked { writing = false; kept = false } }
     }
 }
 
 /// A blank page for one new poem, reachable while the notebook is locked. It shows nothing that's already there.
 struct QuickLineView: View {
-    let onKeep: (String) -> Void
+    @Binding var text: String
+    let onKeep: () -> Void
+    var onCancel: () -> Void = {}
     @Environment(\.dismiss) private var dismiss
-    @State private var text = ""
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -265,11 +283,10 @@ struct QuickLineView: View {
                 .navigationTitle("New poem")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { onCancel(); dismiss() } }
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Keep") {
-                            let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-                            if !t.isEmpty { onKeep(t) }
+                            onKeep()
                             dismiss()
                         }
                         .accessibilityIdentifier("quickLineKeep")

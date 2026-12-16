@@ -15,6 +15,7 @@ struct ReadingView: View {
     @State private var chromeVisible = true
     @State private var chromeTick = 0
     @StateObject private var voice = PoemVoice()
+    @Environment(\.scenePhase) private var scenePhase
 
     private var lines: [PoemLine] { PoemText.lines(poem.body) }
     /// The lines with words, in order: line by line steps through these.
@@ -52,6 +53,8 @@ struct ReadingView: View {
             .onAppear { current = 0 }
             .onChange(of: lineByLine) { current = 0; showChrome() }
             .onDisappear { voice.stop() }
+            // Listening stops when the app is covered, locked or left.
+            .onChange(of: scenePhase) { if scenePhase != .active { voice.stop() } }
         }
     }
 
@@ -76,6 +79,7 @@ struct ReadingView: View {
                     .foregroundStyle(Color.lnSecondary)
                 Text(wordLines[safe: current] ?? "")
                     .font(.poem(.title2))
+                    .minimumScaleFactor(0.6)
                     .foregroundStyle(Color.lnInk)
                     .multilineTextAlignment(.center)
                     .id(current)
@@ -178,14 +182,16 @@ final class PoemVoice: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
     @Published private(set) var speaking = false
     private let synth = AVSpeechSynthesizer()
     private var remaining = 0
-
-    override init() {
-        super.init()
-        synth.delegate = self
-    }
+    /// Which reading the delegate's callbacks belong to; callbacks from a stopped reading are ignored.
+    private var run = 0
 
     func speak(_ lines: [PoemLine]) {
         stop()
+        synth.delegate = self
+        // Spoken audio plays even with the ring switch on silent, and lowers other audio while it reads.
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
+        try? AVAudioSession.sharedInstance().setActive(true)
+        run += 1
         let voice = AVSpeechSynthesisVoice(language: Locale.current.language.languageCode?.identifier == "en"
                                            ? Locale.current.identifier.replacingOccurrences(of: "_", with: "-") : "en-US")
             ?? AVSpeechSynthesisVoice(language: "en-US")
@@ -205,20 +211,23 @@ final class PoemVoice: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
     }
 
     func stop() {
+        run += 1
         if synth.isSpeaking { synth.stopSpeaking(at: .immediate) }
+        let wasSpeaking = speaking
         remaining = 0
         speaking = false
+        if wasSpeaking { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
     }
 
     nonisolated func speechSynthesizer(_ s: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
         Task { @MainActor in
+            guard self.speaking else { return }
             self.remaining -= 1
-            if self.remaining <= 0 { self.speaking = false }
+            if self.remaining <= 0 {
+                self.speaking = false
+                try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+            }
         }
-    }
-
-    nonisolated func speechSynthesizer(_ s: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
-        Task { @MainActor in self.speaking = false }
     }
 }
 
@@ -287,6 +296,9 @@ final class CenteringTextView: UITextView {
         let content = contentSize.height
         let room = bounds.height - safeAreaInsets.top - safeAreaInsets.bottom
         let top = content < room ? max(0, (room - content) * 0.4) : 0
-        if abs(contentInset.top - top) > 1 { contentInset.top = top }
+        if abs(contentInset.top - top) > 1 {
+            contentInset.top = top
+            if content < room { contentOffset.y = -adjustedContentInset.top }
+        }
     }
 }

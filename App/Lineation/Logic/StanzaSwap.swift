@@ -34,7 +34,9 @@ enum StanzaSwap {
             all.replaceSubrange(ranges[index], with: lines)
             return all.joined(separator: "\n")
         }
-        let trimmed = body.trimmingCharacters(in: .newlines)
-        return trimmed.isEmpty ? lines.joined(separator: "\n") : trimmed + "\n\n" + lines.joined(separator: "\n")
+        // Added at the end; the body itself is left exactly as it was, with only the breaks needed before it.
+        if PoemText.isBlank(body) { return lines.joined(separator: "\n") }
+        let sep = body.hasSuffix("\n\n") ? "" : (body.hasSuffix("\n") ? "\n" : "\n\n")
+        return body + sep + lines.joined(separator: "\n")
     }
 }

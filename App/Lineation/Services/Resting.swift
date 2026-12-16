@@ -22,6 +22,12 @@ enum Resting {
         d.set(a, forKey: key)
     }
 
+    /// Every poem still resting, read once.
+    static func restingIDs(now: Date = .now, defaults d: UserDefaults = .standard) -> Set<UUID> {
+        let t = now.timeIntervalSince1970
+        return Set(all(d).compactMap { t < $0.value ? UUID(uuidString: $0.key) : nil })
+    }
+
     /// Out of the list: its week isn't over.
     static func isResting(_ id: UUID, now: Date = .now, defaults d: UserDefaults = .standard) -> Bool {
         guard let until = all(d)[id.uuidString] else { return false }

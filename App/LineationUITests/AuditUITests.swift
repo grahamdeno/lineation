@@ -455,8 +455,7 @@ final class AuditUITests: XCTestCase {
         tap("notebookDone", "Done")
         sleep(1)
         step("R-04-notebook-no-cover")
-        tap("notebooksMenu", "Notebooks")
-        tapButton("Edit this notebook\u{2026}")
+        tap("editNotebook", "Edit")
         guard wait("notebookBlurb", "edit notebook opens") else { return }
         step("R-05-edit-notebook", audit: true)
         el("notebookBlurb").tap()

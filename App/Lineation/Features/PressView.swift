@@ -12,7 +12,8 @@ struct PressView: View {
     @AppStorage("pressStyle") private var styleRaw = ""
     @AppStorage("pressFormat") private var formatRaw = PressFormat.story.rawValue
     /// "Text" shares the poem as plain words instead of a page.
-    @AppStorage("pressAsText") private var asText = false
+    @State private var asText = false
+    @State private var textShare: TextShare?
     @AppStorage("pressShowDate") private var showDate = true
     @AppStorage("pressShowCredit") private var showCredit = true
     @AppStorage("pressFont") private var fontRaw = PressFont.newsreader.rawValue
@@ -82,19 +83,30 @@ struct PressView: View {
                     }
 
                     // The page is the largest, calmest thing here. Hold it to press; swipe it to change paper.
+                    if asText {
+                        // Plain text: the words as they'll be shared, line breaks kept.
+                        Text(plainText)
+                            .font(.poem(.body))
+                            .foregroundStyle(Color.lnInk)
+                            .padding(20)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(RoundedRectangle(cornerRadius: Radius.card).fill(Color.lnSurface))
+                            .accessibilityIdentifier("pressTextPreview")
+                    } else {
                     HStack {
                         Spacer(minLength: 0)
                         pressablePage
                         Spacer(minLength: 0)
                     }
                     paperName
-                    if canPress && !pressedOnce {
+                    }
+                    if !asText && canPress && !pressedOnce {
                         Text("Hold the page to press it")
                             .font(.footnote)
                             .foregroundStyle(Color.lnSecondary)
                             .multilineTextAlignment(.center)
                     }
-                    styleStrip
+                    if !asText { styleStrip }
                     if needsName && !poem.isExample {
                         Button("Add your name to the page") { nameFocused = true }
                             .font(.subheadline.weight(.semibold))
@@ -215,6 +227,7 @@ struct PressView: View {
 
     private func pressEvents(_ content: some View) -> some View {
         content
+            .sheet(item: $textShare) { t in ShareSheet(items: [t.text]) }
             .sheet(item: $shareItem) { item in
                 // A poem counts as pressed only once it's actually shared or saved.
                 ShareSheet(items: [item.url]) { completed in
@@ -494,7 +507,9 @@ struct PressView: View {
         do {
             let url: URL
             if asText {
-                url = try NotebookExport.temporaryFile(named: "\(base).txt", data: Data(plainText.utf8))
+                // The words themselves, so Messages and Mail take them as text, not as a file.
+                textShare = TextShare(text: plainText)
+                return
             } else if format.isPDF {
                 url = try NotebookExport.temporaryFile(named: "\(base).pdf",
                                                        data: PressCard.pdf(content, style: style, options: options))
@@ -510,6 +525,11 @@ struct PressView: View {
             errorText = "Something went wrong writing the file. Try again."
         }
     }
+}
+
+struct TextShare: Identifiable {
+    let id = UUID()
+    let text: String
 }
 
 struct ShareItem: Identifiable {
