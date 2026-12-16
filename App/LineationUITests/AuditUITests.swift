@@ -212,31 +212,44 @@ final class AuditUITests: XCTestCase {
         time("settings-open", since: t)
         step("J6-01-settings", audit: true)
 
-        // Settings is a long list: scroll until Restore purchases comes into view, as a person would.
-        var tries = 0
-        while !app.buttons["Restore purchases"].isHittable && tries < 4 { app.swipeUp(); tries += 1 }
-        check(app.buttons["Restore purchases"].exists, "J9 Restore purchases is findable in Settings")
+        // Four groups. Purchases live on Papers and typefaces; export on its own page.
         let help = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] 'how lineation works'")).firstMatch
         check(help.exists, "J11 Settings has a way to learn how Lineation works, inside the app")
-
-        if app.buttons["Unlock all papers"].exists {
-            app.buttons["Unlock all papers"].tap()
-            sleep(2)
-            step("J6-02-unlock-sheet", audit: true)
-            dismissSheet()
+        var tries = 0
+        while !app.buttons["papersPage"].isHittable && tries < 4 { app.swipeUp(); tries += 1 }
+        if app.buttons["papersPage"].exists {
+            app.buttons["papersPage"].tap()
+            check(app.buttons["Restore purchases"].waitForExistence(timeout: 5), "J9 Restore purchases is findable in Settings")
+            if app.buttons["More papers and typefaces"].exists {
+                app.buttons["More papers and typefaces"].tap()
+                sleep(2)
+                step("J6-02-unlock-sheet", audit: true)
+                dismissSheet()
+            }
+            if app.buttons["Restore purchases"].firstMatch.isHittable { app.buttons["Restore purchases"].firstMatch.tap() }
+            sleep(3)
+            step("J6-03-after-restore")
+            app.navigationBars.buttons.element(boundBy: 0).tap()
+            sleep(1)
+        } else {
+            check(false, "J9 Papers and typefaces is in Settings")
         }
 
-        if app.buttons["Restore purchases"].firstMatch.isHittable { app.buttons["Restore purchases"].firstMatch.tap() }
-        sleep(3)
-        step("J6-03-after-restore")
-
-        if app.buttons["Export all poems as text"].exists {
-            app.buttons["Export all poems as text"].tap()
-            sleep(3)
-            step("J6-04-export-share-sheet")
-            dismissShareSheet()
+        app.swipeDown()
+        if app.buttons["exportPage"].waitForExistence(timeout: 3) {
+            app.buttons["exportPage"].tap()
+            if app.buttons["exportAll"].waitForExistence(timeout: 3) {
+                app.buttons["exportAll"].tap()
+                sleep(3)
+                step("J6-04-export-share-sheet")
+                dismissShareSheet()
+            } else {
+                check(false, "J6 Export is offered when there are poems")
+            }
+            app.navigationBars.buttons.element(boundBy: 0).tap()
+            sleep(1)
         } else {
-            check(false, "J6 Export is offered when there are poems")
+            check(false, "J6 Export is in Settings")
         }
 
         app.swipeUp()
