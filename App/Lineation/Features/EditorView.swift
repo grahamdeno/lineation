@@ -363,9 +363,9 @@ struct EditorView: View {
         let lines = PoemText.lines(poem.body).filter { !$0.isStanzaBreak }.map(\.text)
         let notes = FormCheck.notes(for: form, lines: lines, overrides: overrides.counts)
         // Short enough never to be cut off; the guide holds the rest.
-        let detail = "\(lines.count) of \(form.lineCount)"
+        let detail = "\u{00B7} \(lines.count) of \(form.lineCount)"
         return Button { showFormGuide = true } label: {
-            HStack(spacing: 10) {
+            HStack(spacing: 5) {
                 Text(form.title).font(.poem(.subheadline, weight: 600)).foregroundStyle(Color.lnText)
                 Text(detail).font(.footnote).foregroundStyle(Color.lnSecondary)
                 Spacer(minLength: 0)
