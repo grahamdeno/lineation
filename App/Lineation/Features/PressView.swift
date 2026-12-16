@@ -493,7 +493,7 @@ struct PressView: View {
             HStack {
                 Text("Name on the page").foregroundStyle(Color.lnText)
                 TextField("Name on the page", text: $writerName,
-                          prompt: Text("None").foregroundStyle(Color.lnSecondary))
+                          prompt: Text("Your name").foregroundStyle(Color.lnSecondary))
                     .multilineTextAlignment(.trailing)
                     .textContentType(.name)
                     .submitLabel(.done)
@@ -501,14 +501,20 @@ struct PressView: View {
             }
             .frame(minHeight: 48)
             Divider()
-            SectionTitle("On the page")
-                .frame(maxWidth: .infinity, minHeight: 36, alignment: .bottomLeading)
             Toggle("Date first written", isOn: $showDate).frame(minHeight: 48)
             Divider()
             Toggle("\u{201C}Pressed with Lineation\u{201D}", isOn: $showCredit).frame(minHeight: 48)
         }
         .padding(.horizontal, Spacing.page)
         .background(RoundedRectangle(cornerRadius: 12).fill(Color.lnSurface))
+        .overlay(alignment: .bottomLeading) {
+            Text("Leave the name empty to press without one.")
+                .font(.footnote)
+                .foregroundStyle(Color.lnSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .alignmentGuide(.bottom) { $0[.top] - 8 }
+        }
+        .padding(.bottom, 28)
     }
 
     private func share() {
