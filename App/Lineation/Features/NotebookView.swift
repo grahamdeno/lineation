@@ -378,8 +378,11 @@ struct NotebookView: View {
         .padding(.trailing, search.isEmpty ? 14 : 0)
         .padding(.vertical, 6)
         .frame(minHeight: 46)
-        .background(Capsule().fill(Color.lnSurface))
-        .overlay(Capsule().strokeBorder(Color.lnRule))
+        .background(RoundedRectangle(cornerRadius: 23).fill(Color.lnSurface))
+        .overlay(RoundedRectangle(cornerRadius: 23).strokeBorder(Color.lnRule))
+        // A tap anywhere on the field, including a wrapped prompt, starts the search.
+        .contentShape(Rectangle())
+        .onTapGesture { searchFocused = true }
     }
 
     /// Move to, as a submenu: one hold and a pick, no dialog.

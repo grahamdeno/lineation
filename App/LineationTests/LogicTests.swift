@@ -713,3 +713,29 @@ final class AppLockTests: XCTestCase {
         XCTAssertEqual(MorningLines.line(on: day), MorningLines.line(on: day.addingTimeInterval(60)))
     }
 }
+
+/// Listen: poem text inside the speech markup is only ever words, never markup.
+final class SpeechMarkupTests: XCTestCase {
+    func testPoemTextCannotBecomeMarkup() {
+        let s = PoemVoice.ssml(for: ["a <break time=\"9s\"/> & \"b\"", "it's\u{0B}here"])
+        // Strip the app's own tags; what's left must hold no raw markup characters.
+        var rest = s
+        for tag in ["<speak>", "</speak>", "<prosody rate=\"92%\">", "</prosody>", "<break time=\"220ms\"/>", "<break time=\"450ms\"/>"] {
+            rest = rest.replacingOccurrences(of: tag, with: "")
+        }
+        XCTAssertFalse(rest.contains("<"))
+        XCTAssertFalse(rest.contains(">"))
+        XCTAssertFalse(rest.replacingOccurrences(of: "&amp;", with: "").replacingOccurrences(of: "&lt;", with: "")
+            .replacingOccurrences(of: "&gt;", with: "").replacingOccurrences(of: "&quot;", with: "")
+            .replacingOccurrences(of: "&apos;", with: "").contains("&"))
+        XCTAssertFalse(s.unicodeScalars.contains { $0.value < 0x20 && $0 != "\t" })
+        XCTAssertTrue(s.contains("9s"))  // read as words
+    }
+
+    func testLineEndsGetBreathsAndSentenceEndsLonger() {
+        let s = PoemVoice.ssml(for: ["one line,", "a sentence ends.", "last"])
+        XCTAssertTrue(s.contains("one line,<break time=\"220ms\"/>"))
+        XCTAssertTrue(s.contains("a sentence ends.<break time=\"450ms\"/>"))
+        XCTAssertFalse(s.contains("last<break"))
+    }
+}
