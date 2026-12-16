@@ -7,6 +7,7 @@ struct NotebookEditView: View {
     let otherNames: [String]
     /// A notebook being made: the name starts empty, and Cancel takes it away again.
     var isNew = false
+    @FocusState private var nameFocused: Bool
     var onCancelNew: () -> Void = {}
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
@@ -20,6 +21,7 @@ struct NotebookEditView: View {
             Form {
                 Section("Name") {
                     TextField("Name", text: $name, prompt: Text("Name").foregroundStyle(Color.lnSecondary))
+                        .focused($nameFocused)
                         .accessibilityIdentifier("notebookName")
                 }
                 Section {
@@ -69,6 +71,12 @@ struct NotebookEditView: View {
                 name = isNew ? "" : notebook.name
                 blurb = notebook.blurb
                 cover = NotebookCover.named(notebook.coverName)?.rawValue ?? ""
+            }
+            .task {
+                // A new notebook opens ready for its name.
+                guard isNew else { return }
+                try? await Task.sleep(for: .milliseconds(500))
+                nameFocused = true
             }
         }
     }

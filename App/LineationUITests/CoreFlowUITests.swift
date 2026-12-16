@@ -138,7 +138,9 @@ final class CoreFlowUITests: XCTestCase {
         app.buttons["New notebook\u{2026}"].tap()
         let field = element(app, "notebookName")
         XCTAssertTrue(field.waitForExistence(timeout: 5), "New notebook should open its sheet")
-        field.tap()
+        // The sheet focuses the name itself; tap again only if the keyboard hasn't come up.
+        if !app.keyboards.firstMatch.waitForExistence(timeout: 3) { field.tap() }
+        _ = app.keyboards.firstMatch.waitForExistence(timeout: 3)
         field.typeText("Summer poems")
         element(app, "notebookDone").tap()
         sleep(1)
@@ -317,7 +319,9 @@ final class CoreFlowUITests: XCTestCase {
         app.buttons["New notebook\u{2026}"].tap()
         let field = element(app, "notebookName")
         XCTAssertTrue(field.waitForExistence(timeout: 5), "New notebook should open its sheet")
-        field.tap()
+        // The sheet focuses the name itself; tap again only if the keyboard hasn't come up.
+        if !app.keyboards.firstMatch.waitForExistence(timeout: 3) { field.tap() }
+        _ = app.keyboards.firstMatch.waitForExistence(timeout: 3)
         field.typeText("Harbor")
         let blurb = element(app, "notebookBlurb")
         XCTAssertTrue(blurb.waitForExistence(timeout: 5), "New notebook should show the description field")
