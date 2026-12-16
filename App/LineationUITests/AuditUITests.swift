@@ -92,25 +92,23 @@ final class AuditUITests: XCTestCase {
         let body = el("poemBody")
         body.tap()
         body.typeText("The harbor empties like a held breath,\nboats leaning on their own reflections,\ngulls rehearsing the same three notes")
-        tap("keyboardStanza", "Stanza")
+        body.typeText("\n\n")
         body.typeText("I came down to the water to be told\nnothing")
         step("J2-01-editor-typing")
 
         tap("keyboardMore", "More")
         step("J2-02-keyboard-more-menu")
-        tapButton("Set line aside in the Margin")
+        app.tap()
+        tap("keyboardSetAside", "Set aside")
         step("J2-03-line-in-margin")
 
         tap("keyboardDone", "Done")
         sleep(1)
         step("J2-04-editor-resting", audit: true)
 
-        tap("editorOptions", "Options")
-        step("J2-05-options-menu")
-        tapButton("Keep this version")
-        step("J2-06-version-kept-notice")
-        check(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'Version kept'")).firstMatch.exists,
-              "J2 Keep this version says it did something")
+        tap("editorOptions", "Craft")
+        step("J2-05-craft-menu")
+        app.tap()
 
         if el("openVersions").exists {
             tap("openVersions", "Versions")
@@ -172,10 +170,10 @@ final class AuditUITests: XCTestCase {
             card.press(forDuration: 1.2)
             sleep(1)
             step("J3-04-poem-context-menu")
-            tapButton("Move to a notebook")
+            tapButton("Move to")
             sleep(1)
-            step("J4-01-move-to-notebook-dialog")
-            cancelDialog()
+            step("J4-01-move-to-submenu")
+            app.tap()
         } else {
             check(false, "J3 the example poem's card is in the notebook")
         }

@@ -5,6 +5,7 @@ import UIKit
 
 @main
 struct LineationApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var unlock = UnlockStore()
     private let container: ModelContainer
     /// Set only by UI tests: "-LNAppearance dark" or "light".
@@ -118,5 +119,48 @@ struct RootView: View {
                     startAction = action
                 }
             }
+    }
+}
+
+/// The Home Screen quick action: hold the icon, choose New poem.
+enum QuickActions {
+    static let newPoem = "com.grahamdeno.lineation.newPoem"
+
+    @MainActor static func install() {
+        UIApplication.shared.shortcutItems = [
+            UIApplicationShortcutItem(type: newPoem, localizedTitle: "New poem", localizedSubtitle: nil,
+                                      icon: UIApplicationShortcutIcon(systemImageName: "square.and.pencil"), userInfo: nil),
+        ]
+    }
+
+    /// A quick action goes through the same path as Siri and the Action button: a new poem, cursor in it.
+    @MainActor static func handle(_ item: UIApplicationShortcutItem) -> Bool {
+        guard item.type == newPoem else { return false }
+        QuickCapture.shared.request(firstLine: nil)
+        return true
+    }
+}
+
+final class AppDelegate: NSObject, UIApplicationDelegate {
+    func application(_ application: UIApplication,
+                     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        QuickActions.install()
+        return true
+    }
+
+    func application(_ application: UIApplication, configurationForConnecting session: UISceneSession,
+                     options: UIScene.ConnectionOptions) -> UISceneConfiguration {
+        // Launched from the quick action: the request waits until the notebook is on screen.
+        if let item = options.shortcutItem { _ = QuickActions.handle(item) }
+        let config = UISceneConfiguration(name: nil, sessionRole: session.role)
+        config.delegateClass = QuickActionSceneDelegate.self
+        return config
+    }
+}
+
+final class QuickActionSceneDelegate: NSObject, UIWindowSceneDelegate {
+    func windowScene(_ windowScene: UIWindowScene, performActionFor shortcutItem: UIApplicationShortcutItem,
+                     completionHandler: @escaping (Bool) -> Void) {
+        completionHandler(QuickActions.handle(shortcutItem))
     }
 }

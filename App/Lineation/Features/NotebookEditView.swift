@@ -77,9 +77,9 @@ struct NotebookEditView: View {
         let selected = cover == value
         return Button { cover = value } label: {
             VStack(spacing: 6) {
-                RoundedRectangle(cornerRadius: 8)
+                RoundedRectangle(cornerRadius: Radius.control)
                     .fill(color)
-                    .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(selected ? Color.lnText : Color.lnBorder,
+                    .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(selected ? Color.lnText : Color.lnBorder,
                                                                              lineWidth: selected ? 3 : 1))
                     .overlay {
                         if selected { Image(systemName: "checkmark").font(.headline).foregroundStyle(Color.lnText) }

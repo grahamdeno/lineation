@@ -8,34 +8,30 @@ struct WelcomeView: View {
     /// The example poem, pressed on the house paper, as the first thing a new writer sees.
     private var pressedExample: UIImage {
         let content = CardContent(title: ExamplePoem.title, lines: ExamplePoem.body.components(separatedBy: "\n"),
-                                  firstWritten: Date(timeIntervalSince1970: 1_765_000_000))
+                                  firstWritten: .now)
         return PressCard.image(content, style: .plum, format: .story,
                                options: PressOptions(showName: false, showDate: true, showCredit: false), scale: 2)
     }
 
-    private let points: [(String, String)] = [
-        ("Your line breaks stay yours", "A long line wraps under itself, indented. Nothing is rearranged."),
-        ("Every draft is saved", "Step back through earlier versions whenever you like."),
-        ("Press a poem into a page", "Like the one above: a Story, a square or a PDF, with your name and the date."),
-        ("It stays on this iPhone", "No account, no tracking. Nothing leaves unless you share it."),
-    ]
-
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 32) {
+            VStack(alignment: .leading, spacing: 24) {
                 Image(uiImage: pressedExample)
                     .resizable()
                     .aspectRatio(PressFormat.story.size, contentMode: .fit)
                     .frame(maxHeight: typeSize.isAccessibilitySize ? 220 : 300)
-                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                    .clipShape(RoundedRectangle(cornerRadius: Radius.page))
                     .shadow(color: .black.opacity(0.18), radius: 16, y: 8)
                     .rotationEffect(.degrees(-2))
                     .frame(maxWidth: .infinity)
                     .padding(.top, 28)
                     .accessibilityLabel("A poem pressed into a page: Low Tide, set in plum on white")
                 VStack(alignment: .leading, spacing: 10) {
+                    // At the accessibility sizes the name stays at 44 points, so the promise below still shows.
                     Text("Lineation")
-                        .font(.poem(size: 44, weight: 500))
+                        .font(typeSize.isAccessibilitySize
+                              ? Font.custom(Fonts.regularName, fixedSize: 44).weight(.medium)
+                              : .poem(size: 44, weight: 500))
                         .foregroundStyle(Color.lnText)
                         .accessibilityAddTraits(.isHeader)
                     Text("A notebook for poems.")
@@ -43,27 +39,11 @@ struct WelcomeView: View {
                         .foregroundStyle(Color.lnSecondary)
                 }
 
-                VStack(alignment: .leading, spacing: 22) {
-                    ForEach(Array(points.enumerated()), id: \.offset) { i, p in
-                        HStack(alignment: .firstTextBaseline, spacing: 16) {
-                            Text("\(i + 1)")
-                                .font(.poem(.title3, weight: 500))
-                                .foregroundStyle(Color.lnAccent)
-                                .frame(minWidth: 18, alignment: .leading)
-                                .accessibilityHidden(true)
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(p.0)
-                                    .font(.poem(.headline))
-                                    .foregroundStyle(Color.lnText)
-                                Text(p.1)
-                                    .font(.subheadline)
-                                    .foregroundStyle(Color.lnSecondary)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                        }
-                        .accessibilityElement(children: .combine)
-                    }
-                }
+                // One line: the three promises, so the privacy promise is never below the fold.
+                Text("Your line breaks stay yours. Every draft is kept. Nothing leaves this iPhone unless you share it.")
+                    .font(.body)
+                    .foregroundStyle(Color.lnText)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .padding(.horizontal, 28)
             .frame(maxWidth: .infinity, alignment: .leading)

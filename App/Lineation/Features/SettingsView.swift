@@ -7,7 +7,6 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @Query(filter: #Predicate<Poem> { $0.deletedAt == nil }, sort: \Poem.firstWritten) private var poems: [Poem]
     @AppStorage("morningLinesOn") private var morningLinesOn = true
-    @AppStorage("paperFollowsDay") private var paperFollowsDay = true
     @AppStorage("stanzaOrnament") private var ornament = StanzaOrnament.space.rawValue
     @AppStorage("writerName") private var writerName = ""
     @ObservedObject private var overrides = SyllableOverrides.shared
@@ -37,12 +36,45 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 Section {
-                    NavigationLink("How Lineation works") { HowItWorksView() }
-                        .accessibilityIdentifier("howItWorks")
-                    NavigationLink("The Year in Lines") { AnthologyView(inSheet: false) }
-                        .accessibilityIdentifier("yearInPoems")
-                    NavigationLink("Wastebasket") { WastebasketView() }
-                        .accessibilityIdentifier("wastebasket")
+                    if poems.isEmpty {
+                        Text("Nothing to export yet.").foregroundStyle(Color.lnSecondary)
+                    } else {
+                        Button("Export all poems as text") { export() }
+                        Button("Export each poem with its versions") { exportEach() }
+                            .accessibilityIdentifier("exportEach")
+                        LabeledContent("Last exported", value: lastExportedAt > 0
+                            ? Date(timeIntervalSince1970: lastExportedAt).formatted(date: .abbreviated, time: .omitted)
+                            : "Never")
+                    }
+                    Button("Add poems from text files") { importing = true }
+                        .accessibilityIdentifier("importFiles")
+                    PasteButton(payloadType: String.self) { strings in
+                        guard let text = strings.first else { return }
+                        let p = PoemImport.poem(pasted: text)
+                        Task { @MainActor in
+                            importDate = .now
+                            pendingImport = p.body.isEmpty ? [] : [p]
+                            if pendingImport.isEmpty { importMessage = "There was no text to add." }
+                        }
+                    }
+                    .accessibilityLabel("Paste a poem")
+                } header: {
+                    Text("Your poems").foregroundStyle(Color.lnSecondary)
+                } footer: {
+                    Text(importMessage ?? "Stored on this iPhone and in its backup. Export is always free.").foregroundStyle(Color.lnSecondary)
+                }
+
+                Section {
+                    Toggle("Today\u{2019}s line", isOn: $morningLinesOn)
+                    Picker("Between stanzas", selection: $ornament) {
+                        ForEach(StanzaOrnament.allCases) { o in Text(o.title).tag(o.rawValue) }
+                    }
+                    TextField("Name on the page", text: $writerName, prompt: Text("Name on the page").foregroundStyle(Color.lnSecondary))
+                        .textContentType(.name)
+                } header: {
+                    Text("The page").foregroundStyle(Color.lnSecondary)
+                } footer: {
+                    Text("The stanza mark shows when reading and on pressed pages.").foregroundStyle(Color.lnSecondary)
                 }
 
                 Section {
@@ -57,66 +89,12 @@ struct SettingsView: View {
                             Text("5 minutes away").tag(300.0)
                         }
                     }
+                    Link("Privacy policy", destination: Links.privacyPolicy)
                 } header: {
                     Text("Privacy").foregroundStyle(Color.lnSecondary)
                 } footer: {
-                    Text(lock.message ?? "When it\u{2019}s on, Lineation asks for \(lock.methodName) when it opens and when you come back to it, and hides your poems in the app switcher. Your iPhone passcode works too.")
+                    Text(lock.message ?? "No accounts, no analytics, no network. Poems leave only when you share them.")
                         .foregroundStyle(Color.lnSecondary)
-                }
-
-                Section {
-                    Toggle("Today\u{2019}s line", isOn: $morningLinesOn)
-                    Toggle("Paper follows the time of day", isOn: $paperFollowsDay)
-                    Picker("Between stanzas", selection: $ornament) {
-                        ForEach(StanzaOrnament.allCases) { o in Text(o.title).tag(o.rawValue) }
-                    }
-                } header: {
-                    Text("The page").foregroundStyle(Color.lnSecondary)
-                } footer: {
-                    Text("Today\u{2019}s line shows one line a day at the top of All poems. The paper steps through four grays across the day; in Dark Mode the page stays dark. The stanza mark shows when reading and on pressed pages.").foregroundStyle(Color.lnSecondary)
-                }
-
-                Section {
-                    TextField("Your name", text: $writerName, prompt: Text("Your name").foregroundStyle(Color.lnSecondary))
-                        .textContentType(.name)
-                } header: {
-                    Text("Name on pressed pages").foregroundStyle(Color.lnSecondary)
-                }
-
-                Section {
-                    if poems.isEmpty {
-                        Text("Nothing to export yet.").foregroundStyle(Color.lnSecondary)
-                    } else {
-                        Button("Export all poems as text") { export() }
-                        Button("Export each poem with its versions") { exportEach() }
-                            .accessibilityIdentifier("exportEach")
-                        LabeledContent("Last exported", value: lastExportedAt > 0
-                            ? Date(timeIntervalSince1970: lastExportedAt).formatted(date: .abbreviated, time: .omitted)
-                            : "Never")
-                    }
-                } header: {
-                    Text("Your poems").foregroundStyle(Color.lnSecondary)
-                } footer: {
-                    Text("Your poems are stored on this iPhone only and included in your iPhone backup. Export makes a plain-text copy you can save anywhere: one file of every poem, or a file for each poem with all its versions. Export is always free.").foregroundStyle(Color.lnSecondary)
-                }
-
-                Section {
-                    Button("Add poems from text files") { importing = true }
-                        .accessibilityIdentifier("importFiles")
-                    PasteButton(payloadType: String.self) { strings in
-                        guard let text = strings.first else { return }
-                        let p = PoemImport.poem(pasted: text)
-                        Task { @MainActor in
-                            importDate = .now
-                            pendingImport = p.body.isEmpty ? [] : [p]
-                            if pendingImport.isEmpty { importMessage = "There was no text to add." }
-                        }
-                    }
-                    .accessibilityLabel("Paste a poem")
-                } header: {
-                    Text("Bring poems in").foregroundStyle(Color.lnSecondary)
-                } footer: {
-                    Text(importMessage ?? "Each text file becomes a poem, named after the file. Pasted text becomes one poem; a short first line followed by a blank line becomes its title.").foregroundStyle(Color.lnSecondary)
                 }
 
                 Section {
@@ -130,7 +108,7 @@ struct SettingsView: View {
                     }
                     Button("Restore purchases") { Task { await unlock.restore() } }
                 } header: {
-                    Text("Press styles").foregroundStyle(Color.lnSecondary)
+                    Text("Papers and typefaces").foregroundStyle(Color.lnSecondary)
                 } footer: {
                     if let m = unlock.message { Text(m).foregroundStyle(Color.lnSecondary) }
                 }
@@ -144,28 +122,16 @@ struct SettingsView: View {
                 } header: {
                     Text("Syllable counts").foregroundStyle(Color.lnSecondary)
                 } footer: {
-                    Text("Counts are estimates. You’ve corrected \(overrides.counts.count) \(overrides.counts.count == 1 ? "word" : "words").").foregroundStyle(Color.lnSecondary)
+                    Text("Counts are estimates. You\u{2019}ve corrected \(overrides.counts.count) \(overrides.counts.count == 1 ? "word" : "words").").foregroundStyle(Color.lnSecondary)
                 }
 
                 Section {
-                    Button("Newsreader typeface (SIL Open Font License)") { license = LicenseText(title: "Newsreader", file: "Newsreader-OFL") }
-                    Button("Libre Caslon Text typeface (SIL Open Font License)") { license = LicenseText(title: "Libre Caslon Text", file: "LibreCaslon-OFL") }
-                    Button("Courier Prime typeface (SIL Open Font License)") { license = LicenseText(title: "Courier Prime", file: "CourierPrime-OFL") }
-                    Button("CMU Pronouncing Dictionary") { license = LicenseText(title: "CMU Pronouncing Dictionary", file: "CMUdict-LICENSE") }
-                } header: {
-                    Text("Acknowledgements").foregroundStyle(Color.lnSecondary)
-                } footer: {
-                    Text("Syllables, stress and rhymes come from the Carnegie Mellon University Pronouncing Dictionary, stored on this iPhone.").foregroundStyle(Color.lnSecondary)
-                }
-
-                Section {
-                    Link("Privacy policy", destination: Links.privacyPolicy)
+                    NavigationLink("How Lineation works") { HowItWorksView() }
+                        .accessibilityIdentifier("howItWorks")
                     Link("Help and support", destination: Links.support)
-                    Text("Lineation has no accounts, no analytics and no network connection. Nothing leaves this iPhone unless you share or export it.")
-                        .font(.footnote)
-                        .foregroundStyle(Color.lnSecondary)
+                    NavigationLink("Acknowledgements") { acknowledgements }
                 } header: {
-                    Text("Privacy").foregroundStyle(Color.lnSecondary)
+                    Text("About").foregroundStyle(Color.lnSecondary)
                 } footer: {
                     Text(versionText).foregroundStyle(Color.lnSecondary)
                 }
@@ -211,6 +177,23 @@ struct SettingsView: View {
                 }
             }
         }
+    }
+
+    private var acknowledgements: some View {
+        Form {
+            Section {
+                Button("Newsreader typeface (SIL Open Font License)") { license = LicenseText(title: "Newsreader", file: "Newsreader-OFL") }
+                Button("Libre Caslon Text typeface (SIL Open Font License)") { license = LicenseText(title: "Libre Caslon Text", file: "LibreCaslon-OFL") }
+                Button("Courier Prime typeface (SIL Open Font License)") { license = LicenseText(title: "Courier Prime", file: "CourierPrime-OFL") }
+                Button("CMU Pronouncing Dictionary") { license = LicenseText(title: "CMU Pronouncing Dictionary", file: "CMUdict-LICENSE") }
+            } footer: {
+                Text("Syllables, stress and rhymes come from the Carnegie Mellon University Pronouncing Dictionary, stored on this iPhone.").foregroundStyle(Color.lnSecondary)
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(Color.lnGround)
+        .navigationTitle("Acknowledgements")
+        .navigationBarTitleDisplayMode(.inline)
     }
 
     /// Confirms what will be added, with the date the poems were first written (editable, since a file

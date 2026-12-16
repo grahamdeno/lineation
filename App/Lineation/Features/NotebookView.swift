@@ -5,7 +5,7 @@ struct NotebookView: View {
     enum StartAction: Equatable { case newPoem, example }
 
     enum Filter: String, CaseIterable, Identifiable {
-        case all = "All", drafts = "Drafts", pressed = "Pressed", kept = "Margin lines"
+        case all = "All", pressed = "Pressed", kept = "Margin lines"
         var id: String { rawValue }
     }
 
@@ -26,6 +26,8 @@ struct NotebookView: View {
     @State private var showSettings = false
     @State private var toast: Toast?
     @State private var showAnthology = false
+    @State private var showWastebasket = false
+    @FocusState private var searchFocused: Bool
     @AppStorage("morningLinesOn") private var morningLinesOn = true
     @AppStorage("morningDay") private var morningDay = ""
     @AppStorage("morningOffset") private var morningOffset = 0
@@ -64,13 +66,15 @@ struct NotebookView: View {
         let base: [Poem]
         switch filter {
         case .all: base = inScope
-        case .drafts: base = inScope.filter { $0.pressedAt == nil }
         case .pressed: base = inScope.filter { $0.pressedAt != nil }
         case .kept: base = []
         }
         let q = search.trimmingCharacters(in: .whitespaces)
         guard !q.isEmpty else { return base }
-        return base.filter { $0.title.localizedCaseInsensitiveContains(q) || $0.body.localizedCaseInsensitiveContains(q) }
+        return base.filter {
+            $0.title.localizedCaseInsensitiveContains(q) || $0.body.localizedCaseInsensitiveContains(q)
+                || $0.ghostLines.contains { $0.localizedCaseInsensitiveContains(q) }
+        }
     }
 
     /// Poems grouped by the month they were last changed, newest first.
@@ -109,15 +113,10 @@ struct NotebookView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Settings") { showSettings = true }
                 }
-                // New poem lives in the bottom bar, beside search, so nothing floats over the list.
-                if !poems.isEmpty {
-                    ToolbarItem(placement: .bottomBar) {
-                        Button(action: newPoem) { Text("New poem").font(.headline).foregroundStyle(Color.lnOnAccent) }
-                            .buttonStyle(.borderedProminent)
-                            .tint(Color.lnAccentFill)
-                            .accessibilityIdentifier("newPoem")
-                    }
-                }
+            }
+            // New poem lives in the bottom bar beside a search field you can see, so nothing floats over the list.
+            .safeAreaInset(edge: .bottom) {
+                if !poems.isEmpty { bottomBar }
             }
     }
 
@@ -172,7 +171,8 @@ struct NotebookView: View {
             }
             .fullScreenCover(item: $galleryPage) { page in
                 PageZoomView(image: UIImage(contentsOfFile: page.url.path) ?? UIImage(),
-                             title: poems.first { $0.id == page.poemID }?.displayTitle ?? "pressed page")
+                             title: poems.first { $0.id == page.poemID }?.displayTitle ?? "pressed page",
+                             shareable: true)
             }
             .sheet(item: $pressing) { poem in
                 PressView(request: PressRequest(whole: CardContent(title: poem.title, lines: PoemText.pressLines(poem.body),
@@ -180,6 +180,12 @@ struct NotebookView: View {
                                                 selection: nil), poem: poem)
             }
             .sheet(isPresented: $showAnthology) { AnthologyView() }
+            .sheet(isPresented: $showWastebasket) {
+                NavigationStack {
+                    WastebasketView()
+                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { showWastebasket = false } } }
+                }
+            }
             .sheet(isPresented: $showSettings) { SettingsView() }
             .fullScreenCover(item: $reading) { ReadingView(poem: $0) }
             .sheet(item: $editingNotebook, onDismiss: finishNotebookSheet) { nb in
@@ -226,7 +232,7 @@ struct NotebookView: View {
                         }
                     }
                 }
-                .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 4, trailing: 20))
+                .listRowInsets(EdgeInsets(top: 4, leading: Spacing.page, bottom: 4, trailing: Spacing.page))
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
             }
@@ -253,6 +259,11 @@ struct NotebookView: View {
                             .listRowInsets(EdgeInsets(top: 6, leading: 20, bottom: 6, trailing: 20))
                             .listRowBackground(Color.clear)
                             .listRowSeparator(.hidden)
+                            .swipeActions(edge: .leading) {
+                                if PoemText.lineCount(poem.body) > 0 {
+                                    Button("Read") { reading = poem }.tint(Color.lnAccent)
+                                }
+                            }
                             .swipeActions {
                                 Button("Delete", role: .destructive) { delete(poem) }.tint(.red)
                                 Button("Move") { moving = poem }.tint(Color.lnSecondary)
@@ -260,10 +271,12 @@ struct NotebookView: View {
                             .contextMenu {
                                 Button("Read") { reading = poem }
                                     .disabled(PoemText.lineCount(poem.body) == 0)
+                                moveMenu(poem)
+                                Button("Copy text") { copyText(poem) }
+                                    .disabled(PoemText.isBlank(poem.body) && PoemText.isBlank(poem.title))
                                 Button("Press") { pressing = poem }
                                     .disabled(PoemText.lineCount(poem.body) == 0)
                                 Button("Duplicate") { duplicate(poem) }
-                                Button("Move to a notebook") { moving = poem }
                                 Button("Delete", role: .destructive) { delete(poem) }
                             } preview: {
                                 PoemPreview(poem: poem)
@@ -279,7 +292,68 @@ struct NotebookView: View {
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
-        .searchable(text: $search, prompt: Text("Search your poems"))
+        .scrollDismissesKeyboard(.interactively)
+    }
+
+    /// Search you can see, and the one New poem button.
+    private var bottomBar: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) { searchField; NewPoemButton(action: newPoem) }
+            VStack(spacing: 8) { searchField; NewPoemButton(action: newPoem) }
+        }
+        .padding(.horizontal, Spacing.page)
+        .padding(.top, 8)
+        .padding(.bottom, 6)
+        .background(Color.lnGround.opacity(0.97))
+        .overlay(alignment: .top) { Rectangle().fill(Color.lnRule).frame(height: 1) }
+    }
+
+    private var searchField: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").foregroundStyle(Color.lnSecondary).accessibilityHidden(true)
+            TextField("Search", text: $search, prompt: Text("Search poems and margins").foregroundStyle(Color.lnSecondary))
+                .focused($searchFocused)
+                .submitLabel(.search)
+                .autocorrectionDisabled()
+                .accessibilityIdentifier("searchPoems")
+            if !search.isEmpty {
+                Button { search = ""; searchFocused = false } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(Color.lnSecondary)
+                }
+                .buttonStyle(TextActionStyle())
+                .accessibilityLabel("Clear the search")
+            }
+        }
+        .padding(.leading, 14)
+        .padding(.trailing, search.isEmpty ? 14 : 0)
+        .frame(minHeight: 46)
+        .background(Capsule().fill(Color.lnSurface))
+        .overlay(Capsule().strokeBorder(Color.lnRule))
+    }
+
+    /// Move to, as a submenu: one hold and a pick, no dialog.
+    private func moveMenu(_ poem: Poem) -> some View {
+        Menu("Move to") {
+            ForEach(notebooks) { nb in
+                Button {
+                    poem.notebook = nb
+                } label: {
+                    if poem.notebook?.id == nb.id { Label(nb.name, systemImage: "checkmark") } else { Text(nb.name) }
+                }
+            }
+            Button("No notebook") { poem.notebook = nil }
+            Button("New notebook\u{2026}") {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { createNotebook(moving: poem) }
+            }
+        }
+    }
+
+    /// The poem as plain text on this iPhone's clipboard, kept off other devices.
+    private func copyText(_ poem: Poem) {
+        let text = PoemText.isBlank(poem.title) ? poem.body : poem.title + "\n\n" + poem.body
+        UIPasteboard.general.setItems([["public.utf8-plain-text": text]], options: [.localOnly: true])
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        AccessibilityNotification.Announcement("Copied").post()
     }
 
     /// The pages this writer has pressed, newest first: a small gallery above the Pressed list.
@@ -297,7 +371,7 @@ struct NotebookView: View {
                                         .resizable()
                                         .aspectRatio(contentMode: .fit)
                                         .frame(height: 150)
-                                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                                        .clipShape(RoundedRectangle(cornerRadius: Radius.page))
                                         .shadow(color: .black.opacity(0.15), radius: 6, y: 3)
                                 }
                             }
@@ -344,35 +418,32 @@ struct NotebookView: View {
             .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.lnRule))
             .overlay(alignment: .leading) { Rectangle().fill(Color.lnAccent).frame(width: 3).padding(.vertical, 1) }
             .clipShape(RoundedRectangle(cornerRadius: 12))
-            .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+            .listRowInsets(EdgeInsets(top: 6, leading: Spacing.page, bottom: 6, trailing: Spacing.page))
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
+            .contentShape(Rectangle())
     }
 
     private var morningCard: some View {
         let line = todaysLine
         return cardStyle(VStack(alignment: .leading, spacing: 8) {
-            Text("TODAY\u{2019}S LINE")
-                .font(.caption.weight(.semibold)).tracking(1)
-                .foregroundStyle(Color.lnSecondary)
+            SectionTitle("Today\u{2019}s line")
             Text(line.text)
                 .font(.poem(.body, italic: true))
                 .foregroundStyle(Color.lnInk)
                 .fixedSize(horizontal: false, vertical: true)
             Text("\(line.poet), \(line.year)")
                 .font(.caption).foregroundStyle(Color.lnSecondary)
-            HStack(spacing: 8) {
+            // Words, not filled buttons: New poem is the one filled button on this screen.
+            HStack(spacing: 20) {
                 Button("Start from this line") { beginFrom(line) }
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Color.lnOnAccent)
-                    .padding(.horizontal, 14)
-                    .frame(minHeight: 44)
-                    .background(RoundedRectangle(cornerRadius: 8).fill(Color.lnAccentFill))
-                    .buttonStyle(.plain)
+                    .foregroundStyle(Color.lnAccent)
+                    .buttonStyle(TextActionStyle())
                     .accessibilityIdentifier("beginFromLine")
                 Button("Another line") { anotherLine() }
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(Color.lnAccent)
+                    .font(.subheadline)
+                    .foregroundStyle(Color.lnSecondary)
                     .buttonStyle(TextActionStyle())
                     .accessibilityIdentifier("anotherLine")
             }
@@ -387,13 +458,12 @@ struct NotebookView: View {
         morningOffset += 1
     }
 
-    /// A new poem with the morning's line waiting in its margin, so the writer starts beside it, not inside it.
+    /// A new poem with the day's line above it as an epigraph: the writer starts beside it, never inside it.
     private func beginFrom(_ line: MorningLines.Line) {
         let p = Poem()
-        p.ghostLines = [line.text.replacingOccurrences(of: "\n", with: " / ") + " (\(line.poet))"]
         context.insert(p)
         p.notebook = current
-        EditorView.showMarginFor = p.id
+        Epigraphs.set(.init(text: line.text.replacingOccurrences(of: "\n", with: " / "), poet: line.poet), for: p.id)
         path.append(p)
     }
 
@@ -408,20 +478,14 @@ struct NotebookView: View {
 
     private func resurfacedCard(_ item: KeptLines.Item) -> some View {
         cardStyle(VStack(alignment: .leading, spacing: 8) {
-            Text("BACK FROM \(item.updatedAt.formatted(.dateTime.month(.wide)).uppercased())")
-                .font(.caption.weight(.semibold)).tracking(1)
-                .foregroundStyle(Color.lnSecondary)
+            SectionTitle("From the margin of \u{201C}\(item.poemTitle)\u{201D}, \(item.updatedAt.formatted(.dateTime.month(.wide)))")
             Text(item.line).font(.poem(.body, italic: true)).foregroundStyle(Color.lnInk)
                 .fixedSize(horizontal: false, vertical: true)
-            Text("From the margin of \u{201C}\(item.poemTitle)\u{201D}").font(.caption).foregroundStyle(Color.lnSecondary)
-            HStack(spacing: 8) {
-                Button("Put it back in the poem") { putBack(item) }
+            HStack(spacing: 20) {
+                Button("Put back") { putBack(item) }
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Color.lnOnAccent)
-                    .padding(.horizontal, 14)
-                    .frame(minHeight: 44)
-                    .background(RoundedRectangle(cornerRadius: 8).fill(Color.lnAccentFill))
-                    .buttonStyle(.plain)
+                    .foregroundStyle(Color.lnAccent)
+                    .buttonStyle(TextActionStyle())
                 Button("Let it rest") { keptRestedWeek = KeptLines.weekKey(.now) }
                     .font(.subheadline)
                     .foregroundStyle(Color.lnSecondary)
@@ -440,7 +504,7 @@ struct NotebookView: View {
             .listRowSeparator(.hidden)
         if items.isEmpty {
             EmptyNote(title: "No margin lines yet.",
-                      message: "In a poem, More on the keyboard bar sets a line aside in the Margin. It waits here.")
+                      message: "Set a line aside while you write and it waits here.")
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
         }
@@ -457,7 +521,7 @@ struct NotebookView: View {
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(Color.lnAccent)
                     .buttonStyle(TextActionStyle())
-                Button("Use") { startWith(item) }
+                Button("New poem") { startWith(item) }
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(Color.lnAccent)
                     .buttonStyle(TextActionStyle())
@@ -496,18 +560,15 @@ struct NotebookView: View {
 
     private var anthologyCard: some View {
         cardStyle(VStack(alignment: .leading, spacing: 8) {
-            Text("THE YEAR IN LINES").font(.caption.weight(.semibold)).tracking(1).foregroundStyle(Color.lnSecondary)
+            SectionTitle("The Year in Lines")
             Text("This year\u{2019}s poems, typeset as a small book you can keep.")
                 .font(.poem(.body)).foregroundStyle(Color.lnText)
                 .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 8) {
+            HStack(spacing: 20) {
                 Button("Open it") { showAnthology = true }
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Color.lnOnAccent)
-                    .padding(.horizontal, 14)
-                    .frame(minHeight: 44)
-                    .background(RoundedRectangle(cornerRadius: 8).fill(Color.lnAccentFill))
-                    .buttonStyle(.plain)
+                    .foregroundStyle(Color.lnAccent)
+                    .buttonStyle(TextActionStyle())
                     .accessibilityIdentifier("openAnthology")
                 Button("Not now") { anthologyDismissedYear = Calendar.current.component(.year, from: .now) }
                     .font(.subheadline).foregroundStyle(Color.lnSecondary).buttonStyle(TextActionStyle())
@@ -556,11 +617,8 @@ struct NotebookView: View {
             switch filter {
             case .pressed:
                 EmptyNote(title: "Nothing pressed yet.", message: "A poem shows here once you share or copy it from the Press.")
-            case .drafts:
-                EmptyNote(title: "No drafts.", message: "Every poem here has been shared from the Press.")
             case .all, .kept:
-                EmptyNote(title: "Nothing in this notebook yet.", message: "A poem you start here stays here.",
-                          action: ("New poem", newPoem))
+                EmptyNote(title: "Nothing in this notebook yet.", message: "A poem you start here stays here.")
             }
         }
     }
@@ -578,11 +636,11 @@ struct NotebookView: View {
             Text("A blank page.")
                 .font(.poem(.largeTitle, weight: 500))
                 .foregroundStyle(Color.lnText)
-            Text("Write your first poem. Your line breaks stay exactly where you put them, every draft is saved, and nothing leaves this iPhone unless you share it.")
+            Text("Write your first poem.")
                 .foregroundStyle(Color.lnSecondary)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer()
-            newPoemButton
+            NewPoemButton(action: newPoem).frame(maxWidth: .infinity)
             Button("Add the example poem") { openExample() }
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(Color.lnAccent)
@@ -591,21 +649,6 @@ struct NotebookView: View {
         }
         .padding(.horizontal, 28)
         .padding(.bottom, 12)
-    }
-
-    private var newPoemButton: some View {
-        Button(action: newPoem) {
-            Label("New poem", systemImage: "square.and.pencil")
-                .font(.headline)
-                .foregroundStyle(Color.lnOnAccent)
-                .padding(.horizontal, 24)
-                .frame(minHeight: 52)
-                .background(RoundedRectangle(cornerRadius: 10).fill(Color.lnAccentFill))
-                .shadow(color: .black.opacity(0.15), radius: 8, y: 3)
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("newPoem")
-        .frame(maxWidth: .infinity)
     }
 
     private var notebooksMenu: some View {
@@ -623,12 +666,17 @@ struct NotebookView: View {
                 }
             }
             Divider()
-            Button("Show all notebooks") { showShelf = true }
+            Button("All notebooks") { showShelf = true }
             Button("New notebook\u{2026}") { createNotebook(moving: nil) }
             if current != nil {
                 Button("Edit this notebook\u{2026}") { editingNotebook = current }
                 Button("Delete this notebook", role: .destructive) { deleteCurrentNotebook() }
             }
+            Divider()
+            Button("The Year in Lines") { showAnthology = true }
+                .accessibilityIdentifier("yearInPoems")
+            Button("Wastebasket") { showWastebasket = true }
+                .accessibilityIdentifier("wastebasket")
         } label: {
             // A word, not an icon: the iOS 26 toolbar shows a Label's icon alone.
             Text("Notebooks")
@@ -794,8 +842,8 @@ struct PoemCard: View {
     let poem: Poem
     var showNotebook = false
 
-    private var opening: [String] {
-        Array(PoemText.lines(poem.body).filter { !$0.isStanzaBreak }.prefix(2).map(\.text))
+    private var firstLine: String? {
+        PoemText.lines(poem.body).first { !$0.isStanzaBreak }?.text
     }
 
     private var meta: String {
@@ -813,17 +861,11 @@ struct PoemCard: View {
             Text(poem.displayTitle)
                 .font(.poem(.title3, weight: 500))
                 .foregroundStyle(poem.title.isEmpty ? Color.lnSecondary : Color.lnText)
-            if opening.isEmpty {
-                Text("Empty").font(.poem(.callout, italic: true)).foregroundStyle(Color.lnSecondary)
+            if let line = firstLine {
+                // The first line only, wrapped under itself like the editor, two rows at most.
+                HangingText([line], style: .callout, maxRows: 2)
             } else {
-                VStack(alignment: .leading, spacing: 2) {
-                    ForEach(Array(opening.enumerated()), id: \.offset) { _, line in
-                        Text(line)
-                            .font(.poem(.callout))
-                            .foregroundStyle(Color.lnInk)
-                            .lineLimit(1)
-                    }
-                }
+                Text("Empty").font(.poem(.callout, italic: true)).foregroundStyle(Color.lnSecondary)
             }
             Text(meta)
                 .font(.footnote)
@@ -874,10 +916,11 @@ struct PoemPreview: View {
             if !PoemText.isBlank(poem.title) {
                 Text(poem.title).font(.poem(.title3, weight: 600)).foregroundStyle(Color.lnText)
             }
-            Text(poem.body.isEmpty ? "No lines yet." : poem.body)
-                .font(.poem(.body))
-                .foregroundStyle(Color.lnInk)
-                .fixedSize(horizontal: false, vertical: true)
+            if poem.body.isEmpty {
+                Text("No lines yet.").font(.poem(.body)).foregroundStyle(Color.lnSecondary)
+            } else {
+                HangingText(poem.body.components(separatedBy: "\n"))
+            }
         }
         .padding(20)
         .frame(width: 340, alignment: .leading)
