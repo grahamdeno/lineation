@@ -466,10 +466,8 @@ struct NotebookView: View {
         let line = todaysLine
         return cardStyle(VStack(alignment: .leading, spacing: 8) {
             SectionTitle("Today\u{2019}s line")
-            Text(line.text)
-                .font(.poem(.body, italic: true))
-                .foregroundStyle(Color.lnInk)
-                .fixedSize(horizontal: false, vertical: true)
+            // A poem line like any other: a wrapped row hangs under it.
+            HangingText([line.text], italic: true)
             Text("\(line.poet), \(line.year)")
                 .font(.caption).foregroundStyle(Color.lnSecondary)
             // Words, not filled buttons: New poem is the one filled button on this screen.
