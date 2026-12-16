@@ -20,6 +20,29 @@ struct WordsView: View {
 
     private let kinds = ["Rhymes", "Near rhymes", "Sound-alikes"]
 
+    private func actions(for p: String) -> some View {
+        FlowLayout(spacing: 20) {
+            Button("Replace \u{201C}\(word)\u{201D}") {
+                onPick(matchCase(p))
+                dismiss()
+            }
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(Color.lnAccent)
+            .buttonStyle(TextActionStyle())
+            .accessibilityIdentifier("replaceWord")
+            Button(copied > 0 ? "Copied" : "Copy") {
+                // Stays on this iPhone: never sent to other devices through Universal Clipboard.
+                UIPasteboard.general.setItems([["public.utf8-plain-text": matchCase(p)]], options: [.localOnly: true])
+                copied += 1
+            }
+            .font(.subheadline)
+            .foregroundStyle(Color.lnSecondary)
+            .buttonStyle(TextActionStyle())
+            .sensoryFeedback(.success, trigger: copied)
+        }
+        .accessibilityElement(children: .contain)
+    }
+
     var body: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 12) {
@@ -39,34 +62,6 @@ struct WordsView: View {
                 }
                 .padding(.horizontal, Spacing.page)
 
-                if let p = picked {
-                    FlowLayout(spacing: 16) {
-                        Text(p).font(.poem(.title3, weight: 500)).foregroundStyle(Color.lnText)
-                        Button("Replace \u{201C}\(word)\u{201D}") {
-                            onPick(matchCase(p))
-                            dismiss()
-                        }
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Color.lnAccent)
-                        .buttonStyle(TextActionStyle())
-                        .accessibilityIdentifier("replaceWord")
-                        Button(copied > 0 ? "Copied" : "Copy") {
-                            // Stays on this iPhone: never sent to other devices through Universal Clipboard.
-                            UIPasteboard.general.setItems([["public.utf8-plain-text": matchCase(p)]], options: [.localOnly: true])
-                            copied += 1
-                        }
-                        .font(.subheadline)
-                        .foregroundStyle(Color.lnSecondary)
-                        .buttonStyle(TextActionStyle())
-                        .sensoryFeedback(.success, trigger: copied)
-                    }
-                    .padding(.horizontal, Spacing.page)
-                    .padding(.vertical, 4)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.lnHighlight)
-                    .accessibilityElement(children: .contain)
-                }
-
                 if loading {
                     ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if results[kind].isEmpty {
@@ -78,16 +73,31 @@ struct WordsView: View {
                         .padding(.horizontal, 28)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
+                    // A list of words. Tapping one opens Replace and Copy in place; nothing changes until you choose.
                     ScrollView {
-                        FlowLayout(spacing: 8) {
+                        LazyVStack(alignment: .leading, spacing: 0) {
                             ForEach(results[kind], id: \.self) { w in
-                                Button(w) { picked = w; copied = 0 }
-                                    .buttonStyle(ChipStyle(selected: picked == w))
-                                    .font(.poem(.body))
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Button { withAnimation(Motion.quick) { picked = picked == w ? nil : w; copied = 0 } } label: {
+                                        Text(w)
+                                            .font(.poem(.body))
+                                            .foregroundStyle(Color.lnText)
+                                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                            .contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(.plain)
                                     .accessibilityHint("Offers Replace and Copy")
+                                    .accessibilityAddTraits(picked == w ? .isSelected : [])
+                                    if picked == w { actions(for: w) }
+                                }
+                                .padding(.horizontal, Spacing.page)
+                                .padding(.bottom, picked == w ? 10 : 0)
+                                .background(picked == w ? Color.lnHighlight : Color.clear)
+                                .overlay(alignment: .bottom) {
+                                    Rectangle().fill(Color.lnRule).frame(height: 1).padding(.horizontal, Spacing.page)
+                                }
                             }
                         }
-                        .padding(.horizontal, Spacing.page)
                     }
                 }
             }
