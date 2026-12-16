@@ -1,5 +1,6 @@
 import SwiftData
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct PressRequest: Identifiable {
     let id = UUID()
@@ -29,6 +30,20 @@ struct EditorView: View {
     @AppStorage("poemFocusStanza") private var poemFocusStanza = false
     /// A pasted poem whose short first line could be its title.
     @State private var titleOffer: Toast?
+    /// The Rhymes sheet; while open at half height it follows the cursor.
+    @State private var wordsOpen = false
+    /// A line just put back, shown arriving in its place.
+    @State private var flash: LineFlash?
+    /// The bottom bar steps aside while the writer scrolls down through a long poem.
+    @State private var barHidden = false
+    /// Return three times at the end of the poem: offer a new poem.
+    @State private var newPoemOffer: Toast?
+    /// A margin line was just dropped into the poem.
+    @State private var dropping = false
+    /// The margin line being dragged, by its place in the Margin.
+    @State private var draggedMargin: (index: Int, line: String)?
+    @Environment(\.undoManager) private var undoManager
+    @Environment(\.scenePhase) private var scenePhase
     /// The body right after the paste, so any later change withdraws the offer.
     @State private var titleOfferBody: String?
     /// At the accessibility text sizes the gutters are off unless the writer turns them on there.
@@ -117,9 +132,13 @@ struct EditorView: View {
         .sheet(item: $press) { req in
             PressView(request: req, poem: poem)
         }
-        .sheet(item: $wordRequest) { req in
-            WordsView(word: req.word, note: req.note) { replacement in replaceWord(req, with: replacement) }
-                .presentationDetents([.medium, .large])
+        .sheet(isPresented: $wordsOpen, onDismiss: { wordRequest = nil }) {
+            if let req = wordRequest {
+                WordsView(word: req.word, note: req.note) { replacement in replaceWord(req, with: replacement) }
+                    .presentationDetents([.medium, .large])
+                    // At half height the poem stays usable, and the sheet follows the word at the cursor.
+                    .presentationBackgroundInteraction(.enabled(upThrough: .medium))
+            }
         }
         .sheet(isPresented: $showScansion) {
             ScansionView(lines: PoemText.lines(poem.body).filter { !$0.isStanzaBreak }.map(\.text),
@@ -162,11 +181,18 @@ struct EditorView: View {
                 margin.transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             }
 
-            if !keyboardUp { bottomBar }
+            if !keyboardUp && !(barHidden && !voiceOver) {
+                bottomBar.transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+            }
         }
         .background(Color.lnGround)
         .overlay(alignment: .bottom) {
-            if let offer = titleOffer {
+            if let offer = newPoemOffer {
+                ToastView(toast: offer) { newPoemOffer = nil }
+                    .id(offer.id)
+                    .padding(.bottom, keyboardUp ? 8 : 72)
+                    .transition(.opacity)
+            } else if let offer = titleOffer {
                 ToastView(toast: offer) {
                     titleOffer = nil
                     titleOfferBody = nil
@@ -209,6 +235,12 @@ struct EditorView: View {
         .onChange(of: poem.body) { old, new in
             // Several lines pasted into an empty, untitled poem: offer the short first line as the title.
             if titleOfferBody != nil, new != titleOfferBody { titleOffer = nil; titleOfferBody = nil }
+            // A margin line dragged into the poem has left the Margin.
+            if dropping {
+                dropping = false
+                landDroppedMarginLine(old: old, new: new)
+            }
+            if newPoemOffer != nil { newPoemOffer = nil }
             if PoemText.isBlank(old), PoemText.isBlank(poem.title), new.contains("\n") {
                 let p = PoemImport.poem(pasted: new)
                 if !p.title.isEmpty, !p.body.isEmpty { offerTitle(p.title) }
@@ -271,6 +303,12 @@ struct EditorView: View {
         }
         .onChange(of: showGutterTip, initial: true) { if showGutterTip { gutterTipShown = true } }
         .onAppear { leaving = false }
+        // Left mid-poem: reopening Lineation within five minutes comes back here.
+        .onChange(of: scenePhase) {
+            if scenePhase == .background { ResumePoem.leftOpen(poem.id) }
+            // Back in the app with the poem still open: nothing to resume.
+            if scenePhase == .active { ResumePoem.clear() }
+        }
         .onDisappear {
             if gutterTipShown { gutterTipSeen = true }
             if marginTipShown { marginTipSeen = true }
@@ -294,7 +332,8 @@ struct EditorView: View {
                                             numberEvery: numberEveryLine ? 1 : 5,
                                             poemSize: poemTextSize > 0 ? poemTextSize : nil,
                                             sans: poemSans, fitLongest: poemFitLongest,
-                                            focusStanza: poemFocusStanza),
+                                            focusStanza: poemFocusStanza,
+                                            marked: wordsOpen ? wordRequest?.range : nil),
                      overrides: overrides.counts,
                      focusRequest: bodyFocus,
                      onMoveToMargin: cutLine,
@@ -304,7 +343,15 @@ struct EditorView: View {
                      onCountTap: { line in fixLine = line },
                      marginCount: poem.ghostLines.count,
                      marginOpen: showMargin,
-                     onToggleMargin: { withAnimation(Motion.quick) { showMargin = true } })
+                     onToggleMargin: { withAnimation(Motion.quick) { showMargin = true } },
+                     flash: flash,
+                     followWords: wordsOpen,
+                     onWordAtCursor: { word, range in openWords(word, range) },
+                     onScrollDown: { down in
+                         if down != barHidden { withAnimation(Motion.quick) { barHidden = down } }
+                     },
+                     onTripleReturn: { offerNewPoem() },
+                     onDrop: { dropping = true })
             .accessibilityIdentifier("poemBody")
             // The poem sits on paper: the page surface, edge to edge, below the title.
             .background(Color.lnSurface)
@@ -508,6 +555,11 @@ struct EditorView: View {
                         row {
                             HangingText([line], style: .callout, italic: true)
                                 .frame(maxWidth: .infinity, alignment: .leading)
+                                // Drag a margin line to the exact place in the poem where it belongs.
+                                .onDrag {
+                                    draggedMargin = (i, line)
+                                    return Self.inAppText(line + "\n")
+                                }
                             HStack(spacing: 12) {
                                 Button("Put back") { putBack(i) }
                                     .accessibilityHidden(voiceOver)
@@ -598,6 +650,9 @@ struct EditorView: View {
                 ForEach(PoemForm.allCases) { f in Text(f.title).tag(f.rawValue) }
             }
             .pickerStyle(.menu)
+            // Craft marks: rhyme letters and sound patterns together, then back to a clean page.
+            Toggle("All craft marks", isOn: Binding(get: { showRhymes && showSound },
+                                                    set: { on in showRhymes = on; showSound = on }))
             Toggle("Rhyme letters", isOn: $showRhymes)
             Toggle("Sound patterns", isOn: $showSound)
         }
@@ -746,6 +801,55 @@ struct EditorView: View {
 
     /// Rhymes for the word at the cursor. A word with no stress (the, a, of) has no useful rhymes, so the
     /// line's last word is looked up instead.
+    /// Text that can be dragged only within Lineation: never to another app or device.
+    static func inAppText(_ text: String) -> NSItemProvider {
+        let p = NSItemProvider()
+        p.registerDataRepresentation(forTypeIdentifier: UTType.utf8PlainText.identifier, visibility: .ownProcess) { done in
+            done(Data(text.utf8), nil)
+            return nil
+        }
+        return p
+    }
+
+    /// A margin line dropped into the poem leaves the Margin: exactly that line, with its own Undo, and on a row of
+    /// its own (a drop in the middle of a line starts a new line for it).
+    private func landDroppedMarginLine(old: String, new: String) {
+        guard let d = draggedMargin else { return }
+        draggedMargin = nil
+        let lines = new.components(separatedBy: "\n")
+        let before = old.components(separatedBy: "\n").filter { $0 == d.line }.count
+        let landed = lines.filter { $0 == d.line }.count > before
+        if !landed, new.count > old.count, let r = new.range(of: d.line), new.count - old.count >= d.line.count {
+            // Dropped mid-line: give it its own row.
+            var fixed = new
+            if r.lowerBound > fixed.startIndex, fixed[fixed.index(before: r.lowerBound)] != "\n" {
+                fixed.insert("\n", at: r.lowerBound)
+            }
+            poem.body = fixed
+        } else if !landed {
+            return
+        }
+        guard poem.ghostLines.indices.contains(d.index), poem.ghostLines[d.index] == d.line else { return }
+        poem.ghostLines.remove(at: d.index)
+        let p = poem
+        let line = d.line, index = d.index
+        // Undo puts the line back in the Margin; a second undo takes it out of the poem. Nothing is lost.
+        undoManager?.registerUndo(withTarget: p) { target in
+            target.ghostLines.insert(line, at: min(index, target.ghostLines.count))
+        }
+        flash = LineFlash(range: ((poem.body as NSString).range(of: line)))
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+    }
+
+    /// Return three times at the end: the poem may be done and a new one starting.
+    private func offerNewPoem() {
+        newPoemOffer = Toast(message: "Start a new poem here?", actionTitle: "New poem") {
+            // The extra blank lines go; the new poem opens in the same notebook, cursor in it.
+            while poem.body.hasSuffix("\n") { poem.body.removeLast() }
+            QuickCapture.shared.request(firstLine: nil)
+        }
+    }
+
     private func openWords(_ word: String, _ range: NSRange) {
         if !Pronouncer.shared.hasStress(word),
            let last = PoemEditing.lastWord(in: poem.body, at: range.location),
@@ -755,6 +859,7 @@ struct EditorView: View {
         } else {
             wordRequest = WordRequest(word: word, range: range)
         }
+        wordsOpen = true
     }
 
     private func openPress() {
@@ -815,6 +920,7 @@ struct EditorView: View {
         let result = PoemEditing.putBack(line, into: poem.body, after: cursorPlaced ? selection.location : nil)
         poem.body = result.body
         selection = NSRange(location: result.range.location, length: 0)
+        flash = LineFlash(range: result.range)
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         AccessibilityNotification.Announcement("Line put back").post()
     }
@@ -822,6 +928,7 @@ struct EditorView: View {
     /// Leaving the poem saves the current text as a version. Empty poems are tidied away by the Notebook.
     private func leave() {
         leaving = true
+        ResumePoem.clear()
         VersionKeeper.save(poem, in: context, force: true)
     }
 }

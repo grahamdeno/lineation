@@ -19,6 +19,9 @@ targets:
     platform: iOS
     sources:
       - App/Lineation
+      - App/Shared
+    dependencies:
+      - target: LineationWidgets
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.grahamdeno.lineation
@@ -35,6 +38,27 @@ targets:
         SUPPORTS_MACCATALYST: NO
         SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
         SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD: NO
+  # The Home Screen widget and the Lock Screen / Control Center control (bundle ID approved 2026-12-16).
+  LineationWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: App/LineationWidgets
+        excludes:
+          - Info.plist
+      - App/Shared
+      - App/Lineation/Logic/MorningLines.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.grahamdeno.lineation.widgets
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_FILE: App/LineationWidgets/Info.plist
+        INFOPLIST_KEY_CFBundleDisplayName: Lineation
+        INFOPLIST_KEY_NSHumanReadableCopyright: ""
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) LINEATION_WIDGETS
+        TARGETED_DEVICE_FAMILY: "1"
+        SKIP_INSTALL: YES
+        APPLICATION_EXTENSION_API_ONLY: YES
   LineationTests:
     type: bundle.unit-test
     platform: iOS

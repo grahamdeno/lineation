@@ -52,7 +52,9 @@ def scan(text: str, filename: str = ""):
 
 def check(root: Path) -> int:
     failures = 0
-    for path in sorted((root / "App" / "Lineation").rglob("*.swift")):
+    # The app, code shared with its extensions, and the widget extension itself.
+    sources = [root / "App" / d for d in ("Lineation", "Shared", "LineationWidgets")]
+    for path in sorted(p for d in sources if d.exists() for p in d.rglob("*.swift")):
         text = path.read_text(encoding="utf-8")
         for line, why in scan(text, path.name):
             print(f"::error file={path},line={line}::{why} is not allowed in Lineation: poems stay on the iPhone")

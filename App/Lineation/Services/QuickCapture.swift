@@ -11,12 +11,14 @@ final class QuickCapture: ObservableObject {
         let id = UUID()
         /// A first line passed in by a shortcut or dictation. Kept as poem text only, never acted on.
         let firstLine: String?
+        /// Today's line, from the widget: shown above the new poem, never in it.
+        var epigraph: Epigraphs.Epigraph? = nil
     }
 
     @Published var pending: Request?
 
-    func request(firstLine: String?) {
-        pending = Request(firstLine: Self.clean(firstLine))
+    func request(firstLine: String?, epigraph: Epigraphs.Epigraph? = nil) {
+        pending = Request(firstLine: Self.clean(firstLine), epigraph: epigraph)
     }
 
     /// A captured line, tidied: no surrounding space, line breaks kept, nothing over 2,000 characters.
