@@ -370,11 +370,12 @@ struct FormGuideView: View {
                                     Text(slotHint(i)).font(.poem(.callout, italic: true)).foregroundStyle(Color.lnSecondary)
                                 }
                                 Spacer(minLength: 0)
-                                if let scheme, let l = scheme[safe: i] {
-                                    Text(l).font(.caption.weight(.semibold)).foregroundStyle(Color.lnSecondary)
-                                }
-                                if let t = form.syllableTarget(line: i) {
-                                    Text("\(t)").font(.caption.monospacedDigit()).foregroundStyle(Color.lnSecondary)
+                                // "A · 10": the rhyme the form asks for, then the syllables it asks for.
+                                let asked = [scheme?[safe: i], form.syllableTarget(line: i).map { "\($0)" }].compactMap { $0 }
+                                if !asked.isEmpty {
+                                    Text(asked.joined(separator: " \u{00B7} "))
+                                        .font(.caption.monospacedDigit()).foregroundStyle(Color.lnSecondary)
+                                        .fixedSize()
                                 }
                             }
                             .accessibilityElement(children: .combine)
