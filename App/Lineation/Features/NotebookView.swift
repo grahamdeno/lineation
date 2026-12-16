@@ -93,7 +93,7 @@ struct NotebookView: View {
         let newest: (Poem, Poem) -> Bool = { $0.firstWritten > $1.firstWritten }
         var out: [(String, [Poem])] = recent.isEmpty ? [] : [("This week", recent.sorted(by: newest))]
         out += groups.keys.sorted(by: >).map { key in
-            (key.formatted(.dateTime.month(.wide).year()), (groups[key] ?? []).sorted(by: newest))
+            ("First written " + key.formatted(.dateTime.month(.wide).year()), (groups[key] ?? []).sorted(by: newest))
         }
         return out
     }
@@ -115,12 +115,16 @@ struct NotebookView: View {
             }
             .background(Color.lnGround.ignoresSafeArea())
             .navigationTitle(current?.name ?? "All poems")
-            .navigationBarTitleDisplayMode(.large)
+            // An open notebook draws its own title, with Edit beside the name.
+            .navigationBarTitleDisplayMode(current == nil || poems.isEmpty ? .large : .inline)
             .navigationDestination(for: Poem.self) { poem in
                 // The poem opens out of its card; the system makes this a fade under Reduce Motion.
                 EditorView(poem: poem).navigationTransition(.zoom(sourceID: poem.id, in: zoom))
             }
             .toolbar {
+                if current != nil && !poems.isEmpty {
+                    ToolbarItem(placement: .principal) { Text("").accessibilityHidden(true) }
+                }
                 ToolbarItem(placement: .topBarLeading) { notebooksMenu }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Settings") { showSettings = true }
@@ -130,7 +134,7 @@ struct NotebookView: View {
             .safeAreaInset(edge: .bottom) {
                 VStack(spacing: 8) {
                     if let t = toast {
-                        ToastView(toast: t) { withAnimation(.easeOut(duration: 0.25)) { toast = nil } }
+                        ToastView(toast: t) { withAnimation(Motion.quick) { toast = nil } }
                             .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
                             .id(t.id)
                     }
@@ -145,8 +149,8 @@ struct NotebookView: View {
 
     private func presentations(_ content: some View) -> some View {
         content
-            .animation(.easeOut(duration: 0.25), value: toast?.id)
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: filter)
+            .animation(Motion.quick, value: toast?.id)
+            .animation(reduceMotion ? nil : Motion.standard, value: filter)
             .sheet(isPresented: $showShelf, onDismiss: {
                 if newNotebookAfterShelf { newNotebookAfterShelf = false; createNotebook(moving: nil) }
             }) {
@@ -345,12 +349,23 @@ struct NotebookView: View {
     private var searchField: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass").foregroundStyle(Color.lnSecondary).accessibilityHidden(true)
-            TextField("Search", text: $search, prompt: Text("Search").foregroundStyle(Color.lnSecondary))
+            // The prompt says what it finds, on two rows if it needs them (a field's own prompt can't wrap).
+            ZStack(alignment: .leading) {
+                if search.isEmpty {
+                    Text("Search poems and margins")
+                        .font(.subheadline)
+                        .foregroundStyle(Color.lnSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+                TextField("Search", text: $search, prompt: Text(""))
                 .focused($searchFocused)
                 .submitLabel(.search)
                 .autocorrectionDisabled()
                 .accessibilityIdentifier("searchPoems")
                 .accessibilityHint("Searches your poems and margin lines")
+            }
             if !search.isEmpty {
                 Button { search = ""; searchFocused = false } label: {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(Color.lnSecondary)
@@ -361,6 +376,7 @@ struct NotebookView: View {
         }
         .padding(.leading, 14)
         .padding(.trailing, search.isEmpty ? 14 : 0)
+        .padding(.vertical, 6)
         .frame(minHeight: 46)
         .background(Capsule().fill(Color.lnSurface))
         .overlay(Capsule().strokeBorder(Color.lnRule))
@@ -466,10 +482,8 @@ struct NotebookView: View {
         let line = todaysLine
         return cardStyle(VStack(alignment: .leading, spacing: 8) {
             SectionTitle("Today\u{2019}s line")
-            Text(line.text)
-                .font(.poem(.body, italic: true))
-                .foregroundStyle(Color.lnInk)
-                .fixedSize(horizontal: false, vertical: true)
+            // A poem line like any other: a wrapped row hangs under it.
+            HangingText([line.text], italic: true)
             Text("\(line.poet), \(line.year)")
                 .font(.caption).foregroundStyle(Color.lnSecondary)
             // Words, not filled buttons: New poem is the one filled button on this screen.
@@ -712,6 +726,25 @@ struct NotebookView: View {
     private func coverHeader(_ nb: Notebook) -> some View {
         let cover = NotebookCover.named(nb.coverName)
         return Section {
+            let titleLayout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                                                           : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
+            titleLayout {
+                Text(nb.name)
+                    .font(.poem(.largeTitle, weight: 500))
+                    .foregroundStyle(Color.lnText)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityAddTraits(.isHeader)
+                Button("Edit") { editingNotebook = nb }
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(Color.lnAccent)
+                    .buttonStyle(TextActionStyle())
+                    .accessibilityLabel("Edit this notebook")
+                    .accessibilityIdentifier("editNotebook")
+            }
+            .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20))
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
             HStack(alignment: .center, spacing: 14) {
                 if let cover {
                     RoundedRectangle(cornerRadius: Radius.page)
@@ -732,12 +765,6 @@ struct NotebookView: View {
                         .foregroundStyle(Color.lnSecondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                Button("Edit") { editingNotebook = nb }
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(Color.lnAccent)
-                    .buttonStyle(TextActionStyle())
-                    .accessibilityLabel("Edit this notebook")
-                    .accessibilityIdentifier("editNotebook")
             }
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("notebookCover")
@@ -791,7 +818,7 @@ struct NotebookView: View {
                 .buttonStyle(TextActionStyle())
                 .frame(maxWidth: .infinity)
         }
-        .padding(.horizontal, 28)
+        .padding(.horizontal, Spacing.page)
         .padding(.bottom, 12)
     }
 
@@ -984,14 +1011,39 @@ struct PoemCard: View {
         return parts.joined(separator: " · ")
     }
 
+    /// Titles only: one row, the title and a short date ("Mon" this week, "Dec 14" before).
+    private var shortDate: String {
+        let weekAgo = Calendar.current.date(byAdding: .day, value: -6, to: Calendar.current.startOfDay(for: .now)) ?? .now
+        return poem.firstWritten >= weekAgo ? poem.firstWritten.formatted(.dateTime.weekday(.abbreviated))
+                                            : poem.firstWritten.formatted(.dateTime.month(.abbreviated).day())
+    }
+
     var body: some View {
+        if density == 0 { compactRow } else { fullCard }
+    }
+
+    private var compactRow: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text(poem.displayTitle)
+                .font(.poem(.body))
+                .foregroundStyle(poem.title.isEmpty ? Color.lnSecondary : Color.lnText)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Text(shortDate).font(.footnote).foregroundStyle(Color.lnSecondary)
+        }
+        .padding(.horizontal, 16)
+        .frame(minHeight: 48)
+        .background(RoundedRectangle(cornerRadius: 12).fill(Color.lnSurface))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.lnRule))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel([poem.displayTitle, "first written " + poem.firstWritten.formatted(date: .abbreviated, time: .omitted)].joined(separator: ", "))
+    }
+
+    private var fullCard: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(poem.displayTitle)
                 .font(.poem(.title3, weight: 500))
                 .foregroundStyle(poem.title.isEmpty ? Color.lnSecondary : Color.lnText)
-            if density == 0 {
-                EmptyView()
-            } else if firstLine != nil {
+            if firstLine != nil {
                 // The opening lines, wrapped under themselves like the editor, never cut mid-word.
                 HangingText(opening, style: .callout, maxRows: density == 1 ? 2 : 4)
             } else {
@@ -1045,7 +1097,7 @@ struct PoemPreview: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if !PoemText.isBlank(poem.title) {
-                Text(poem.title).font(.poem(.title3, weight: 600)).foregroundStyle(Color.lnText)
+                Text(poem.title).font(.poem(.title3, weight: 500)).foregroundStyle(Color.lnText)
             }
             if poem.body.isEmpty {
                 Text("No lines yet.").font(.poem(.body)).foregroundStyle(Color.lnSecondary)
@@ -1188,7 +1240,7 @@ struct NotebookShelf: View {
                     Rectangle().fill(Color.black.opacity(0.12)).frame(width: 8).frame(maxHeight: .infinity, alignment: .leading)
                     // On a colored cover the name sits on a paper label, so it reads on every cover.
                     Text(title)
-                        .font(.poem(.headline, weight: 600))
+                        .font(.poem(.headline, weight: 500))
                         .foregroundStyle(Color.lnText)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, onCover ? 6 : 0)

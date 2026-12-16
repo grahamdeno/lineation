@@ -29,6 +29,7 @@ struct PressView: View {
     @State private var zoomed = false
     /// While the writer holds the page down: it settles, the ink deepens, and the taps get firmer.
     @State private var holding = false
+    @State private var morePapers = false
     @State private var holdTask: Task<Void, Never>?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var copied = 0
@@ -100,8 +101,8 @@ struct PressView: View {
                     }
                     paperName
                     }
-                    if !asText && canPress && !pressedOnce {
-                        Text("Hold the page to press it")
+                    if !asText && canPress && (holding || !pressedOnce) {
+                        Text(holding ? "Keep holding\u{2026}" : "Hold the page to press it")
                             .font(.footnote)
                             .foregroundStyle(Color.lnSecondary)
                             .multilineTextAlignment(.center)
@@ -174,7 +175,7 @@ struct PressView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
 
-                    details
+                    detailsWithNote
 
                     if unlock.isTestBuild && !unlock.purchased {
                         Text("All papers are unlocked in this development build.")
@@ -197,7 +198,8 @@ struct PressView: View {
                             .padding(.horizontal, 18)
                             .frame(minHeight: 48)
                             .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.lnBorder))
-                            .disabled(!fits)
+                            .disabled(!fits || holding)
+                            .opacity(holding ? 0.45 : 1)
                             .accessibilityIdentifier("pressCopy")
                             .sensoryFeedback(.success, trigger: copied)
                     }
@@ -207,8 +209,8 @@ struct PressView: View {
                         if locked { Text("Unlock all papers") } else { Label("Share", systemImage: "square.and.arrow.up") }
                     }
                     .buttonStyle(PrimaryButtonStyle())
-                    .disabled(!locked && !fits)
-                    .opacity(!locked && !fits ? 0.45 : 1)
+                    .disabled((!locked && !fits) || holding)
+                    .opacity((!locked && !fits) || holding ? 0.45 : 1)
                     .accessibilityHint(!locked && !fits ? "The poem doesn’t fit this format. Choose PDF page or press fewer lines." : "")
                     .accessibilityIdentifier("pressShare")
                 }
@@ -264,7 +266,7 @@ struct PressView: View {
         inkedPreview
             .scaleEffect(holding && !reduceMotion ? 0.97 : 1)
             .shadow(color: .black.opacity(holding ? 0.08 : 0), radius: 2, y: 1)
-            .animation(.easeOut(duration: 0.25), value: holding)
+            .animation(Motion.quick, value: holding)
             .contentShape(Rectangle())
             .onTapGesture { zoomed = true }
             .onLongPressGesture(minimumDuration: 1.2, maximumDistance: 30) {
@@ -316,7 +318,7 @@ struct PressView: View {
     private func cancelHold() {
         holdTask?.cancel()
         holding = false
-        withAnimation(.easeOut(duration: 0.2)) { pull = 0 }
+        withAnimation(Motion.quick) { pull = 0 }
     }
 
     /// While the page is held, it inks from the top down.
@@ -384,47 +386,56 @@ struct PressView: View {
     }
 
     /// Each style shown as a small copy of the real card.
+    /// Four papers and More, all in view (nothing cut off at the edge). More shows the rest. Each paper's name is
+    /// under the page, so the swatches carry only "Aa" in its ink.
     private var styleStrip: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 12) {
-                ForEach(PressStyle.allCases) { s in
-                    Button {
-                        styleRaw = s.rawValue
-                    } label: {
-                        VStack(spacing: 8) {
-                            // The paper itself: its color, its rule and "Aa" in its ink and the chosen typeface.
-                            ZStack(alignment: .bottomLeading) {
-                                RoundedRectangle(cornerRadius: Radius.control).fill(Color(uiColor: s.ground))
-                                VStack(alignment: .leading, spacing: 6) {
-                                    Text("Aa")
-                                        .font(.custom(pressFont.font(26).fontName, size: pressFont.font(26).pointSize))
-                                        .foregroundStyle(Color(uiColor: s.ink))
-                                    Rectangle().fill(Color(uiColor: s.rule)).frame(width: 22, height: 2)
-                                }
-                                .padding(10)
-                            }
-                                .frame(width: 72, height: 72)
-                                .clipShape(RoundedRectangle(cornerRadius: Radius.control))
-                                .overlay(RoundedRectangle(cornerRadius: Radius.control)
-                                    .strokeBorder(style == s ? Color.lnAccent : Color.lnBorder, lineWidth: style == s ? 3 : 1))
-                            HStack(spacing: 4) {
-                                Text(s.title)
-                                    .font(.poem(.subheadline, weight: style == s ? 600 : 400))
-                                if s.needsUnlock && !unlock.isUnlocked {
-                                    Image(systemName: "lock.fill").font(.caption2).accessibilityLabel("Part of the unlock")
-                                }
-                            }
-                            .foregroundStyle(Color.lnText)
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(style == s ? .isSelected : [])
+        let all = PressStyle.allCases
+        let shown = morePapers || all.prefix(4).contains(style) == false ? Array(all) : Array(all.prefix(4))
+        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 5), spacing: 10) {
+            ForEach(shown) { s in swatch(s) }
+            if shown.count < all.count {
+                Button { withAnimation(reduceMotion ? nil : Motion.quick) { morePapers = true } } label: {
+                    Text("More")
+                        .font(.footnote.weight(.medium))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.5)
+                        .foregroundStyle(Color.lnText)
+                        .frame(maxWidth: .infinity, minHeight: 56)
+                        .aspectRatio(1, contentMode: .fit)
+                        .background(RoundedRectangle(cornerRadius: Radius.control).fill(Color.lnSurface))
+                        .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Color.lnBorder))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("More papers")
+                .accessibilityIdentifier("morePapers")
+            }
+        }
+    }
+
+    private func swatch(_ s: PressStyle) -> some View {
+        Button { styleRaw = s.rawValue } label: {
+            ZStack(alignment: .topTrailing) {
+                RoundedRectangle(cornerRadius: Radius.control).fill(Color(uiColor: s.ground))
+                Text("Aa")
+                    .font(.custom(pressFont.font(24).fontName, fixedSize: 24))
+                    .foregroundStyle(Color(uiColor: s.ink))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                if s.needsUnlock && !unlock.isUnlocked {
+                    Image(systemName: "lock.fill").font(.system(size: 9))
+                        .foregroundStyle(Color(uiColor: s.ink).opacity(0.7))
+                        .padding(5)
                 }
             }
-            .padding(.horizontal, 2)
-            .padding(.vertical, 2)
+            .frame(minHeight: 56)
+            .aspectRatio(1, contentMode: .fit)
+            .clipShape(RoundedRectangle(cornerRadius: Radius.control))
+            .overlay(RoundedRectangle(cornerRadius: Radius.control)
+                .strokeBorder(style == s ? Color.lnAccent : Color.lnBorder, lineWidth: style == s ? 3 : 1))
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .accessibilityLabel(s.title + (s.needsUnlock && !unlock.isUnlocked ? ", part of the unlock" : ""))
+        .accessibilityAddTraits(style == s ? .isSelected : [])
     }
 
     /// A row of word chips that wraps at large text sizes, instead of a segmented control that can't grow.
@@ -484,7 +495,7 @@ struct PressView: View {
             HStack {
                 Text("Name on the page").foregroundStyle(Color.lnText)
                 TextField("Name on the page", text: $writerName,
-                          prompt: Text("None").foregroundStyle(Color.lnSecondary))
+                          prompt: Text("Your name").foregroundStyle(Color.lnSecondary))
                     .multilineTextAlignment(.trailing)
                     .textContentType(.name)
                     .submitLabel(.done)
@@ -492,14 +503,22 @@ struct PressView: View {
             }
             .frame(minHeight: 48)
             Divider()
-            SectionTitle("On the page")
-                .frame(maxWidth: .infinity, minHeight: 36, alignment: .bottomLeading)
             Toggle("Date first written", isOn: $showDate).frame(minHeight: 48)
             Divider()
             Toggle("\u{201C}Pressed with Lineation\u{201D}", isOn: $showCredit).frame(minHeight: 48)
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, Spacing.page)
         .background(RoundedRectangle(cornerRadius: 12).fill(Color.lnSurface))
+    }
+
+    private var detailsWithNote: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            details
+            Text("Leave the name empty to press without one.")
+                .font(.footnote)
+                .foregroundStyle(Color.lnSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     private func share() {
@@ -578,7 +597,7 @@ struct UnlockView: View {
                             .clipShape(RoundedRectangle(cornerRadius: Radius.page))
                             .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
                             .padding(.horizontal, 30)
-                        Text(s.title).font(.poem(.subheadline, weight: 600)).foregroundStyle(Color.lnText)
+                        Text(s.title).font(.poem(.subheadline, weight: 500)).foregroundStyle(Color.lnText)
                     }
                     .padding(.bottom, 34)
                     .accessibilityElement(children: .ignore)
@@ -644,13 +663,13 @@ struct PageZoomView: View {
                 .gesture(MagnifyGesture()
                     .updating($pinch) { v, state, _ in state = v.magnification }
                     .onEnded { v in scale = min(4, max(1, scale * v.magnification)) })
-                .onTapGesture(count: 2) { withAnimation(.easeOut(duration: 0.2)) { scale = scale > 1 ? 1 : 2 } }
+                .onTapGesture(count: 2) { withAnimation(Motion.quick) { scale = scale > 1 ? 1 : 2 } }
             }
             .background(Color.lnGroundDeep.ignoresSafeArea())
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() }.accessibilityIdentifier("closeZoom") }
                 ToolbarItem(placement: .primaryAction) {
-                    Button(scale > 1 ? "Fit" : "Zoom in") { withAnimation(.easeOut(duration: 0.2)) { scale = scale > 1 ? 1 : 2 } }
+                    Button(scale > 1 ? "Fit" : "Zoom in") { withAnimation(Motion.quick) { scale = scale > 1 ? 1 : 2 } }
                 }
                 if shareable {
                     ToolbarItem(placement: .bottomBar) {

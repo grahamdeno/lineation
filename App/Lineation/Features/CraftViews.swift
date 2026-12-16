@@ -19,6 +19,30 @@ struct WordsView: View {
     @State private var copied = 0
 
     private let kinds = ["Rhymes", "Near rhymes", "Sound-alikes"]
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private func actions(for p: String) -> some View {
+        FlowLayout(spacing: 20) {
+            Button("Replace \u{201C}\(word)\u{201D}") {
+                onPick(matchCase(p))
+                dismiss()
+            }
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(Color.lnAccent)
+            .buttonStyle(TextActionStyle())
+            .accessibilityIdentifier("replaceWord")
+            Button(copied > 0 ? "Copied" : "Copy") {
+                // Stays on this iPhone: never sent to other devices through Universal Clipboard.
+                UIPasteboard.general.setItems([["public.utf8-plain-text": matchCase(p)]], options: [.localOnly: true])
+                copied += 1
+            }
+            .font(.subheadline)
+            .foregroundStyle(Color.lnSecondary)
+            .buttonStyle(TextActionStyle())
+            .sensoryFeedback(.success, trigger: copied)
+        }
+        .accessibilityElement(children: .contain)
+    }
 
     var body: some View {
         NavigationStack {
@@ -39,34 +63,6 @@ struct WordsView: View {
                 }
                 .padding(.horizontal, Spacing.page)
 
-                if let p = picked {
-                    FlowLayout(spacing: 16) {
-                        Text(p).font(.poem(.title3, weight: 500)).foregroundStyle(Color.lnText)
-                        Button("Replace \u{201C}\(word)\u{201D}") {
-                            onPick(matchCase(p))
-                            dismiss()
-                        }
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Color.lnAccent)
-                        .buttonStyle(TextActionStyle())
-                        .accessibilityIdentifier("replaceWord")
-                        Button(copied > 0 ? "Copied" : "Copy") {
-                            // Stays on this iPhone: never sent to other devices through Universal Clipboard.
-                            UIPasteboard.general.setItems([["public.utf8-plain-text": matchCase(p)]], options: [.localOnly: true])
-                            copied += 1
-                        }
-                        .font(.subheadline)
-                        .foregroundStyle(Color.lnSecondary)
-                        .buttonStyle(TextActionStyle())
-                        .sensoryFeedback(.success, trigger: copied)
-                    }
-                    .padding(.horizontal, Spacing.page)
-                    .padding(.vertical, 4)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.lnHighlight)
-                    .accessibilityElement(children: .contain)
-                }
-
                 if loading {
                     ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if results[kind].isEmpty {
@@ -75,19 +71,34 @@ struct WordsView: View {
                          : "No \(kinds[kind].lowercased()) found for \u{201C}\(word)\u{201D}.")
                         .multilineTextAlignment(.center)
                         .foregroundStyle(Color.lnSecondary)
-                        .padding(.horizontal, 28)
+                        .padding(.horizontal, Spacing.page)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
+                    // A list of words. Tapping one opens Replace and Copy in place; nothing changes until you choose.
                     ScrollView {
-                        FlowLayout(spacing: 8) {
+                        LazyVStack(alignment: .leading, spacing: 0) {
                             ForEach(results[kind], id: \.self) { w in
-                                Button(w) { picked = w; copied = 0 }
-                                    .buttonStyle(ChipStyle(selected: picked == w))
-                                    .font(.poem(.body))
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Button { withAnimation(reduceMotion ? nil : Motion.quick) { picked = picked == w ? nil : w; copied = 0 } } label: {
+                                        Text(w)
+                                            .font(.poem(.body))
+                                            .foregroundStyle(Color.lnText)
+                                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                            .contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(.plain)
                                     .accessibilityHint("Offers Replace and Copy")
+                                    .accessibilityAddTraits(picked == w ? .isSelected : [])
+                                    if picked == w { actions(for: w) }
+                                }
+                                .padding(.horizontal, Spacing.page)
+                                .padding(.bottom, picked == w ? 10 : 0)
+                                .background(picked == w ? Color.lnHighlight : Color.clear)
+                                .overlay(alignment: .bottom) {
+                                    Rectangle().fill(Color.lnRule).frame(height: 1).padding(.horizontal, Spacing.page)
+                                }
                             }
                         }
-                        .padding(.horizontal, Spacing.page)
                     }
                 }
             }
@@ -184,23 +195,16 @@ struct ScansionView: View {
         let typicalFeet = scanned.map(\.feet).sorted()[safe: scanned.count / 2] ?? 0
         return NavigationStack {
             List {
+                // The key and the overall lean, as one short paragraph above the lines.
                 Section {
-                    if let meter {
-                        Text("Mostly \(Scansion.meterName(meter, feet: typicalFeet).lowercased())")
-                            .font(.poem(.title3, weight: 500))
-                    } else {
-                        Text("No regular meter").font(.poem(.title3, weight: 500))
-                    }
-                    Text("/ stressed   x unstressed   \u{00B7} either (one-syllable words). Stress comes from a pronouncing dictionary and is an estimate.")
+                    Text("/ stressed \u{00B7} x unstressed. A dot marks a one-syllable word that could go either way. Stress comes from a pronouncing dictionary and is an estimate. "
+                         + (meter.map { "Leans toward \(Scansion.meterName($0, feet: typicalFeet).lowercased())." } ?? "No regular meter."))
                         .font(.footnote)
                         .foregroundStyle(Color.lnSecondary)
-                    if rhyme.shared.isEmpty {
-                        Text("No two lines share a rhyme, so there are no rhyme letters.")
-                            .font(.footnote)
-                            .foregroundStyle(Color.lnSecondary)
-                    }
+                        .fixedSize(horizontal: false, vertical: true)
+                        .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
                 }
-                .listRowBackground(Color.lnSurface)
+                .listRowBackground(Color.clear)
 
                 Section {
                     ForEach(Array(lines.enumerated()), id: \.offset) { i, line in
@@ -236,6 +240,12 @@ struct ScansionView: View {
                         .padding(.vertical, 4)
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel(accessibilityText(i, line, s, n, rhyme.letters[safe: i]))
+                    }
+                } footer: {
+                    if rhyme.shared.isEmpty {
+                        Text("No rhyme letters: no two lines here share a rhyme.")
+                            .font(.footnote)
+                            .foregroundStyle(Color.lnSecondary)
                     }
                 }
                 .listRowBackground(Color.lnSurface)
@@ -360,11 +370,12 @@ struct FormGuideView: View {
                                     Text(slotHint(i)).font(.poem(.callout, italic: true)).foregroundStyle(Color.lnSecondary)
                                 }
                                 Spacer(minLength: 0)
-                                if let scheme, let l = scheme[safe: i] {
-                                    Text(l).font(.caption.weight(.semibold)).foregroundStyle(Color.lnSecondary)
-                                }
-                                if let t = form.syllableTarget(line: i) {
-                                    Text("\(t)").font(.caption.monospacedDigit()).foregroundStyle(Color.lnSecondary)
+                                // "A · 10": the rhyme the form asks for, then the syllables it asks for.
+                                let asked = [scheme?[safe: i], form.syllableTarget(line: i).map { "\($0)" }].compactMap { $0 }
+                                if !asked.isEmpty {
+                                    Text(asked.joined(separator: " \u{00B7} "))
+                                        .font(.caption.monospacedDigit()).foregroundStyle(Color.lnSecondary)
+                                        .fixedSize()
                                 }
                             }
                             .accessibilityElement(children: .combine)

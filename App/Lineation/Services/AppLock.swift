@@ -239,6 +239,11 @@ struct LockView: View {
                     .foregroundStyle(Color.lnAccent)
                     .buttonStyle(TextActionStyle())
                     .accessibilityIdentifier("lockedWrite")
+                Text("Opens a blank page only. Nothing else is shown until you unlock.")
+                    .font(.footnote)
+                    .foregroundStyle(Color.lnSecondary)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: 300)
             }
             if let m = lock.message {
                 Text(m).font(.footnote).foregroundStyle(Color.lnSecondary).multilineTextAlignment(.center)

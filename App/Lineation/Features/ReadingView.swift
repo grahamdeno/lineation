@@ -29,7 +29,7 @@ struct ReadingView: View {
             }
             .background(Color.lnGround.ignoresSafeArea())
             .toolbar(chromeVisible ? .visible : .hidden, for: .navigationBar)
-            .animation(.easeInOut(duration: 0.3), value: chromeVisible)
+            .animation(Motion.standard, value: chromeVisible)
             .task(id: chromeTick) {
                 // VoiceOver users keep the bar, so Close and the reading choice are always reachable.
                 guard !UIAccessibility.isVoiceOverRunning, !UserDefaults.standard.bool(forKey: "LNKeepChrome") else { return }
@@ -107,6 +107,21 @@ struct ReadingView: View {
     }
 
     private var bottomBar: some View {
+        VStack(spacing: 6) {
+            // Only the basic voices on this iPhone: say where a natural one comes from, once it has been heard.
+            if !lineByLine && voice.heardOnce && PoemVoice.onlyBasicVoices {
+                Text("For a more natural voice, download an Enhanced or Premium English voice in the Settings app: Accessibility, Read & Speak, Voices. Then choose it in Lineation\u{2019}s Settings.")
+                    .font(.footnote)
+                    .foregroundStyle(Color.lnSecondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 20)
+            }
+            bottomButtons
+        }
+    }
+
+    private var bottomButtons: some View {
         HStack(spacing: 12) {
             if lineByLine {
                 Button("Back") { previous() }
@@ -138,7 +153,7 @@ struct ReadingView: View {
         .padding(.vertical, 10)
     }
 
-    private var fade: Animation? { reduceMotion ? nil : .easeOut(duration: 0.35) }
+    private var fade: Animation? { reduceMotion ? nil : Motion.standard }
 
     private func next() {
         guard current < wordLines.count - 1 else { return }
@@ -180,6 +195,7 @@ extension ReadingView {
 @MainActor
 final class PoemVoice: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
     @Published private(set) var speaking = false
+    @Published private(set) var heardOnce = false
     private let synth = AVSpeechSynthesizer()
     private var remaining = 0
     /// Which reading the delegate's callbacks belong to; callbacks from a stopped reading are ignored.
@@ -192,22 +208,73 @@ final class PoemVoice: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
         try? AVAudioSession.sharedInstance().setActive(true)
         run += 1
-        let voice = AVSpeechSynthesisVoice(language: Locale.current.language.languageCode?.identifier == "en"
-                                           ? Locale.current.identifier.replacingOccurrences(of: "_", with: "-") : "en-US")
-            ?? AVSpeechSynthesisVoice(language: "en-US")
+        let voice = Self.bestVoice()
+        // One utterance per stanza, so the voice carries its sentences across line breaks the way a reader would,
+        // instead of closing every line like a sentence. Line ends get a short breath; stanzas a longer pause.
+        var stanzas: [[String]] = [[]]
+        for line in lines {
+            if line.isStanzaBreak { if !(stanzas.last ?? []).isEmpty { stanzas.append([]) } }
+            else { stanzas[stanzas.count - 1].append(line.text) }
+        }
         var utterances: [AVSpeechUtterance] = []
-        for (i, line) in lines.enumerated() where !line.isStanzaBreak {
-            let u = AVSpeechUtterance(string: line.text)
+        for stanza in stanzas where !stanza.isEmpty {
+            let u = Self.utterance(for: stanza)
             u.voice = voice
-            u.rate = AVSpeechUtteranceDefaultSpeechRate * 0.9
-            let nextIsBreak = lines[safe: i + 1]?.isStanzaBreak ?? false
-            u.postUtteranceDelay = nextIsBreak ? 0.9 : 0.35
+            u.rate = AVSpeechUtteranceDefaultSpeechRate * 0.92
+            u.postUtteranceDelay = 0.8
             utterances.append(u)
         }
         guard !utterances.isEmpty else { return }
         remaining = utterances.count
         speaking = true
+        heardOnce = true
         utterances.forEach { synth.speak($0) }
+    }
+
+    /// The most natural voice on this iPhone: the one chosen in Settings, else the best English voice installed
+    /// (Premium, then Enhanced, then the built-in one). All of them run on the phone.
+    static func bestVoice() -> AVSpeechSynthesisVoice? {
+        if let id = UserDefaults.standard.string(forKey: "readingVoice"), let v = AVSpeechSynthesisVoice(identifier: id) {
+            return v
+        }
+        let region = Locale.current.identifier.replacingOccurrences(of: "_", with: "-")
+        let english = AVSpeechSynthesisVoice.speechVoices().filter { $0.language.hasPrefix("en") && !$0.voiceTraits.contains(.isNoveltyVoice) }
+        let ranked = english.sorted { a, b in
+            if a.quality != b.quality { return a.quality.rawValue > b.quality.rawValue }
+            return (a.language == region ? 0 : 1) < (b.language == region ? 0 : 1)
+        }
+        return ranked.first ?? AVSpeechSynthesisVoice(language: "en-US")
+    }
+
+    /// English voices on this iPhone, best first, for the choice in Settings.
+    static func englishVoices() -> [AVSpeechSynthesisVoice] {
+        AVSpeechSynthesisVoice.speechVoices().filter { $0.language.hasPrefix("en") && !$0.voiceTraits.contains(.isNoveltyVoice) }
+            .sorted { $0.quality.rawValue != $1.quality.rawValue ? $0.quality.rawValue > $1.quality.rawValue : $0.name < $1.name }
+    }
+
+    /// True when only the basic built-in voices are installed: the app suggests downloading a better one.
+    static var onlyBasicVoices: Bool {
+        !AVSpeechSynthesisVoice.speechVoices().contains { $0.language.hasPrefix("en") && $0.quality != .default }
+    }
+
+    /// A stanza as speech: a short breath at each line end, a little longer where the line ends a sentence.
+    /// The poem's words are escaped, so they are only ever read, never taken as markup.
+    static func utterance(for stanza: [String]) -> AVSpeechUtterance {
+        func esc(_ t: String) -> String {
+            t.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
+             .replacingOccurrences(of: ">", with: "&gt;").replacingOccurrences(of: "\"", with: "&quot;")
+             .replacingOccurrences(of: "'", with: "&apos;")
+        }
+        var body = ""
+        for (i, line) in stanza.enumerated() {
+            body += esc(line.trimmingCharacters(in: .whitespaces))
+            if i < stanza.count - 1 {
+                let ends = line.trimmingCharacters(in: .whitespaces).last.map { ".!?;:".contains($0) } ?? false
+                body += ends ? "<break time=\"450ms\"/> " : "<break time=\"220ms\"/> "
+            }
+        }
+        return AVSpeechUtterance(ssmlRepresentation: "<speak>\(body)</speak>")
+            ?? AVSpeechUtterance(string: stanza.joined(separator: "\n"))
     }
 
     func stop() {

@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftData
 import SwiftUI
 import UniformTypeIdentifiers
@@ -9,6 +10,7 @@ struct SettingsView: View {
     @AppStorage("morningLinesOn") private var morningLinesOn = true
     @AppStorage("stanzaOrnament") private var ornament = StanzaOrnament.space.rawValue
     @AppStorage("writerName") private var writerName = ""
+    @AppStorage("readingVoice") private var readingVoice = ""
     @ObservedObject private var overrides = SyllableOverrides.shared
     @State private var shareItem: ShareItem?
     @State private var showUnlock = false
@@ -35,29 +37,15 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                // Four groups: Your poems, The page, Privacy, About.
                 Section {
-                    if poems.isEmpty {
-                        Text("Nothing to export yet.").foregroundStyle(Color.lnSecondary)
-                    } else {
-                        Button("Export all poems as text") { export() }
-                        Button("Export each poem with its versions") { exportEach() }
-                            .accessibilityIdentifier("exportEach")
-                        LabeledContent("Last exported", value: lastExportedAt > 0
-                            ? Date(timeIntervalSince1970: lastExportedAt).formatted(date: .abbreviated, time: .omitted)
-                            : "Never")
+                    NavigationLink("Export all poems as text") { exportPage }
+                        .accessibilityIdentifier("exportPage")
+                    NavigationLink("Bring poems in") { bringInPage }
+                        .accessibilityIdentifier("bringIn")
+                    if !overrides.counts.isEmpty {
+                        Button("Clear my syllable corrections", role: .destructive) { confirmClear = true }
                     }
-                    Button("Add poems from text files") { importing = true }
-                        .accessibilityIdentifier("importFiles")
-                    PasteButton(payloadType: String.self) { strings in
-                        guard let text = strings.first else { return }
-                        let p = PoemImport.poem(pasted: text)
-                        Task { @MainActor in
-                            importDate = .now
-                            pendingImport = p.body.isEmpty ? [] : [p]
-                            if pendingImport.isEmpty { importMessage = "There was no text to add." }
-                        }
-                    }
-                    .accessibilityLabel("Paste a poem")
                 } header: {
                     Text("Your poems").foregroundStyle(Color.lnSecondary)
                 } footer: {
@@ -69,12 +57,25 @@ struct SettingsView: View {
                     Picker("Between stanzas", selection: $ornament) {
                         ForEach(StanzaOrnament.allCases) { o in Text(o.title).tag(o.rawValue) }
                     }
-                    TextField("Name on the page", text: $writerName, prompt: Text("Name on the page").foregroundStyle(Color.lnSecondary))
-                        .textContentType(.name)
+                    // Listen reads with this voice. Every voice runs on this iPhone.
+                    Picker("Reading voice", selection: $readingVoice) {
+                        Text("Best available").tag("")
+                        ForEach(PoemVoice.englishVoices(), id: \.identifier) { v in
+                            Text(v.name + (v.quality == .premium ? " (Premium)" : v.quality == .enhanced ? " (Enhanced)" : ""))
+                                .tag(v.identifier)
+                        }
+                    }
+                    LabeledContent("Name on the page") {
+                        TextField("Name on the page", text: $writerName, prompt: Text("Your name").foregroundStyle(Color.lnSecondary))
+                            .textContentType(.name)
+                            .multilineTextAlignment(.trailing)
+                    }
                 } header: {
                     Text("The page").foregroundStyle(Color.lnSecondary)
                 } footer: {
-                    Text("The stanza mark shows when reading and on pressed pages.").foregroundStyle(Color.lnSecondary)
+                    Text(PoemVoice.onlyBasicVoices
+                         ? "The stanza mark shows when reading and on pressed pages. For a more natural reading voice, download an Enhanced or Premium voice in the Settings app: Accessibility, Read & Speak, Voices."
+                         : "The stanza mark shows when reading and on pressed pages.").foregroundStyle(Color.lnSecondary)
                 }
 
                 Section {
@@ -98,38 +99,12 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    if unlock.purchased {
-                        Label("Every paper and typeface is unlocked", systemImage: "checkmark")
-                    } else {
-                        Button("Unlock all papers") { showUnlock = true }
-                        if unlock.isTestBuild {
-                            Text("All papers are unlocked in this development build.").foregroundStyle(Color.lnSecondary)
-                        }
-                    }
-                    Button("Restore purchases") { Task { await unlock.restore() } }
-                } header: {
-                    Text("Papers and typefaces").foregroundStyle(Color.lnSecondary)
-                } footer: {
-                    if let m = unlock.message { Text(m).foregroundStyle(Color.lnSecondary) }
-                }
-
-                Section {
-                    if overrides.counts.isEmpty {
-                        Text("No corrections yet.").foregroundStyle(Color.lnSecondary)
-                    } else {
-                        Button("Clear my syllable corrections", role: .destructive) { confirmClear = true }
-                    }
-                } header: {
-                    Text("Syllable counts").foregroundStyle(Color.lnSecondary)
-                } footer: {
-                    Text("Counts are estimates. You\u{2019}ve corrected \(overrides.counts.count) \(overrides.counts.count == 1 ? "word" : "words").").foregroundStyle(Color.lnSecondary)
-                }
-
-                Section {
                     NavigationLink("How Lineation works") { HowItWorksView() }
                         .accessibilityIdentifier("howItWorks")
-                    Link("Help and support", destination: Links.support)
+                    NavigationLink("Papers and typefaces") { papersPage }
+                        .accessibilityIdentifier("papersPage")
                     NavigationLink("Acknowledgements") { acknowledgements }
+                    Link("Help and support", destination: Links.support)
                 } header: {
                     Text("About").foregroundStyle(Color.lnSecondary)
                 } footer: {
@@ -179,6 +154,74 @@ struct SettingsView: View {
         }
     }
 
+    private var exportPage: some View {
+        Form {
+            Section {
+                if poems.isEmpty {
+                    Text("Nothing to export yet.").foregroundStyle(Color.lnSecondary)
+                } else {
+                    Button("Export all poems as text") { export() }
+                        .accessibilityIdentifier("exportAll")
+                    Button("Export each poem with its versions") { exportEach() }
+                        .accessibilityIdentifier("exportEach")
+                    LabeledContent("Last exported", value: lastExportedAt > 0
+                        ? Date(timeIntervalSince1970: lastExportedAt).formatted(date: .abbreviated, time: .omitted)
+                        : "Never")
+                }
+            } footer: {
+                Text("Plain text you can open anywhere. Export is always free.").foregroundStyle(Color.lnSecondary)
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(Color.lnGround)
+        .navigationTitle("Export")
+    }
+
+    private var bringInPage: some View {
+        Form {
+            Section {
+                Button("Add poems from text files") { importing = true }
+                    .accessibilityIdentifier("importFiles")
+                PasteButton(payloadType: String.self) { strings in
+                    guard let text = strings.first else { return }
+                    let p = PoemImport.poem(pasted: text)
+                    Task { @MainActor in
+                        importDate = .now
+                        pendingImport = p.body.isEmpty ? [] : [p]
+                        if pendingImport.isEmpty { importMessage = "There was no text to add." }
+                    }
+                }
+                .accessibilityLabel("Paste a poem")
+            } footer: {
+                Text(importMessage ?? "Each file becomes a poem. A short first line can become its title.").foregroundStyle(Color.lnSecondary)
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(Color.lnGround)
+        .navigationTitle("Bring poems in")
+    }
+
+    private var papersPage: some View {
+        Form {
+            Section {
+                if unlock.purchased {
+                    Label("Every paper and typeface is unlocked", systemImage: "checkmark")
+                } else {
+                    Button("More papers and typefaces") { showUnlock = true }
+                    if unlock.isTestBuild {
+                        Text("All papers are unlocked in this development build.").foregroundStyle(Color.lnSecondary)
+                    }
+                }
+                Button("Restore purchases") { Task { await unlock.restore() } }
+            } footer: {
+                Text(unlock.message ?? "Plum and Plain, writing, versions and export are always free.").foregroundStyle(Color.lnSecondary)
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(Color.lnGround)
+        .navigationTitle("Papers and typefaces")
+    }
+
     private var acknowledgements: some View {
         Form {
             Section {
@@ -204,7 +247,7 @@ struct SettingsView: View {
                 Section {
                     ForEach(Array(pendingImport.enumerated()), id: \.offset) { _, p in
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(p.title.isEmpty ? "Untitled" : p.title).font(.poem(.body, weight: 600))
+                            Text(p.title.isEmpty ? "Untitled" : p.title).font(.poem(.body, weight: 500))
                             Text(p.body.components(separatedBy: "\n").first ?? "")
                                 .font(.poem(.callout, italic: true)).foregroundStyle(Color.lnSecondary).lineLimit(1)
                         }
