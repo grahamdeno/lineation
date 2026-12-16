@@ -42,40 +42,30 @@ struct AnthologyView: View {
         ScrollView {
             VStack(spacing: 18) {
                 cover
+                if !all.isEmpty {
+                    Text("Tap the cover to page through")
+                        .font(.footnote)
+                        .foregroundStyle(Color.lnSecondary)
+                }
                 if all.isEmpty {
                     Text("No poems first written in \(String(year)) yet. The book fills itself as you write.")
                         .font(.subheadline)
                         .foregroundStyle(Color.lnSecondary)
                         .multilineTextAlignment(.center)
                 } else {
-                    // Counts only once there are a few poems, and never a zero: small numbers set large read as a judgment.
-                    HStack(spacing: 28) {
-                        if chosen.count >= 3 {
-                            stat("\(chosen.count)", chosen.count == 1 ? "poem" : "poems")
-                            stat("\(Anthology.lineCount(chosen))", Anthology.lineCount(chosen) == 1 ? "line" : "lines")
-                            if notebookCount > 0 { stat("\(notebookCount)", notebookCount == 1 ? "notebook" : "notebooks") }
-                        }
-                    }
                     contents
-                    // Two buttons of one size and shape.
-                    HStack(spacing: 12) {
-                        Button { choosing.toggle() } label: {
-                            Text(choosing ? "Done choosing" : "Choose poems")
-                                .font(.headline)
-                                .foregroundStyle(Color.lnText)
-                                .frame(maxWidth: .infinity, minHeight: 48)
-                                .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Color.lnBorder))
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        Button("Save as PDF") { save() }
-                            .buttonStyle(PrimaryButtonStyle())
-                            .disabled(chosen.isEmpty)
-                            .accessibilityIdentifier("saveAnthology")
-                    }
                 }
             }
             .padding(20)
+        }
+        // Two buttons of one size and shape, always in reach at the bottom.
+        .safeAreaInset(edge: .bottom) {
+            if !all.isEmpty {
+                bottomButtons
+                    .padding(.horizontal, Spacing.page)
+                    .padding(.vertical, 10)
+                    .background(Color.lnGroundDeep.opacity(0.97))
+            }
         }
         .background(Color.lnGroundDeep.ignoresSafeArea())
         .navigationTitle("The Year in Lines")
@@ -87,16 +77,41 @@ struct AnthologyView: View {
         } message: { Text("Free up some space on this iPhone, then try again. Your poems are safe.") }
     }
 
+    private var bottomButtons: some View {
+        HStack(spacing: 12) {
+            Button { choosing.toggle() } label: {
+                Text(choosing ? "Done choosing" : "Choose poems")
+                    .font(.headline)
+                    .foregroundStyle(Color.lnText)
+                    .frame(maxWidth: .infinity, minHeight: 48)
+                    .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Color.lnBorder))
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            Button("Save the PDF") { save() }
+                .buttonStyle(PrimaryButtonStyle())
+                .disabled(chosen.isEmpty)
+                .accessibilityIdentifier("saveAnthology")
+        }
+    }
+
     private var cover: some View {
-        VStack(spacing: 10) {
-            Text(String(year)).font(.poem(.subheadline)).foregroundStyle(Color.white.opacity(0.75))
-            Rectangle().fill(Color.white.opacity(0.6)).frame(width: 30, height: 2)
-            Text("The Year\nin Lines").font(.poem(.title, weight: 500)).multilineTextAlignment(.center).foregroundStyle(.white)
+        VStack(alignment: .leading, spacing: 8) {
+            Text("The Year in Lines").font(.poem(.title, weight: 400)).foregroundStyle(.white)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(String(year)).font(.poem(.subheadline)).foregroundStyle(Color.white.opacity(0.8))
             if !writerName.trimmingCharacters(in: .whitespaces).isEmpty {
                 Text("poems by \(writerName)").font(.poem(.subheadline, italic: true)).foregroundStyle(Color.white.opacity(0.8))
             }
+            Spacer(minLength: 0)
         }
-        .frame(width: 220, height: 300)
+        .padding(.top, 40)
+        .padding(.leading, 30)
+        .padding(.trailing, 20)
+        .frame(width: 220, height: 300, alignment: .topLeading)
+        // The spine.
+        .overlay(alignment: .leading) { Rectangle().fill(Color.black.opacity(0.2)).frame(width: 10) }
+        .clipShape(RoundedRectangle(cornerRadius: Radius.page))
         .background(RoundedRectangle(cornerRadius: Radius.page).fill(Color(uiColor: Theme.dynamic(0x3A1846, 0x3D1F4D))))
         .shadow(color: .black.opacity(0.25), radius: 14, y: 8)
         .onTapGesture { if !chosen.isEmpty { paging = true } }
