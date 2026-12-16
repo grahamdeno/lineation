@@ -175,7 +175,7 @@ struct PressView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
 
-                    details
+                    detailsWithNote
 
                     if unlock.isTestBuild && !unlock.purchased {
                         Text("All papers are unlocked in this development build.")
@@ -507,14 +507,16 @@ struct PressView: View {
         }
         .padding(.horizontal, Spacing.page)
         .background(RoundedRectangle(cornerRadius: 12).fill(Color.lnSurface))
-        .overlay(alignment: .bottomLeading) {
+    }
+
+    private var detailsWithNote: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            details
             Text("Leave the name empty to press without one.")
                 .font(.footnote)
                 .foregroundStyle(Color.lnSecondary)
                 .fixedSize(horizontal: false, vertical: true)
-                .alignmentGuide(.bottom) { $0[.top] - 8 }
         }
-        .padding(.bottom, 28)
     }
 
     private func share() {
