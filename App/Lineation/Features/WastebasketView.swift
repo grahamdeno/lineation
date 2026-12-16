@@ -14,7 +14,7 @@ struct WastebasketView: View {
     var body: some View {
         List {
             Section {
-                Text("Deleted poems and notebooks wait here for 30 days, with every version. Restore puts them back exactly as they were.")
+                Text("Deleted poems wait here for 30 days, with every version.")
                     .font(.subheadline)
                     .foregroundStyle(Color.lnSecondary)
                     .listRowBackground(Color.clear)
@@ -28,7 +28,7 @@ struct WastebasketView: View {
                 Section {
                     ForEach(poems) { p in
                         row(title: p.displayTitle,
-                            detail: "\(plural(PoemText.lineCount(p.body), "line")), \(plural(p.versions.count, "version")) · \(left(p.deletedAt))",
+                            detail: "\(plural(PoemText.lineCount(p.body), "line")) \u{00B7} \(left(p.deletedAt))",
                             restore: { restore(p) })
                             // Hold a row to read the poem before restoring it.
                             .contextMenu {
@@ -37,8 +37,8 @@ struct WastebasketView: View {
                                 PoemPreview(poem: p)
                             }
                     }
-                } header: {
-                    Text("Poems").foregroundStyle(Color.lnSecondary)
+                } footer: {
+                    Text("Hold a row to read the poem before restoring.").foregroundStyle(Color.lnSecondary)
                 }
                 .listRowBackground(Color.lnSurface)
             }
