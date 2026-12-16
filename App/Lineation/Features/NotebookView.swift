@@ -93,7 +93,7 @@ struct NotebookView: View {
         let newest: (Poem, Poem) -> Bool = { $0.firstWritten > $1.firstWritten }
         var out: [(String, [Poem])] = recent.isEmpty ? [] : [("This week", recent.sorted(by: newest))]
         out += groups.keys.sorted(by: >).map { key in
-            (key.formatted(.dateTime.month(.wide).year()), (groups[key] ?? []).sorted(by: newest))
+            ("First written " + key.formatted(.dateTime.month(.wide).year()), (groups[key] ?? []).sorted(by: newest))
         }
         return out
     }
@@ -115,12 +115,16 @@ struct NotebookView: View {
             }
             .background(Color.lnGround.ignoresSafeArea())
             .navigationTitle(current?.name ?? "All poems")
-            .navigationBarTitleDisplayMode(.large)
+            // An open notebook draws its own title, with Edit beside the name.
+            .navigationBarTitleDisplayMode(current == nil || poems.isEmpty ? .large : .inline)
             .navigationDestination(for: Poem.self) { poem in
                 // The poem opens out of its card; the system makes this a fade under Reduce Motion.
                 EditorView(poem: poem).navigationTransition(.zoom(sourceID: poem.id, in: zoom))
             }
             .toolbar {
+                if current != nil && !poems.isEmpty {
+                    ToolbarItem(placement: .principal) { Text("").accessibilityHidden(true) }
+                }
                 ToolbarItem(placement: .topBarLeading) { notebooksMenu }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Settings") { showSettings = true }
@@ -722,6 +726,23 @@ struct NotebookView: View {
     private func coverHeader(_ nb: Notebook) -> some View {
         let cover = NotebookCover.named(nb.coverName)
         return Section {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text(nb.name)
+                    .font(.poem(.largeTitle, weight: 500))
+                    .foregroundStyle(Color.lnText)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityAddTraits(.isHeader)
+                Button("Edit") { editingNotebook = nb }
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(Color.lnAccent)
+                    .buttonStyle(TextActionStyle())
+                    .accessibilityLabel("Edit this notebook")
+                    .accessibilityIdentifier("editNotebook")
+            }
+            .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20))
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
             HStack(alignment: .center, spacing: 14) {
                 if let cover {
                     RoundedRectangle(cornerRadius: Radius.page)
@@ -742,12 +763,6 @@ struct NotebookView: View {
                         .foregroundStyle(Color.lnSecondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                Button("Edit") { editingNotebook = nb }
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(Color.lnAccent)
-                    .buttonStyle(TextActionStyle())
-                    .accessibilityLabel("Edit this notebook")
-                    .accessibilityIdentifier("editNotebook")
             }
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("notebookCover")
