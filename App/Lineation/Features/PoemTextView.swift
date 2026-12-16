@@ -252,14 +252,17 @@ struct PoemTextView: UIViewRepresentable {
 
         func textViewDidBeginEditing(_ tv: UITextView) {
             if let p = tv as? PoemUITextView, p.display.focusStanza { p.applyStyle() }
+            (tv as? PoemUITextView)?.updateCurrentLineBand()
         }
 
         func textViewDidEndEditing(_ tv: UITextView) {
+            (tv as? PoemUITextView)?.updateCurrentLineBand()
             // After the keyboard has gone, so every stanza is shown at full strength again.
             if let p = tv as? PoemUITextView, p.display.focusStanza { DispatchQueue.main.async { p.applyStyle() } }
         }
 
         func textViewDidChangeSelection(_ tv: UITextView) {
+            (tv as? PoemUITextView)?.updateCurrentLineBand()
             // Current stanza: restyle only when the cursor moves into another stanza.
             if let p = tv as? PoemUITextView, p.display.focusStanza, p.isFirstResponder,
                PoemUITextView.stanzaRange(in: p.text, at: p.selectedRange.location)?.location != p.focusedStanza?.location {
@@ -484,6 +487,42 @@ final class PoemUITextView: UITextView {
         }
         let range = r.length > 0 ? r : NSRange(location: r.location, length: min(1, textStorage.length - r.location))
         if range.length > 0 { textStorage.addAttribute(.paragraphStyle, value: para, range: range) }
+    }
+
+    /// At the accessibility text sizes the gutters hide, so the line being written gets a light band instead,
+    /// matching "Line n · about N syllables (estimate)" under the title.
+    private lazy var currentLineBand: UIView = {
+        let v = UIView()
+        v.backgroundColor = Theme.highlight
+        v.layer.cornerRadius = 4
+        v.isUserInteractionEnabled = false
+        v.isHidden = true
+        insertSubview(v, at: 0)
+        return v
+    }()
+
+    func updateCurrentLineBand() {
+        let show = traitCollection.preferredContentSizeCategory.isAccessibilityCategory && isFirstResponder
+            && selectedRange.length == 0 && !PoemText.isBlank(text)
+        guard show else { currentLineBand.isHidden = true; return }
+        let r = PoemEditing.lineRange(in: text, at: selectedRange.location)
+        layoutManager.ensureLayout(for: textContainer)
+        var rect: CGRect
+        if r.length == 0 {
+            rect = caretRect(for: selectedTextRange?.start ?? beginningOfDocument)
+            rect.origin.y -= 2
+        } else {
+            let glyphs = layoutManager.glyphRange(forCharacterRange: r, actualCharacterRange: nil)
+            rect = layoutManager.boundingRect(forGlyphRange: glyphs, in: textContainer)
+            rect.origin.y += textContainerInset.top
+        }
+        rect.origin.x = textContainerInset.left - 4
+        rect.size.width = bounds.width - textContainerInset.left - textContainerInset.right + 8
+        rect.origin.y -= 2
+        rect.size.height += 4
+        currentLineBand.frame = rect
+        currentLineBand.isHidden = false
+        sendSubviewToBack(currentLineBand)
     }
 
     /// A line put back from the Margin arrives: a band of highlight drifts up into its place and fades.
@@ -813,6 +852,7 @@ final class PoemUITextView: UITextView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        if !currentLineBand.isHidden || isFirstResponder { updateCurrentLineBand() }
         let size = CGSize(width: bounds.width, height: max(contentSize.height, bounds.height))
         if size != lastGutterSize {
             // "Fit my longest line" depends on the width, so it's measured again when the width changes.
