@@ -475,6 +475,8 @@ final class AuditUITests: XCTestCase {
         tap("openPress", "Press")
         guard wait("closePress", "Press opens") else { return }
         for style in ["Letterpress", "Night", "Plain", "Sea", "Blush"] {
+            // Sea and Blush sit behind More.
+            if app.buttons["morePapers"].exists { app.buttons["morePapers"].tap() }
             let b = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", style)).firstMatch
             if b.waitForExistence(timeout: 3) {
                 b.tap()
