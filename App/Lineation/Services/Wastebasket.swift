@@ -25,6 +25,7 @@ enum Wastebasket {
         let poems = (try? context.fetch(FetchDescriptor<Poem>(predicate: #Predicate { $0.deletedAt != nil }))) ?? []
         for p in poems where isExpired(deletedAt: p.deletedAt!, now: now) {
             PressedPages.remove(poemID: p.id)
+            Epigraphs.set(nil, for: p.id)
             context.delete(p)
         }
         let notebooks = (try? context.fetch(FetchDescriptor<Notebook>(predicate: #Predicate { $0.deletedAt != nil }))) ?? []

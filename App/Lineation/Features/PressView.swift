@@ -21,7 +21,7 @@ struct PressView: View {
     /// The format the writer last used, when the Press opened on PDF page because the poem didn't fit it.
     /// Put back on close unless the writer picks a format themselves.
     @State private var openedOnPDFFrom: String?
-    /// How far the press handle has been pulled, 0 to 1.
+    /// How far the page has been pressed, 0 to 1.
     @State private var pull: CGFloat = 0
     @State private var landed = 0
     @State private var zoomed = false
@@ -31,6 +31,8 @@ struct PressView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var copied = 0
     @FocusState private var nameFocused: Bool
+    /// The caption under the page shows until the writer has pressed once.
+    @AppStorage("pressedOnce") private var pressedOnce = false
 
     init(request: PressRequest, poem: Poem) {
         self.request = request
@@ -76,21 +78,20 @@ struct PressView: View {
                         .pickerStyle(.segmented)
                     }
 
-                    // The page is the largest, calmest thing here: centered, with the handle at the side.
-                    ZStack(alignment: .trailing) {
-                        HStack {
-                            Spacer(minLength: 0)
-                            pressablePage
-                            Spacer(minLength: 0)
-                        }
-                        if canPress { handle }
+                    // The page is the largest, calmest thing here. Hold it to press; swipe it to change paper.
+                    HStack {
+                        Spacer(minLength: 0)
+                        pressablePage
+                        Spacer(minLength: 0)
                     }
-                    if canPress {
-                        Text("Press and hold the page, pull the handle, or tap Share. Tap the page to see it full size.")
+                    paperName
+                    if canPress && !pressedOnce {
+                        Text("Hold the page to press it")
                             .font(.footnote)
                             .foregroundStyle(Color.lnSecondary)
                             .multilineTextAlignment(.center)
                     }
+                    styleStrip
                     if needsName && !poem.isExample {
                         Button("Add your name to the page") { nameFocused = true }
                             .font(.subheadline.weight(.semibold))
@@ -119,7 +120,7 @@ struct PressView: View {
 
                     if !layout.fits {
                         VStack(alignment: .leading, spacing: 10) {
-                            Label("This poem is too long for one \(format.title.lowercased()). A PDF runs onto as many pages as it needs. To share part of it as an image, select those lines in the editor, then tap Press.",
+                            Label("Too long for one image. Use PDF page, or select lines first.",
                                   systemImage: "exclamationmark.circle")
                                 .font(.footnote)
                                 .foregroundStyle(Color.lnText)
@@ -132,8 +133,6 @@ struct PressView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(RoundedRectangle(cornerRadius: 10).fill(Color.lnSurface))
                     }
-
-                    styleStrip
 
                     chooser("Typeface", PressFont.allCases.map { ($0.rawValue, $0.title) }, selection: $fontRaw)
                     if !unlock.isUnlocked {
@@ -230,7 +229,6 @@ struct PressView: View {
     }
 
     private var canPress: Bool { !locked && layout.fits }
-    private var handleHeight: CGFloat { format == .square ? 240 : 320 }
 
     /// The page itself is the press: hold it down and it settles and inks; let go early and it lifts back.
     /// A tap shows it full size. VoiceOver gets both as named actions.
@@ -249,13 +247,25 @@ struct PressView: View {
                 guard canPress else { return }
                 if down { startHold() } else if pull < 0.98 { cancelHold() }
             }
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 24)
+                    .onEnded { v in
+                        guard pull < 0.98, abs(v.translation.width) > 50, abs(v.translation.width) > abs(v.translation.height) else { return }
+                        cancelHold()
+                        stepPaper(v.translation.width < 0 ? 1 : -1)
+                    }
+            )
             .sensoryFeedback(.impact(weight: .light, intensity: 0.4 + Double(pull) * 0.6), trigger: Int(pull * 6))
+            .sensoryFeedback(.impact(weight: .heavy), trigger: landed)
+            .sensoryFeedback(.selection, trigger: styleRaw)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("The page: \(style.title) paper, \(format.title)")
             .accessibilityAddTraits(.isButton)
             .accessibilityHint("Shows the page full screen")
             .accessibilityAction { zoomed = true }
             .accessibilityAction(named: "Press") { if canPress { finishPress() } }
+            .accessibilityAction(named: "Next paper") { stepPaper(1) }
+            .accessibilityAction(named: "Previous paper") { stepPaper(-1) }
             .accessibilityIdentifier("pressPreview")
     }
 
@@ -281,7 +291,7 @@ struct PressView: View {
         withAnimation(.easeOut(duration: 0.2)) { pull = 0 }
     }
 
-    /// While the handle is pulled, the page inks from the top down.
+    /// While the page is held, it inks from the top down.
     private var inkedPreview: some View {
         ZStack(alignment: .top) {
             preview.opacity(pull > 0 ? 0.3 : 1)
@@ -293,62 +303,53 @@ struct PressView: View {
         }
     }
 
-    /// The press handle: drag it down to ink the page; at the bottom it lands with a firm tap and Share opens.
-    private var handle: some View {
-        ZStack(alignment: .top) {
-            Capsule().fill(Color.lnBorder.opacity(0.5)).frame(width: 6, height: handleHeight)
-            Capsule().fill(Color.lnAccent).frame(width: 6, height: max(0, handleHeight * pull))
-            Circle()
-                .fill(Color.lnSurface)
-                .overlay(Circle().strokeBorder(Color.lnText, lineWidth: 2))
-                .overlay(Image(systemName: "chevron.down").font(.footnote.weight(.bold)).foregroundStyle(Color.lnText))
-                .frame(width: 44, height: 44)
-                .shadow(color: .black.opacity(0.18), radius: 4, y: 2)
-                .offset(y: handleHeight * pull - 22)
-        }
-        .frame(width: 44, height: handleHeight)
-        .contentShape(Rectangle())
-        .gesture(
-            DragGesture(minimumDistance: 0)
-                .onChanged { v in pull = min(1, max(0, v.location.y / handleHeight)) }
-                .onEnded { _ in
-                    if pull >= 0.98 { finishPress() } else { withAnimation(.easeOut(duration: 0.2)) { pull = 0 } }
+    /// The paper's name and a dot for each paper, under the page.
+    private var paperName: some View {
+        VStack(spacing: 6) {
+            Text(style.title).font(.poem(.headline, weight: 500)).foregroundStyle(Color.lnText)
+            HStack(spacing: 6) {
+                ForEach(PressStyle.allCases) { s in
+                    Circle().fill(s == style ? Color.lnAccent : Color.lnBorder.opacity(0.5)).frame(width: 7, height: 7)
                 }
-        )
-        .sensoryFeedback(.selection, trigger: Int(pull * 8))
-        .sensoryFeedback(.impact(weight: .heavy), trigger: landed)
-        .accessibilityElement()
-        .accessibilityLabel("Press handle")
-        .accessibilityValue("\(Int(pull * 100)) percent pressed")
-        .accessibilityHint("Swipe up to press further. Pressing all the way opens Share.")
-        .accessibilityAdjustableAction { direction in
-            switch direction {
-            case .increment: pull = min(1, pull + 0.25); if pull >= 1 { finishPress() }
-            case .decrement: pull = max(0, pull - 0.25)
-            @unknown default: break
             }
+            .accessibilityHidden(true)
         }
-        .accessibilityIdentifier("pressHandle")
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(style.title) paper, \((PressStyle.allCases.firstIndex(of: style) ?? 0) + 1) of \(PressStyle.allCases.count)")
     }
 
+    private func stepPaper(_ step: Int) {
+        let all = PressStyle.allCases
+        guard let i = all.firstIndex(of: style) else { return }
+        let next = all[(i + step + all.count) % all.count]
+        withAnimation(Motion.quick) { styleRaw = next.rawValue }
+    }
+
+    /// The ink lands with a firm tap, the page rests a moment so the writer sees it, then Share rises.
     private func finishPress() {
         pull = 1
         landed += 1
-        share()
+        pressedOnce = true
         Task {
-            try? await Task.sleep(for: .milliseconds(600))
+            try? await Task.sleep(for: .milliseconds(400))
+            // The paper could have changed during the rest; a locked paper never exports.
+            guard canPress else { pull = 0; return }
+            share()
+            try? await Task.sleep(for: .milliseconds(400))
             pull = 0
         }
     }
 
     private var preview: some View {
         let image = PressCard.image(content, style: style, format: format, options: options, scale: 2)
-        let maxH: CGFloat = format == .square ? 250 : 380
+        // Capped by the screen, so the paper's name and swatches stay in view under the page.
+        let screenH = UIScreen.main.bounds.height
+        let maxH: CGFloat = format == .square ? min(300, screenH * 0.36) : min(440, screenH * 0.48)
         return Image(uiImage: image)
             .resizable()
             .aspectRatio(format.size, contentMode: .fit)
-            .frame(maxWidth: 250, maxHeight: maxH)
-            .clipShape(RoundedRectangle(cornerRadius: 6))
+            .frame(maxWidth: 300, maxHeight: maxH)
+            .clipShape(RoundedRectangle(cornerRadius: Radius.page))
             .shadow(color: .black.opacity(0.22), radius: 14, y: 6)
             .padding(.top, 4)
             .accessibilityLabel("Preview of the pressed \(format.title.lowercased()) on the \(style.title) paper")
@@ -365,18 +366,18 @@ struct PressView: View {
                         VStack(spacing: 8) {
                             // The paper itself: its color, its rule and "Aa" in its ink and the chosen typeface.
                             ZStack(alignment: .bottomLeading) {
-                                RoundedRectangle(cornerRadius: 8).fill(Color(uiColor: s.ground))
+                                RoundedRectangle(cornerRadius: Radius.control).fill(Color(uiColor: s.ground))
                                 VStack(alignment: .leading, spacing: 6) {
                                     Text("Aa")
-                                        .font(.custom(pressFont.font(34).fontName, size: pressFont.font(34).pointSize))
+                                        .font(.custom(pressFont.font(26).fontName, size: pressFont.font(26).pointSize))
                                         .foregroundStyle(Color(uiColor: s.ink))
                                     Rectangle().fill(Color(uiColor: s.rule)).frame(width: 22, height: 2)
                                 }
-                                .padding(12)
+                                .padding(10)
                             }
-                                .frame(width: 96, height: 96)
-                                .clipShape(RoundedRectangle(cornerRadius: 8))
-                                .overlay(RoundedRectangle(cornerRadius: 8)
+                                .frame(width: 72, height: 72)
+                                .clipShape(RoundedRectangle(cornerRadius: Radius.control))
+                                .overlay(RoundedRectangle(cornerRadius: Radius.control)
                                     .strokeBorder(style == s ? Color.lnAccent : Color.lnBorder, lineWidth: style == s ? 3 : 1))
                             HStack(spacing: 4) {
                                 Text(s.title)
@@ -401,8 +402,7 @@ struct PressView: View {
     /// A row of word chips that wraps at large text sizes, instead of a segmented control that can't grow.
     private func chooser(_ label: String, _ items: [(String, String)], selection: Binding<String>) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(label.uppercased()).font(.caption.weight(.semibold)).tracking(1).foregroundStyle(Color.lnSecondary)
-                .accessibilityHidden(true)
+            SectionTitle(label).accessibilityHidden(true)
             FlowLayout(spacing: 8) {
                 ForEach(items, id: \.0) { item in
                     Button(item.1) { selection.wrappedValue = item.0 }
@@ -450,9 +450,8 @@ struct PressView: View {
             }
             .frame(minHeight: 48)
             Divider()
-            Text("ON THE PAGE").font(.caption.weight(.semibold)).tracking(1).foregroundStyle(Color.lnSecondary)
+            SectionTitle("On the page")
                 .frame(maxWidth: .infinity, minHeight: 36, alignment: .bottomLeading)
-                .accessibilityAddTraits(.isHeader)
             Toggle("My name", isOn: $showName).frame(minHeight: 48)
             Divider()
             Toggle("Date first written", isOn: $showDate).frame(minHeight: 48)
@@ -527,7 +526,7 @@ struct UnlockView: View {
                                                        scale: 2))
                             .resizable()
                             .aspectRatio(1, contentMode: .fit)
-                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                            .clipShape(RoundedRectangle(cornerRadius: Radius.page))
                             .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
                             .padding(.horizontal, 30)
                         Text(s.title).font(.poem(.subheadline, weight: 600)).foregroundStyle(Color.lnText)
@@ -576,6 +575,8 @@ struct UnlockView: View {
 struct PageZoomView: View {
     let image: UIImage
     let title: String
+    /// A page already pressed (from the gallery) can be shared again from here.
+    var shareable = false
     @Environment(\.dismiss) private var dismiss
     @State private var scale: CGFloat = 1
     @GestureState private var pinch: CGFloat = 1
@@ -601,6 +602,14 @@ struct PageZoomView: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() }.accessibilityIdentifier("closeZoom") }
                 ToolbarItem(placement: .primaryAction) {
                     Button(scale > 1 ? "Fit" : "Zoom in") { withAnimation(.easeOut(duration: 0.2)) { scale = scale > 1 ? 1 : 2 } }
+                }
+                if shareable {
+                    ToolbarItem(placement: .bottomBar) {
+                        ShareLink(item: Image(uiImage: image), preview: SharePreview(title, image: Image(uiImage: image))) {
+                            Text("Share").font(.headline)
+                        }
+                        .accessibilityIdentifier("shareZoomed")
+                    }
                 }
             }
         }

@@ -7,6 +7,7 @@ struct NotebookEditView: View {
     let otherNames: [String]
     /// A notebook being made: the name starts empty, and Cancel takes it away again.
     var isNew = false
+    @FocusState private var nameFocused: Bool
     var onCancelNew: () -> Void = {}
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
@@ -20,6 +21,7 @@ struct NotebookEditView: View {
             Form {
                 Section("Name") {
                     TextField("Name", text: $name, prompt: Text("Name").foregroundStyle(Color.lnSecondary))
+                        .focused($nameFocused)
                         .accessibilityIdentifier("notebookName")
                 }
                 Section {
@@ -70,6 +72,12 @@ struct NotebookEditView: View {
                 blurb = notebook.blurb
                 cover = NotebookCover.named(notebook.coverName)?.rawValue ?? ""
             }
+            .task {
+                // A new notebook opens ready for its name.
+                guard isNew else { return }
+                try? await Task.sleep(for: .milliseconds(500))
+                nameFocused = true
+            }
         }
     }
 
@@ -77,9 +85,9 @@ struct NotebookEditView: View {
         let selected = cover == value
         return Button { cover = value } label: {
             VStack(spacing: 6) {
-                RoundedRectangle(cornerRadius: 8)
+                RoundedRectangle(cornerRadius: Radius.control)
                     .fill(color)
-                    .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(selected ? Color.lnText : Color.lnBorder,
+                    .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(selected ? Color.lnText : Color.lnBorder,
                                                                              lineWidth: selected ? 3 : 1))
                     .overlay {
                         if selected { Image(systemName: "checkmark").font(.headline).foregroundStyle(Color.lnText) }

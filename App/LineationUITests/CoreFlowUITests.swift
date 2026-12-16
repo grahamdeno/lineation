@@ -50,7 +50,7 @@ final class CoreFlowUITests: XCTestCase {
         let body = element(app, "poemBody")
         body.tap()
         body.typeText("The harbor empties like a held breath,\nboats leaning on their own reflections, gulls rehearsing the same three notes")
-        element(app, "keyboardStanza").tap()
+        body.typeText("\n\n")
         body.typeText("I came down to the water to be told")
         shot(app, "\(appearance)-03-editor-typing")
 
@@ -90,15 +90,14 @@ final class CoreFlowUITests: XCTestCase {
         example.tap()
         XCTAssertTrue(element(app, "poemTitle").waitForExistence(timeout: 10))
 
-        let view = element(app, "editorView")
-        view.tap()
+        let options = element(app, "editorOptions")
+        options.tap()
         app.buttons["Rhyme letters"].tap()
-        view.tap()
+        options.tap()
         app.buttons["Sound patterns"].tap()
         sleep(1)
         shot(app, "\(appearance)-20-rhymes-and-sound")
 
-        let options = element(app, "editorOptions")
         options.tap()
         app.buttons["Scansion"].tap()
         XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 10))
@@ -139,7 +138,9 @@ final class CoreFlowUITests: XCTestCase {
         app.buttons["New notebook\u{2026}"].tap()
         let field = element(app, "notebookName")
         XCTAssertTrue(field.waitForExistence(timeout: 5), "New notebook should open its sheet")
-        field.tap()
+        // The sheet focuses the name itself; tap again only if the keyboard hasn't come up.
+        if !app.keyboards.firstMatch.waitForExistence(timeout: 3) { field.tap() }
+        _ = app.keyboards.firstMatch.waitForExistence(timeout: 3)
         field.typeText("Summer poems")
         element(app, "notebookDone").tap()
         sleep(1)
@@ -258,8 +259,11 @@ final class CoreFlowUITests: XCTestCase {
         XCTAssertTrue(element(app, "poemTitle").waitForExistence(timeout: 10))
         app.navigationBars.buttons.element(boundBy: 0).tap()
         app.buttons["Settings"].tap()
+        // How Lineation works is in About, at the end of Settings.
         let how = element(app, "howItWorks")
-        XCTAssertTrue(how.waitForExistence(timeout: 10))
+        var tries = 0
+        while !how.waitForExistence(timeout: 2) && tries < 4 { app.swipeUp(); tries += 1 }
+        XCTAssertTrue(how.exists)
         how.tap()
         let first = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Lines and stanzas'")).firstMatch
         XCTAssertTrue(first.waitForExistence(timeout: 5), "How it works should list the tools")
@@ -315,7 +319,9 @@ final class CoreFlowUITests: XCTestCase {
         app.buttons["New notebook\u{2026}"].tap()
         let field = element(app, "notebookName")
         XCTAssertTrue(field.waitForExistence(timeout: 5), "New notebook should open its sheet")
-        field.tap()
+        // The sheet focuses the name itself; tap again only if the keyboard hasn't come up.
+        if !app.keyboards.firstMatch.waitForExistence(timeout: 3) { field.tap() }
+        _ = app.keyboards.firstMatch.waitForExistence(timeout: 3)
         field.typeText("Harbor")
         let blurb = element(app, "notebookBlurb")
         XCTAssertTrue(blurb.waitForExistence(timeout: 5), "New notebook should show the description field")
@@ -338,7 +344,7 @@ final class CoreFlowUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Poems written by the water"].exists, "Cancel in Edit should keep the notebook")
     }
 
-    /// Wastebasket: delete moves a poem out with Undo; Undo brings it back; Restore works from Settings.
+    /// Wastebasket: delete moves a poem out with Undo; Undo brings it back; Restore works from the Notebooks menu.
     func testDeleteUndoAndRestore() {
         let app = launch("light", extra: ["-LNHideTips", "YES"])
         XCTAssertTrue(element(app, "seeExample").waitForExistence(timeout: 10))
@@ -357,8 +363,9 @@ final class CoreFlowUITests: XCTestCase {
         card.swipeLeft()
         app.buttons["Delete"].firstMatch.tap()
         sleep(1)
-        app.buttons["Settings"].tap()
-        let basket = element(app, "wastebasket")
+        // The Wastebasket lives in the Notebooks menu (build 1014).
+        element(app, "notebooksMenu").tap()
+        let basket = app.buttons["Wastebasket"]
         XCTAssertTrue(basket.waitForExistence(timeout: 10))
         basket.tap()
         let restore = app.buttons["Restore Low Tide"]
@@ -369,7 +376,7 @@ final class CoreFlowUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Restore Low Tide"].exists)
     }
 
-    /// Morning line: shown at the top of All poems; Begin a poem from it opens a poem with the line in its margin.
+    /// Today's line: shown at the top of All poems; starting from it puts the line above the poem as an epigraph.
     func testMorningLineAndKeptLines() {
         let app = launch("light", extra: ["-LNHideTips", "YES"])
         XCTAssertTrue(element(app, "seeExample").waitForExistence(timeout: 10))
@@ -381,8 +388,17 @@ final class CoreFlowUITests: XCTestCase {
         shot(app, "light-52-morning-line")
         element(app, "anotherLine").tap()
         begin.tap()
-        XCTAssertTrue(app.buttons["Put back"].waitForExistence(timeout: 10), "The line should wait in the new poem's margin")
+        // Today's line sits above the new poem as an epigraph, never in its Margin.
+        XCTAssertTrue(element(app, "epigraph").waitForExistence(timeout: 10), "The line should sit above the new poem")
+        XCTAssertFalse(app.buttons["Put back"].exists, "Today's line should not be in the Margin")
         shot(app, "light-53-begin-from-line")
+        // A line of the writer's own, set aside, waits in Margin lines.
+        let body = element(app, "poemBody")
+        body.tap()
+        body.typeText("a line I am not sure of")
+        element(app, "keyboardSetAside").tap()
+        XCTAssertTrue(app.buttons["Put back"].waitForExistence(timeout: 5), "Set aside should put the line in the Margin")
+        element(app, "keyboardDone").tap()
         element(app, "poemTitle").tap()
         app.typeText("Answer")
         app.navigationBars.buttons.element(boundBy: 0).tap()
@@ -392,7 +408,7 @@ final class CoreFlowUITests: XCTestCase {
         shot(app, "light-54-kept-lines")
     }
 
-    /// The Press opens straight on the page (no setup sheet), with the handle beside it; the page opens full size.
+    /// The Press opens straight on the page (no setup sheet), with no handle; the page opens full size.
     func testPressOpensOnThePage() {
         let app = XCUIApplication()
         app.launchArguments = ["-LNInMemory", "YES", "-LNAppearance", "light", "-LNShowWelcome", "YES",
@@ -401,7 +417,8 @@ final class CoreFlowUITests: XCTestCase {
         XCTAssertTrue(element(app, "seeExample").waitForExistence(timeout: 10))
         element(app, "seeExample").tap()
         element(app, "openPress").tap()
-        XCTAssertTrue(element(app, "pressHandle").waitForExistence(timeout: 10), "The Press should open on the page, handle beside it")
+        XCTAssertTrue(element(app, "pressPreview").waitForExistence(timeout: 10), "The Press should open on the page")
+        XCTAssertFalse(element(app, "pressHandle").exists, "There is no handle: holding the page presses it")
         XCTAssertFalse(element(app, "startPressing").exists, "There should be no setup sheet")
         XCTAssertTrue(element(app, "pressCopy").exists, "Copy should sit beside Share")
         shot(app, "light-55-press-page")
@@ -463,14 +480,14 @@ final class CoreFlowUITests: XCTestCase {
         let body = element(app, "poemBody")
         body.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.02)).tap()
         element(app, "keyboardMore").tap()
-        app.buttons["Move line down"].tap()
+        app.buttons["Move down"].tap()
         sleep(1)
         let text = (body.value as? String) ?? ""
         XCTAssertTrue(text.hasPrefix("second line"), "Move line down should swap the first two lines, got: \(text)")
         shot(app, "light-58-line-moved")
     }
 
-    /// Your year in poems opens from Settings.
+    /// The Year in Lines opens from the Notebooks menu.
     func testYearInPoems() {
         let app = launch("light", extra: ["-LNHideTips", "YES"])
         XCTAssertTrue(element(app, "startWriting").waitForExistence(timeout: 10))
@@ -484,8 +501,8 @@ final class CoreFlowUITests: XCTestCase {
         body.typeText("The yard forgets its edges")
         element(app, "keyboardDone").tap()
         app.navigationBars.buttons.element(boundBy: 0).tap()
-        app.buttons["Settings"].tap()
-        let year = element(app, "yearInPoems")
+        element(app, "notebooksMenu").tap()
+        let year = app.buttons["The Year in Lines"]
         XCTAssertTrue(year.waitForExistence(timeout: 10))
         year.tap()
         XCTAssertTrue(element(app, "saveAnthology").waitForExistence(timeout: 5), "This year's poem should make a book")

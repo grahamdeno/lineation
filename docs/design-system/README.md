@@ -63,41 +63,62 @@ With Increase Contrast on: textSecondary #3F4146 / #C4C6CC, rule #9A9CA1 / #6E70
 
 ## Components
 
-Each component has default, pressed, disabled and focused states, at least 44 by 44 points. Corners: 8 for controls,
-10 for buttons, 12 for cards, 6 for pressed-page previews; system bars keep their own shapes.
+Each component has default, pressed, disabled and focused states, at least 44 by 44 points. Corners: 10 for controls
+and buttons, 12 for cards, 2 for a sheet of paper (pressed-page previews); system bars keep their own shapes. Content
+sits 20 points from the screen edge. One filled button per screen. Section labels are sentence case, footnote,
+semibold, secondary; tracked capitals appear only on pressed pages. Motion: a spring (response 0.35, damping 0.86)
+for movement and a 0.2-second ease-out for quick changes; Reduce Motion cross-fades.
 
 - **Primary button:** accentFill, white text, radius 10. VoiceOver: its word, trait button.
 - **Secondary button:** transparent, controlBorder outline, text color, radius 10.
-- **Filter chip:** radius 8; selected is text-color fill with ground text; unselected is a controlBorder outline.
+- **Filter chip:** radius 10; selected is text-color fill with ground text; unselected is a controlBorder outline.
   VoiceOver: "[name], selected" or "[name]". Chips wrap onto more rows at large sizes; the Press uses them in place of
   segmented controls.
-- **Poem card (Notebook):** surface fill, 1-point rule border, radius 12; title, the first two lines in the serif, a
-  meta line. Grouped under month headers. Holding a card shows the whole poem, with Read, Press, Duplicate, Move and
-  Delete.
-- **New poem:** a prominent word button in the bottom bar, beside search. Nothing floats over the list.
+- **Poem lines:** wherever a poem line shows (editor, Versions, cards, the hold preview, the Margin), a line that
+  wraps continues indented under itself. Never cut mid-word.
+- **Poem card (Notebook):** surface fill, 1-point rule border, radius 12; title, the first line in the serif (two
+  rows at most, hanging indent), a meta line. Grouped under month headers. Swipe right to Read. Holding a card shows
+  the whole poem, with Read, Move to (a submenu of notebooks), Copy text, Press, Duplicate and Delete.
+- **Bottom bar (All poems):** a search field you can see (it also finds margin lines) beside New poem.
+- **New poem:** one component everywhere: a filled capsule that grows with the text size.
 - **Top card:** at most one above the list (The Year in Lines in December, a margin line coming back, or today's
-  line); a 3-point plum edge.
+  line); a 3-point plum edge. Its actions are words (the main one in plum, semibold), never a second filled button.
+- **Epigraph:** a poem started from Today's line shows that line above the poem in quiet italic with the poet's
+  name and Hide. It never enters the poem, the Margin or a pressed page.
 - **Empty state:** one line in the serif, one sentence, and an action where one helps.
 - **Toast:** dark strip above the bottom bar with one word action; slides up, swipe down to dismiss, stays while
   VoiceOver is on.
 - **Editor line:** line number (every fifth line by default, or every line), the line (hanging indent), syllable
   estimate marked "≈" (a dash for lines in other scripts). VoiceOver: "Line [n], about [count] syllables".
-- **Editor bar:** capsules on frosted material, the same as the keyboard bar. Versions, Margin, View (what shows and the poem's size and typeface) and Poem (form, notebook, keep,
-  scansion, help). At accessibility sizes, one full-width Options button holds all of it.
-- **Keyboard bar:** Stanza, Rhymes, More (set line aside in the Margin, move line up or down, join, breath mark),
-  Done as a plain word.
+- **Editor gutters:** 30 points for line numbers and 38 for estimated counts at the default size, so a ten-syllable
+  line fits on one row. At accessibility sizes both are off by default and the status line shows "Line n · about N
+  syllables (estimate)".
+- **Editor status line:** the notebook name in plum (tap to move the poem), then the counts. Saving is silent; the
+  first time an earlier version is saved, a toast says so once, with See.
+- **Editor notes:** one at a time. A form's bar ("Sonnet · 6 of 14", Guide) comes first; tips wait.
+- **Editor bar:** equal-width capsules on frosted material: Versions, Craft (form, rhyme letters, sound patterns,
+  scansion, correct a count) and View (numbers, counts, size, typeface), plus Margin when it holds lines. At
+  accessibility sizes, one full-width Options button holds all of it.
+- **Keyboard bar:** Set aside, Rhymes, More (move up, move down, join with next line, breath mark, stanza break,
+  undo), Margin · n when the Margin is closed, Done as a plain word. Set aside lifts the line and drifts it toward
+  the Margin.
+- **Rhymes:** chips for Rhymes, Near rhymes, Sound-alikes. Tapping a word offers Replace and Copy; nothing changes
+  until Replace. A word with no stress looks up the line's last word instead.
 - **Margin:** surface panel sized to its lines, a third of the screen at most, one row while typing. "Set aside, not
   deleted". Put back returns a line after the line where the writer is working.
 - **Version card:** surface fill, radius 12, version name and date, a change preview using strikethrough for removed
-  and highlight for added text, and a one-line summary. "Kept" shows in the header; the action is Keep this version
-  or Remove keep.
+  and highlight for added text, and a one-line summary. Keep is a word in the card's header (Kept, in plum, when
+  kept). Restore needs no confirmation: the current text is saved first, and a toast offers Undo.
 - **Pressed page:** title (semibold), the poem with stanza gaps and hanging indents, opening quotation marks hung
   into the margin, then a short rule, the writer's name in spaced capitals and "First written [date]" in italic, all
   as one centered block a little above center (a broadside). The credit is a small capitals mark at the foot. Story 22,
   Square 18 points at most; a short poem on a PDF page is set at 20 points, a long one at 15. PDF pages are Letter
   or A4 by region. Images export at full resolution for everyone.
-- **Press:** the page centered and large, tap for full screen with pinch to zoom; the handle at its side; Copy and
-  Share at the bottom. Papers shown as swatches (paper color, "Aa" in its ink and the chosen typeface, its rule).
+- **Press:** the page centered and large (300 points wide). Hold it to press: it settles, the ink rises, a firm tap
+  lands, the page rests 0.4 seconds, then Share rises. Swipe it to change paper; its name and a dot per paper sit
+  under it. "Hold the page to press it" shows until the first press. Tap for full screen with pinch to zoom. Copy
+  and Share at the bottom. Papers also shown as swatches right under the page (paper color, "Aa" in its ink and the
+  chosen typeface, its rule).
 - **Papers:** Plum (house paper) and Plain are free; Letterpress, Night, Sea and Blush come with the unlock.
   **Typefaces:** Newsreader (free), Caslon, Typewriter, Sans.
 - **Unlock:** the writer's own poem on each paper the unlock adds, in a pager, then one sentence and the price.

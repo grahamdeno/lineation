@@ -113,13 +113,14 @@ struct ToastView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             Button(toast.actionTitle) {
                 toast.action()
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 dismiss()
             }
             .font(.subheadline.weight(.semibold))
             .foregroundStyle(Color.lnText)
             .padding(.horizontal, 14)
             .frame(minHeight: 44)
-            .background(RoundedRectangle(cornerRadius: 8).fill(Color.lnGround))
+            .background(RoundedRectangle(cornerRadius: Radius.control).fill(Color.lnGround))
             .accessibilityIdentifier("toastAction")
         }
         .padding(.leading, 16)

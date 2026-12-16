@@ -11,8 +11,6 @@ struct PressRequest: Identifiable {
 struct EditorView: View {
     /// Set by quick capture: the next time this poem opens, the cursor goes straight into the poem.
     @MainActor static var focusPoemFor: UUID?
-    /// Set by Begin a poem from it: the poem opens with its margin showing the morning's line.
-    @MainActor static var showMarginFor: UUID?
 
     @Bindable var poem: Poem
     @Environment(\.modelContext) private var context
@@ -25,11 +23,17 @@ struct EditorView: View {
     /// 0 follows the system text size; otherwise a fixed size in points.
     @AppStorage("poemTextSize") private var poemTextSize = 0.0
     @AppStorage("poemSans") private var poemSans = false
+    /// "Fit my longest line": the poem is sized so its longest line fits on one row.
+    @AppStorage("poemFitLongest") private var poemFitLongest = false
+    /// At the accessibility text sizes the gutters are off unless the writer turns them on there.
+    @AppStorage("showLineNumbersLarge") private var showLineNumbersLarge = false
+    @AppStorage("showSyllablesLarge") private var showSyllablesLarge = false
     @AppStorage("tipMarginSeen") private var marginTipSeen = false
     @AppStorage("versionsNoticeSeen") private var versionsNoticeSeen = false
     @State private var marginTipShown = false
-    @State private var savedFlash = false
     @State private var versionNotice = false
+    @State private var epigraph: Epigraphs.Epigraph?
+    @State private var leaving = false
     /// The poem already had lines when it was opened (the press hint waits for a return visit).
     @State private var openedWithLines = false
     @State private var lastLineCount = 0
@@ -39,7 +43,6 @@ struct EditorView: View {
     @State private var marginUndo: MarginUndo?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
-    @State private var savedTask: Task<Void, Never>?
     @Query(filter: #Predicate<Notebook> { $0.deletedAt == nil }, sort: \Notebook.createdAt) private var notebooks: [Notebook]
     @State private var wordRequest: WordRequest?
     @State private var showScansion = false
@@ -48,10 +51,8 @@ struct EditorView: View {
     @State private var selection = NSRange(location: 0, length: 0)
     @State private var press: PressRequest?
     @State private var fixLine: String?
-    @State private var keptNotice = false
     @State private var keyboardUp = false
     @State private var showMargin = false
-    @State private var showHowItWorks = false
     @State private var reading = false
     @State private var showVersions = false
     @FocusState private var titleFocused: Bool
@@ -69,22 +70,28 @@ struct EditorView: View {
     private var versionCount: Int { poem.versions.count }
     private var lineCount: Int { PoemText.lineCount(poem.body) }
 
+    /// The status line. Saving is silent; it says only what's useful. At the largest text sizes, where the
+    /// gutters are off, it gives the cursor's line and its estimated syllables instead.
     private var status: String {
+        guard lineCount > 0 else { return "" }
+        if big && !showSyllablesLarge {
+            let line = PoemEditing.line(in: poem.body, at: selection.location)
+            let index = PoemEditing.lineIndex(in: poem.body, at: selection.location)
+            // Numbered as the gutter numbers them: blank lines (stanza breaks) aren't counted.
+            let number = poem.body.components(separatedBy: "\n").prefix(index + 1).filter { !PoemText.isBlank($0) }.count
+            if !PoemText.isBlank(line), Syllables.canCount(line) {
+                let n = Syllables.count(line: line, overrides: overrides.counts)
+                return "Line \(max(1, number)) \u{00B7} about \(n) syllables (estimate)"
+            }
+        }
         let stanzas = PoemText.stanzaCount(poem.body)
-        var parts: [String] = []
-        if lineCount > 0 {
-            parts.append("\(lineCount) \(lineCount == 1 ? "line" : "lines")")
-            if stanzas > 1 { parts.append("\(stanzas) stanzas") }
-        }
-        if keptNotice {
-            parts.append("Version kept")
-        } else if versionNotice {
-            parts.append("Earlier version saved. See Versions.")
-        } else if savedFlash {
-            parts.append("Saved")
-        }
-        return parts.isEmpty ? "Start with a line. Return starts the next one." : parts.joined(separator: " · ")
+        var parts = ["\(lineCount) \(lineCount == 1 ? "line" : "lines")"]
+        if stanzas > 1 { parts.append("\(stanzas) stanzas") }
+        return parts.joined(separator: " \u{00B7} ")
     }
+
+    private var gutterNumbers: Bool { big ? showLineNumbersLarge : showLineNumbers }
+    private var gutterCounts: Bool { big ? showSyllablesLarge : showSyllables }
 
     private var showHint: Bool {
         // At the largest text sizes the hint would crowd out the poem; Press is always in the toolbar.
@@ -99,14 +106,13 @@ struct EditorView: View {
     /// Split from the body so the compiler can check each part in reasonable time.
     private func sheets(_ content: some View) -> some View {
         content
-        .sheet(isPresented: $showHowItWorks) { HowItWorksView(inSheet: true) }
         .fullScreenCover(isPresented: $reading) { ReadingView(poem: poem) }
         .navigationDestination(isPresented: $showVersions) { VersionsView(poem: poem) }
         .sheet(item: $press) { req in
             PressView(request: req, poem: poem)
         }
         .sheet(item: $wordRequest) { req in
-            WordsView(word: req.word) { replacement in replaceWord(req, with: replacement) }
+            WordsView(word: req.word, note: req.note) { replacement in replaceWord(req, with: replacement) }
                 .presentationDetents([.medium, .large])
         }
         .sheet(isPresented: $showScansion) {
@@ -128,12 +134,9 @@ struct EditorView: View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 4) {
                 titleField
-                // At the largest sizes the status hides while typing, so the poem and title both keep their room.
-                if !(big && keyboardUp) {
-                    Text(status)
-                        .font(.footnote)
-                        .foregroundStyle(Color.lnSecondary)
-                        .contentTransition(.opacity)
+                // At the largest sizes the status hides while typing, unless it's carrying the line's count.
+                if !(big && keyboardUp && gutterCounts) && (lineCount > 0 || !notebooks.isEmpty) {
+                    statusLine
                 }
             }
             .padding(.horizontal, 20)
@@ -144,6 +147,7 @@ struct EditorView: View {
             .fixedSize(horizontal: false, vertical: true)
 
             notes
+            if let e = epigraph { epigraphView(e) }
             poemView
 
             if showMargin && (!poem.ghostLines.isEmpty || discarded != nil) {
@@ -154,6 +158,16 @@ struct EditorView: View {
             if !keyboardUp { bottomBar }
         }
         .background(Color.lnGround)
+        .overlay(alignment: .bottom) {
+            if versionNotice {
+                ToastView(toast: Toast(message: "Earlier version saved", actionTitle: "See") { showVersions = true }) {
+                    versionNotice = false
+                }
+                .padding(.bottom, keyboardUp ? 8 : 72)
+                .transition(.opacity)
+            }
+        }
+        .animation(Motion.quick, value: versionNotice)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -179,7 +193,6 @@ struct EditorView: View {
         .onChange(of: poem.body) {
             poem.updatedAt = .now
             VersionKeeper.save(poem, in: context, force: false)
-            flashSaved()
             // The first time a whole line is deleted by hand, mention the Margin once.
             let now = lineCount
             if now < lastLineCount, !cuttingLine, !marginTipSeen, !hideTips { marginTipShown = true }
@@ -188,10 +201,10 @@ struct EditorView: View {
         }
         .onChange(of: selection) { cursorPlaced = true }
         .onChange(of: versionCount) {
-            if versionCount == 2, !versionsNoticeSeen {
+            // Shown while the writer is here; a version saved on leaving waits for the next visit.
+            if versionCount >= 2, !versionsNoticeSeen, !leaving {
                 versionsNoticeSeen = true
                 versionNotice = true
-                Task { try? await Task.sleep(for: .seconds(5)); versionNotice = false }
             }
         }
         .onChange(of: poem.title) {
@@ -205,6 +218,11 @@ struct EditorView: View {
             poem.updatedAt = .now
         }
         .task {
+            epigraph = Epigraphs.get(poem.id)
+            if versionCount >= 2, !versionsNoticeSeen {
+                versionsNoticeSeen = true
+                versionNotice = true
+            }
             lastLineCount = lineCount
             openedWithLines = lineCount > 0
             if Self.focusPoemFor == poem.id {
@@ -218,10 +236,6 @@ struct EditorView: View {
                 bodyFocus += 1
                 return
             }
-            if Self.showMarginFor == poem.id {
-                Self.showMarginFor = nil
-                showMargin = true
-            }
             // A new poem opens ready to type on its first line; most poems are titled last.
             guard PoemText.isBlank(poem.title), PoemText.isBlank(poem.body) else { return }
             try? await Task.sleep(for: .milliseconds(450))
@@ -232,6 +246,7 @@ struct EditorView: View {
             bodyFocus += 1
         }
         .onChange(of: showGutterTip) { if showGutterTip { gutterTipShown = true } }
+        .onAppear { leaving = false }
         .onDisappear {
             if gutterTipShown { gutterTipSeen = true }
             if marginTipShown { marginTipSeen = true }
@@ -239,10 +254,11 @@ struct EditorView: View {
         }
     }
 
-    /// One note above the poem at a time, so the poem never starts a third of the way down.
+    /// One note above the poem at a time, so the poem never starts a third of the way down. A chosen form's
+    /// bar comes first; tips wait until it's gone.
     @ViewBuilder private var notes: some View {
         if let form = poem.poemForm { formBar(form) }
-        if showGutterTip { gutterTip }
+        else if showGutterTip { gutterTip }
         else if showMarginTip { marginTip }
         else if showSound && !keyboardUp { soundLegend }
         else if showHint { pressHint }
@@ -250,18 +266,21 @@ struct EditorView: View {
 
     private var poemView: some View {
         PoemTextView(text: $poem.body, selection: $selection,
-                     display: EditorDisplay(lineNumbers: showLineNumbers, syllables: showSyllables,
+                     display: EditorDisplay(lineNumbers: gutterNumbers, syllables: gutterCounts,
                                             rhymes: showRhymes, sound: showSound,
                                             numberEvery: numberEveryLine ? 1 : 5,
                                             poemSize: poemTextSize > 0 ? poemTextSize : nil,
-                                            sans: poemSans),
+                                            sans: poemSans, fitLongest: poemFitLongest),
                      overrides: overrides.counts,
                      focusRequest: bodyFocus,
                      onMoveToMargin: cutLine,
-                     onWords: { word, range in wordRequest = WordRequest(word: word, range: range) },
+                     onWords: { word, range in openWords(word, range) },
                      onPress: { if lineCount > 0 { openPress() } },
                      marginUndo: marginUndo,
-                     onCountTap: { line in fixLine = line })
+                     onCountTap: { line in fixLine = line },
+                     marginCount: poem.ghostLines.count,
+                     marginOpen: showMargin,
+                     onToggleMargin: { withAnimation(Motion.quick) { showMargin = true } })
             .accessibilityIdentifier("poemBody")
             // The poem sits on paper: the page surface, edge to edge, below the title.
             .background(Color.lnSurface)
@@ -272,15 +291,12 @@ struct EditorView: View {
     private func formBar(_ form: PoemForm) -> some View {
         let lines = PoemText.lines(poem.body).filter { !$0.isStanzaBreak }.map(\.text)
         let notes = FormCheck.notes(for: form, lines: lines, overrides: overrides.counts)
-        var detail = "\(lines.count) of \(form.lineCount) lines"
-        if let target = form.syllableTarget(line: max(0, lines.count - 1)), !lines.isEmpty {
-            detail += " \u{00B7} aim for \(target) syllables"
-        }
-        if !notes.isEmpty { detail += " \u{00B7} \(notes.count) to look at" }
+        // Short enough never to be cut off; the guide holds the rest.
+        let detail = "\(lines.count) of \(form.lineCount)"
         return Button { showFormGuide = true } label: {
             HStack(spacing: 10) {
                 Text(form.title).font(.poem(.subheadline, weight: 600)).foregroundStyle(Color.lnText)
-                Text(detail).font(.footnote).foregroundStyle(Color.lnSecondary).lineLimit(1)
+                Text(detail).font(.footnote).foregroundStyle(Color.lnSecondary)
                 Spacer(minLength: 0)
                 Text("Guide").font(.subheadline.weight(.medium)).foregroundStyle(Color.lnAccent)
             }
@@ -292,6 +308,7 @@ struct EditorView: View {
         .buttonStyle(.plain)
         .padding(.horizontal, 16)
         .padding(.bottom, 6)
+        .accessibilityLabel("\(form.title), \(lines.count) of \(form.lineCount) lines\(notes.isEmpty ? "" : ", \(notes.count) places where it differs")")
         .accessibilityHint("Shows the form’s structure and how this poem compares")
     }
 
@@ -326,8 +343,9 @@ struct EditorView: View {
     private var titleField: some View {
         let resting = !titleFocused && !PoemText.isBlank(poem.title)
         return ZStack(alignment: .topLeading) {
-            TextField("Title", text: $poem.title, prompt: Text("Title").foregroundStyle(Color.lnSecondary), axis: .vertical)
-                .font(.poem(.title, weight: 500))
+            // Most poems are titled last, so an untitled poem shows a quiet "Add a title", not a big "Title".
+            TextField("Title", text: $poem.title, prompt: Text("Add a title").foregroundStyle(Color.lnSecondary), axis: .vertical)
+                .font(PoemText.isBlank(poem.title) && !titleFocused ? .body : .poem(.title, weight: 500))
                 // At rest the field's own text is clear (the truncated copy shows instead), but the field stays
                 // fully tappable.
                 .foregroundStyle(resting ? Color.clear : Color.lnText)
@@ -348,20 +366,11 @@ struct EditorView: View {
         }
     }
 
-    private func flashSaved() {
-        savedFlash = true
-        savedTask?.cancel()
-        savedTask = Task {
-            try? await Task.sleep(for: .seconds(3))
-            if !Task.isCancelled { savedFlash = false }
-        }
-    }
-
     private var showMarginTip: Bool { marginTipShown && !marginTipSeen && poem.ghostLines.isEmpty }
 
     private var marginTip: some View {
         HStack(alignment: .center, spacing: 12) {
-            Text("Not sure about a line? Set it aside in the Margin instead: More, then Set line aside.")
+            Text("Not sure about a line? Set it aside instead: it waits in the Margin.")
                 .font(.subheadline)
                 .foregroundStyle(Color.lnText)
                 .fixedSize(horizontal: false, vertical: true)
@@ -473,10 +482,7 @@ struct EditorView: View {
                         let row = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
                                           : AnyLayout(HStackLayout(alignment: .center, spacing: 12))
                         row {
-                            Text(line)
-                                .font(.poem(.callout, italic: true))
-                                .foregroundStyle(Color.lnText)
-                                .fixedSize(horizontal: false, vertical: true)
+                            HangingText([line], style: .callout, italic: true)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             HStack(spacing: 12) {
                                 Button("Put back") { putBack(i) }
@@ -519,7 +525,11 @@ struct EditorView: View {
                 // One full-width word button; Versions and the margin are its first items, so no word breaks.
                 optionsMenu(big: true)
             } else {
-                FlowLayout(spacing: 8) { barItems }
+                // One row when it fits; otherwise the buttons wrap instead of cutting their words.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { barItems }
+                    FlowLayout(spacing: 8) { barItems }
+                }
             }
         }
         .labelStyle(.titleAndIcon)
@@ -532,15 +542,19 @@ struct EditorView: View {
     /// View settings: what shows beside the poem, and how big the poem is set.
     @ViewBuilder private var viewItems: some View {
         Section("Show") {
-            Toggle("Line numbers", isOn: $showLineNumbers)
+            Toggle("Line numbers", isOn: big ? $showLineNumbersLarge : $showLineNumbers)
             Toggle("Number every line", isOn: $numberEveryLine)
-            Toggle("Syllable counts (estimates)", isOn: $showSyllables)
-            Toggle("Rhyme letters", isOn: $showRhymes)
-            Toggle("Sound patterns", isOn: $showSound)
+            Toggle("Syllable counts (estimates)", isOn: big ? $showSyllablesLarge : $showSyllables)
         }
         Section("Poem text") {
-            Picker("Poem text size", selection: $poemTextSize) {
+            Picker("Poem text size", selection: Binding(
+                get: { poemFitLongest ? -1.0 : poemTextSize },
+                set: { v in
+                    poemFitLongest = v < 0
+                    if v >= 0 { poemTextSize = v }
+                })) {
                 Text("Follow system text size").tag(0.0)
+                Text("Fit my longest line").tag(-1.0)
                 Text("Small").tag(17.0)
                 Text("Medium").tag(20.0)
                 Text("Large").tag(24.0)
@@ -551,28 +565,22 @@ struct EditorView: View {
         }
     }
 
-    /// Things about this poem: its form and notebook, keeping a version, scansion and help.
-    @ViewBuilder private var poemItems: some View {
+    /// Craft: the tools for looking at a poem's shape and sound.
+    @ViewBuilder private var craftItems: some View {
         Section {
             Picker("Form", selection: Binding(get: { poem.form ?? "" }, set: { poem.form = $0.isEmpty ? nil : $0 })) {
                 Text("No form").tag("")
                 ForEach(PoemForm.allCases) { f in Text(f.title).tag(f.rawValue) }
             }
             .pickerStyle(.menu)
-            Picker("Notebook", selection: Binding(get: { poem.notebook?.id.uuidString ?? "" },
-                                                  set: { id in poem.notebook = notebooks.first { $0.id.uuidString == id } })) {
-                Text("No notebook").tag("")
-                ForEach(notebooks) { nb in Text(nb.name).tag(nb.id.uuidString) }
-            }
-            .pickerStyle(.menu)
-            Button("Keep this version") { keep() }
+            Toggle("Rhyme letters", isOn: $showRhymes)
+            Toggle("Sound patterns", isOn: $showSound)
         }
         Section {
             Button("Scansion") { showScansion = true }
             Button("Correct a syllable count") {
                 fixLine = PoemEditing.line(in: poem.body, at: selection.location)
             }
-            Button("How Lineation works") { showHowItWorks = true }
         }
     }
 
@@ -582,10 +590,11 @@ struct EditorView: View {
             items()
         } label: {
             Label(title, systemImage: icon)
-                .labelStyle(full ? AnyLabelStyle(.titleOnly) : AnyLabelStyle(.titleAndIcon))
+                .labelStyle(.titleOnly)
                 .font(.subheadline.weight(.medium))
+                .fixedSize()
                 .padding(.horizontal, 14)
-                .frame(maxWidth: full ? .infinity : nil, minHeight: 44)
+                .frame(maxWidth: .infinity, minHeight: 44)
                 // The same capsules as the keyboard bar, so the editor has one bar style.
                 .background(.regularMaterial, in: Capsule())
                 .overlay(Capsule().strokeBorder(Color.lnBorder))
@@ -606,34 +615,106 @@ struct EditorView: View {
                     showMargin.toggle()
                 }
             }
-            poemItems
+            craftItems
             viewItems
         }
     }
 
+    /// Three equal buttons: Versions, Craft, View (and the Margin, when it holds lines).
     @ViewBuilder private var barItems: some View {
-        Group {
-            NavigationLink {
-                VersionsView(poem: poem)
+        NavigationLink {
+            VersionsView(poem: poem)
+        } label: {
+            Text("Versions").fixedSize().frame(maxWidth: .infinity)
+        }
+        .buttonStyle(BarButtonStyle())
+        .accessibilityLabel(versionCount == 1 ? "Versions, 1 saved" : "Versions, \(versionCount) saved")
+        .accessibilityIdentifier("openVersions")
+
+        if !poem.ghostLines.isEmpty && !typeSize.isAccessibilitySize {
+            Button {
+                withAnimation(Motion.quick) { showMargin.toggle() }
             } label: {
-                Label(versionCount == 0 ? "Versions" : (versionCount == 1 ? "1 version" : "\(versionCount) versions"),
-                      systemImage: "clock.arrow.circlepath")
+                Text("Margin \u{00B7} \(poem.ghostLines.count)").fixedSize().frame(maxWidth: .infinity)
             }
-            .buttonStyle(BarButtonStyle())
-            .accessibilityIdentifier("openVersions")
+            .buttonStyle(BarButtonStyle(selected: showMargin))
+            .accessibilityLabel("Margin, \(poem.ghostLines.count) \(poem.ghostLines.count == 1 ? "line" : "lines")")
+            .accessibilityAddTraits(showMargin ? .isSelected : [])
+        }
 
-            if !poem.ghostLines.isEmpty && !typeSize.isAccessibilitySize {
-                Button {
-                    withAnimation(.easeOut(duration: 0.2)) { showMargin.toggle() }
-                } label: {
-                    Label("Margin \u{00B7} \(poem.ghostLines.count) \(poem.ghostLines.count == 1 ? "line" : "lines")", systemImage: "text.badge.minus")
+        barMenu("Craft", icon: "slider.horizontal.3", id: "editorOptions") { craftItems }
+        barMenu("View", icon: "eye", id: "editorView") { viewItems }
+    }
+
+    /// The status line: the poem's notebook (tap to move it) and its counts.
+    private var statusLine: some View {
+        HStack(spacing: 0) {
+            if !(notebooks.isEmpty && poem.notebook == nil) {
+            Menu {
+                Picker("Notebook", selection: Binding(get: { poem.notebook?.id.uuidString ?? "" },
+                                                      set: { id in poem.notebook = notebooks.first { $0.id.uuidString == id } })) {
+                    Text("No notebook").tag("")
+                    ForEach(notebooks) { nb in Text(nb.name).tag(nb.id.uuidString) }
                 }
-                .buttonStyle(BarButtonStyle(selected: showMargin))
-                .accessibilityAddTraits(showMargin ? .isSelected : [])
+            } label: {
+                Text(poem.notebook?.name ?? "No notebook")
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(poem.notebook == nil ? Color.lnSecondary : Color.lnAccent)
+                    .lineLimit(1)
+                    .frame(minWidth: 44, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
+                    .padding(.vertical, -8)
             }
+            .accessibilityLabel("Notebook: \(poem.notebook?.name ?? "none")")
+            .accessibilityHint("Moves this poem to another notebook")
+            .accessibilityIdentifier("poemNotebook")
+            }
+            if !status.isEmpty {
+                Text((notebooks.isEmpty && poem.notebook == nil ? "" : " \u{00B7} ") + status)
+                    .font(.footnote)
+                    .foregroundStyle(Color.lnSecondary)
+                    .contentTransition(.opacity)
+            }
+        }
+    }
 
-            barMenu("View", icon: "eye", id: "editorView") { viewItems }
-            barMenu("Poem", icon: "slider.horizontal.3", id: "editorOptions") { poemItems }
+    /// Today's line, when the poem was started from it: another poet's words above the poem, kept apart from it.
+    private func epigraphView(_ e: Epigraphs.Epigraph) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                HangingText([e.text], style: .callout, italic: true)
+                Text(e.poet).font(.footnote).foregroundStyle(Color.lnSecondary)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("Epigraph: \(e.text), \(e.poet)")
+            .accessibilityIdentifier("epigraph")
+            Button("Hide") {
+                Epigraphs.set(nil, for: poem.id)
+                withAnimation(Motion.quick) { epigraph = nil }
+            }
+            .font(.footnote.weight(.medium))
+            .foregroundStyle(Color.lnAccent)
+            .buttonStyle(TextActionStyle())
+            .accessibilityLabel("Hide the epigraph")
+        }
+        .padding(.leading, gutterNumbers ? 35 : 25)
+        .padding(.trailing, 16)
+        .padding(.top, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.lnSurface)
+        .overlay(alignment: .top) { Rectangle().fill(Color.lnRule).frame(height: 1) }
+    }
+
+    /// Rhymes for the word at the cursor. A word with no stress (the, a, of) has no useful rhymes, so the
+    /// line's last word is looked up instead.
+    private func openWords(_ word: String, _ range: NSRange) {
+        if !Pronouncer.shared.hasStress(word),
+           let last = PoemEditing.lastWord(in: poem.body, at: range.location),
+           last.word.lowercased() != word.lowercased() {
+            wordRequest = WordRequest(word: last.word, range: last.range,
+                                      note: "\u{201C}\(word)\u{201D} has no stress, so these are for the line\u{2019}s last word.")
+        } else {
+            wordRequest = WordRequest(word: word, range: range)
         }
     }
 
@@ -657,6 +738,7 @@ struct EditorView: View {
         poem.ghostLines.append(result.line)
         discarded = nil
         showMargin = true
+        AccessibilityNotification.Announcement("Line set aside").post()
     }
 
     private var marginTitle: some View {
@@ -698,19 +780,9 @@ struct EditorView: View {
         AccessibilityNotification.Announcement("Line put back").post()
     }
 
-    private func keep() {
-        VersionKeeper.save(poem, in: context, force: true, kept: true)
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
-        keptNotice = true
-        AccessibilityNotification.Announcement("Version kept").post()
-        Task {
-            try? await Task.sleep(for: .seconds(3))
-            keptNotice = false
-        }
-    }
-
     /// Leaving the poem saves the current text as a version. Empty poems are tidied away by the Notebook.
     private func leave() {
+        leaving = true
         VersionKeeper.save(poem, in: context, force: true)
     }
 }
@@ -719,6 +791,8 @@ struct WordRequest: Identifiable {
     let id = UUID()
     let word: String
     let range: NSRange
+    /// Why a different word than the one at the cursor is shown, if it is.
+    var note: String? = nil
 }
 
 private struct FixLine: Identifiable {
@@ -760,7 +834,7 @@ struct FixSyllablesView: View {
                     Text("Counts are estimates. A correction applies to that word everywhere in your notebook.")
                 }
             }
-            .navigationTitle("Syllable counts")
+            .navigationTitle("Correct counts")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }

@@ -9,11 +9,8 @@ enum Theme {
 
     // Plum ink (chosen 2026-12-07): graphite neutrals, near-black buttons, and plum as the color of the poems.
 
-    /// The page. In light mode it can follow the time of day (dawn, day, dusk, night), in grays only.
-    static let ground = UIColor { t in
-        if t.userInterfaceStyle == .dark { return UIColor(hex: 0x0E0F11) }
-        return UIColor(hex: PaperTime.lightGround(at: Date()))
-    }
+    /// The page. (Build 1014 dropped the time-of-day grays: the four steps were too close to see.)
+    static let ground = dynamic(0xF6F6F6, 0x0E0F11)
     static let surface = dynamic(0xFFFFFF, 0x191A1D)
     static let groundDeep = dynamic(0xEBEBED, 0x08090B)
     static let text = dynamic(0x111214, 0xEDEDEF)
@@ -81,10 +78,10 @@ struct ChipStyle: ButtonStyle {
             .padding(.horizontal, 14)
             .frame(minHeight: 44)
             .foregroundStyle(selected ? Color.lnGround : Color.lnText)
-            .background(RoundedRectangle(cornerRadius: 8).fill(selected ? Color.lnText : Color.clear))
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(selected ? Color.lnText : Color.lnBorder, lineWidth: 1))
+            .background(RoundedRectangle(cornerRadius: Radius.control).fill(selected ? Color.lnText : Color.clear))
+            .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(selected ? Color.lnText : Color.lnBorder, lineWidth: 1))
             .opacity(configuration.isPressed ? 0.7 : 1)
-            .contentShape(RoundedRectangle(cornerRadius: 8))
+            .contentShape(RoundedRectangle(cornerRadius: Radius.control))
     }
 }
 
@@ -96,7 +93,7 @@ struct PrimaryButtonStyle: ButtonStyle {
             .frame(minHeight: 48)
             .frame(maxWidth: .infinity)
             .foregroundStyle(Color.lnOnAccent)
-            .background(RoundedRectangle(cornerRadius: 10).fill(Color.lnAccentFill))
+            .background(RoundedRectangle(cornerRadius: Radius.control).fill(Color.lnAccentFill))
             .opacity(configuration.isPressed ? 0.8 : 1)
     }
 }
@@ -139,28 +136,50 @@ enum NotebookCover: String, CaseIterable, Identifiable {
     }
 }
 
-/// The light-mode page steps through four grays across the day, if the writer leaves it on. Never a tint.
-enum PaperTime {
-    static var enabled: Bool { UserDefaults.standard.object(forKey: "paperFollowsDay") as? Bool ?? true }
+/// Corner radii from tokens.json: controls and buttons 10, cards 12, a sheet of paper 2.
+enum Radius {
+    static let control: CGFloat = 10
+    static let card: CGFloat = 12
+    static let page: CGFloat = 2
+}
 
-    enum Step: String { case dawn, day, dusk, night }
+/// Spacing from tokens.json: every screen's content sits 20 points from the edge.
+enum Spacing {
+    static let page: CGFloat = 20
+}
 
-    static func step(at date: Date, calendar: Calendar = .current) -> Step {
-        switch calendar.component(.hour, from: date) {
-        case 5..<9: return .dawn
-        case 9..<17: return .day
-        case 17..<20: return .dusk
-        default: return .night
-        }
+/// Motion from tokens.json. Under Reduce Motion, callers use a cross-fade instead.
+enum Motion {
+    static let standard = Animation.spring(response: 0.35, dampingFraction: 0.86)
+    static let quick = Animation.easeOut(duration: 0.2)
+}
+
+/// A section label: sentence case, footnote, semibold, secondary. Tracked capitals are kept for pressed pages.
+struct SectionTitle: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+    var body: some View {
+        Text(text)
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(Color.lnSecondary)
+            .accessibilityAddTraits(.isHeader)
     }
+}
 
-    static func lightGround(at date: Date) -> UInt32 {
-        guard enabled else { return 0xF6F6F6 }
-        switch step(at: date) {
-        case .dawn: return 0xF8F8F7
-        case .day: return 0xF6F6F6
-        case .dusk: return 0xF0F0F2
-        case .night: return 0xEBEBEE
+/// The one New poem button: a filled capsule that grows with the text size.
+struct NewPoemButton: View {
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            Text("New poem")
+                .font(.headline)
+                .foregroundStyle(Color.lnOnAccent)
+                .padding(.horizontal, 20)
+                .frame(minHeight: 46)
+                .background(Capsule().fill(Color.lnAccentFill))
+                .contentShape(Capsule())
         }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("newPoem")
     }
 }

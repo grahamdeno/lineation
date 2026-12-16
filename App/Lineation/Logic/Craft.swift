@@ -305,7 +305,7 @@ enum FormCheck {
             for (_, idx) in groups where idx.count > 1 {
                 let first = rhyme.letters[idx[0]]
                 for i in idx.dropFirst() where rhyme.letters[i] != first {
-                    out.append(Note(line: i + 1, text: "doesn't rhyme with line \(idx[0] + 1)"))
+                    out.append(Note(line: i + 1, text: "doesn\u{2019}t rhyme with line \(idx[0] + 1)"))
                 }
             }
         }

@@ -16,6 +16,26 @@ enum PoemEditing {
         (body as NSString).substring(with: lineRange(in: body, at: location))
     }
 
+    /// The last word (letters and apostrophes) on the line holding `location`, with its range in the body.
+    static func lastWord(in body: String, at location: Int) -> (word: String, range: NSRange)? {
+        let r = lineRange(in: body, at: location)
+        let ns = body as NSString
+        let line = ns.substring(with: r) as NSString
+        var end = line.length
+        func isWordChar(_ c: unichar) -> Bool {
+            guard let scalar = Unicode.Scalar(c) else { return false }
+            return CharacterSet.letters.contains(scalar) || c == 0x27 || c == 0x2019
+        }
+        while end > 0, !isWordChar(line.character(at: end - 1)) { end -= 1 }
+        var start = end
+        while start > 0, isWordChar(line.character(at: start - 1)) { start -= 1 }
+        // Trailing apostrophes aren't part of the word.
+        while end > start, [0x27, 0x2019].contains(line.character(at: end - 1)) { end -= 1 }
+        guard end > start else { return nil }
+        let range = NSRange(location: r.location + start, length: end - start)
+        return (ns.substring(with: range), range)
+    }
+
     /// Removes the line at `location` (and its line break) and returns it, or nil if that line is blank.
     static func cutLine(from body: String, at location: Int) -> (body: String, line: String)? {
         let ns = body as NSString

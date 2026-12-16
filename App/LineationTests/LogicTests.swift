@@ -403,16 +403,6 @@ final class CraftTests: XCTestCase {
         XCTAssertNotEqual(first?.alignment, .center)
     }
 
-    func testPaperStepsThroughTheDay() {
-        let cal = Calendar(identifier: .gregorian)
-        func at(_ h: Int) -> Date { cal.date(from: DateComponents(year: 2026, month: 12, day: 7, hour: h))! }
-        XCTAssertEqual(PaperTime.step(at: at(6), calendar: cal), .dawn)
-        XCTAssertEqual(PaperTime.step(at: at(12), calendar: cal), .day)
-        XCTAssertEqual(PaperTime.step(at: at(18), calendar: cal), .dusk)
-        XCTAssertEqual(PaperTime.step(at: at(23), calendar: cal), .night)
-        XCTAssertEqual(PaperTime.step(at: at(3), calendar: cal), .night)
-    }
-
     func testAnthologyTakesTheYearsPoemsInOrderWritten() {
         let cal = Calendar(identifier: .gregorian)
         func d(_ y: Int, _ m: Int) -> Date { cal.date(from: DateComponents(year: y, month: m, day: 1))! }
@@ -610,5 +600,53 @@ final class AppLockTests: XCTestCase {
         let r = run([.inactive, .active(t0)], from: LockState(locked: true), authenticating: true)
         XCTAssertTrue(r.state.locked)
         XCTAssertEqual(r.prompts, 0)
+    }
+
+    // MARK: Build 1014
+
+    func testLastWordOfTheLine() {
+        let body = "The harbor empties like a held breath,\nboats leaning"
+        let w = PoemEditing.lastWord(in: body, at: 2)
+        XCTAssertEqual(w?.word, "breath")
+        XCTAssertEqual(w.map { (body as NSString).substring(with: $0.range) }, "breath")
+        XCTAssertEqual(PoemEditing.lastWord(in: body, at: body.count)?.word, "leaning")
+        XCTAssertEqual(PoemEditing.lastWord(in: "the sea\u{2019}s", at: 0)?.word, "sea\u{2019}s")
+        XCTAssertNil(PoemEditing.lastWord(in: "...", at: 0))
+    }
+
+    func testEpigraphsAreKeptApartAndCanBeHidden() {
+        let defaults = UserDefaults(suiteName: "epigraph-test")!
+        defaults.removePersistentDomain(forName: "epigraph-test")
+        let id = UUID()
+        XCTAssertNil(Epigraphs.get(id, defaults: defaults))
+        Epigraphs.set(.init(text: "Under the wide and starry sky,", poet: "Robert Louis Stevenson"), for: id, defaults: defaults)
+        XCTAssertEqual(Epigraphs.get(id, defaults: defaults)?.poet, "Robert Louis Stevenson")
+        Epigraphs.set(nil, for: id, defaults: defaults)
+        XCTAssertNil(Epigraphs.get(id, defaults: defaults))
+    }
+
+    func testHangingTextIndentsWrappedRowsOnly() {
+        let s = HangingText.attributed([.init(text: "One long line"), .init(text: ""), .init(text: "Two", removed: true)],
+                                       style: .body)
+        let para = s.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle
+        XCTAssertEqual(para?.firstLineHeadIndent, 0)
+        XCTAssertGreaterThan(para?.headIndent ?? 0, 0)
+        XCTAssertEqual(s.string.components(separatedBy: "\n").count, 3)
+        let last = (s.string as NSString).length - 1
+        XCTAssertNotNil(s.attribute(.strikethroughStyle, at: last, effectiveRange: nil))
+    }
+
+    func testDraftsFilterIsGone() {
+        XCTAssertEqual(NotebookView.Filter.allCases.map(\.rawValue), ["All", "Pressed", "Margin lines"])
+    }
+
+    @MainActor
+    func testDefaultPoemSizeFitsTheExampleLine() {
+        // 393-point screen, gutters 30 and 38, text container padding 5 each side. Holds for this line; a longer
+        // ten-syllable line can still wrap, which is what "Fit my longest line" is for.
+        let width: CGFloat = 393 - 30 - 38 - 10
+        let font = Fonts.newsreader(PoemUITextView.defaultPoemSize)
+        let line = "The harbor empties like a held breath," as NSString
+        XCTAssertLessThan(line.size(withAttributes: [.font: font]).width, width)
     }
 }

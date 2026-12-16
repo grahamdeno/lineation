@@ -108,8 +108,7 @@ struct AnthologyView: View {
 
     private var contents: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("CONTENTS, IN THE ORDER YOU WROTE THEM")
-                .font(.caption.weight(.semibold)).tracking(1).foregroundStyle(Color.lnSecondary)
+            SectionTitle("Contents, in the order you wrote them")
                 .padding(.bottom, 6)
             ForEach(Array(all.enumerated()), id: \.offset) { i, e in
                 HStack {

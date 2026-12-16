@@ -6,7 +6,7 @@ struct VersionsView: View {
     @Bindable var poem: Poem
     @Environment(\.modelContext) private var context
     @State private var position: Double = -1
-    @State private var confirmRestore = false
+    @State private var toast: Toast?
     /// Lines put back from an earlier version during this visit, so the button can say it worked.
     @State private var putBack: Set<String> = []
     @State private var playing = false
@@ -41,14 +41,32 @@ struct VersionsView: View {
         }
         .background(Color.lnGround)
         .navigationTitle("Versions")
-        .confirmationDialog("Restore version \(index + 1)?", isPresented: $confirmRestore, titleVisibility: .visible) {
-            Button("Restore") {
-                VersionKeeper.restore(versions[index], into: poem, in: context)
-                position = -1
+        .overlay(alignment: .bottom) {
+            if let t = toast {
+                ToastView(toast: t) { withAnimation(Motion.quick) { toast = nil } }
+                    .padding(.bottom, 8)
+                    .transition(.opacity)
+                    .id(t.id)
             }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Your current text is saved as a version first, so nothing is lost.")
+        }
+        .animation(Motion.quick, value: toast?.id)
+    }
+
+    /// Restore needs no confirmation: the current text is saved as a version first, and Undo puts it back.
+    private func restore() {
+        let number = index + 1
+        let before = (title: poem.title, body: poem.body)
+        VersionKeeper.restore(versions[index], into: poem, in: context)
+        position = -1
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        toast = Toast(message: "Restored version \(number)", actionTitle: "Undo") {
+            poem.title = before.title
+            poem.body = before.body
+            // Saved after the restored version, so the list ends on what the writer now has.
+            let at = max(Date.now, (poem.latestVersion?.savedAt ?? .now).addingTimeInterval(1))
+            poem.updatedAt = at
+            VersionKeeper.save(poem, in: context, force: true, now: at)
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
         }
     }
 
@@ -93,10 +111,17 @@ struct VersionsView: View {
                 Text(v.savedAt.formatted(date: .abbreviated, time: .shortened))
                     .font(.footnote)
                     .foregroundStyle(Color.lnSecondary)
-                if v.kept {
-                    Text("Kept").font(.footnote.weight(.semibold)).foregroundStyle(Color.lnAccent)
-                }
                 Spacer()
+                // Keep is a word in the card's own header: plum when kept.
+                Button(v.kept ? "Kept" : "Keep") {
+                    v.kept.toggle()
+                    UINotificationFeedbackGenerator().notificationOccurred(.success)
+                }
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(v.kept ? Color.lnAccent : Color.lnSecondary)
+                .buttonStyle(TextActionStyle())
+                .accessibilityLabel(v.kept ? "Kept. Tap to stop keeping this version" : "Keep this version")
+                .accessibilityIdentifier("keepVersion")
             }
             if !v.title.isEmpty {
                 Text(v.title).font(.poem(.title3, weight: 500)).foregroundStyle(Color.lnText)
@@ -126,26 +151,18 @@ struct VersionsView: View {
         if op.text.isEmpty {
             Spacer().frame(height: 6)
         } else if op.kind == .removed {
-            Text(op.text)
-                .font(.poem(.body))
-                .strikethrough()
-                .foregroundStyle(Color.lnSecondary)
+            HangingText(lines: [.init(text: op.text, removed: true)])
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityLabel("Removed: \(op.text)")
         } else {
             let isNew = op.kind == .added
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
+            HStack(alignment: .top, spacing: 6) {
                 if isNew {
                     Text("+").font(.body.weight(.semibold)).foregroundStyle(Color.lnAccent)
+                        .padding(.top, 1)
                         .accessibilityHidden(true)
                 }
-                Text(op.text)
-                    .font(.poem(.body))
-                    .foregroundStyle(Color.lnInk)
-                    .padding(.horizontal, isNew ? 3 : 0)
-                    .background(isNew ? Color.lnHighlight : Color.clear)
+                HangingText(lines: [.init(text: op.text, added: isNew)])
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .accessibilityLabel(isNew ? "Added: \(op.text)" : op.text)
                 if !isLatest, putBack.contains(op.text) {
                     Text("Back in the poem")
                         .font(.footnote)
@@ -189,15 +206,10 @@ struct VersionsView: View {
                 .fixedSize()
                 .accessibilityIdentifier("playDrafts")
             }
-            // "Kept" is shown in the card's header; here it's a quiet way back, never a button that does nothing.
-            Button(versions[index].kept ? "Remove keep" : "Keep this version") {
-                versions[index].kept.toggle()
-                UINotificationFeedbackGenerator().notificationOccurred(.success)
-            }
-            .buttonStyle(ChipStyle(selected: false))
             if index < versions.count - 1 {
-                Button("Restore this version") { confirmRestore = true }
+                Button("Restore this version") { restore() }
                     .buttonStyle(ChipStyle(selected: false))
+                    .accessibilityIdentifier("restoreVersion")
             }
         }
     }

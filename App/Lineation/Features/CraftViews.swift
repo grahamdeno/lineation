@@ -4,29 +4,71 @@ import UIKit
 
 // MARK: - Word strip
 
-/// Rhymes, near rhymes and sound-alikes for a word. Tapping one puts it in the poem.
+/// Rhymes, near rhymes and sound-alikes for a word. Tapping one offers Replace and Copy; nothing in the poem
+/// changes until the writer chooses Replace.
 struct WordsView: View {
     let word: String
+    var note: String? = nil
     let onPick: (String) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var kind = 0
     @State private var results: [[String]] = [[], [], []]
     @State private var loading = true
     @State private var unstressed = false
+    @State private var picked: String?
+    @State private var copied = 0
 
     private let kinds = ["Rhymes", "Near rhymes", "Sound-alikes"]
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 12) {
-                Picker("Kind", selection: $kind) {
-                    ForEach(0..<3) { i in Text(kinds[i]).tag(i) }
+            VStack(alignment: .leading, spacing: 12) {
+                if let note {
+                    Text(note)
+                        .font(.footnote)
+                        .foregroundStyle(Color.lnSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, Spacing.page)
                 }
-                .pickerStyle(.segmented)
-                .padding(.horizontal, 20)
+                FlowLayout(spacing: 8) {
+                    ForEach(0..<3, id: \.self) { i in
+                        Button(kinds[i]) { kind = i; picked = nil }
+                            .buttonStyle(ChipStyle(selected: kind == i))
+                            .accessibilityAddTraits(kind == i ? .isSelected : [])
+                    }
+                }
+                .padding(.horizontal, Spacing.page)
+
+                if let p = picked {
+                    FlowLayout(spacing: 16) {
+                        Text(p).font(.poem(.title3, weight: 500)).foregroundStyle(Color.lnText)
+                        Button("Replace \u{201C}\(word)\u{201D}") {
+                            onPick(matchCase(p))
+                            dismiss()
+                        }
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.lnAccent)
+                        .buttonStyle(TextActionStyle())
+                        .accessibilityIdentifier("replaceWord")
+                        Button(copied > 0 ? "Copied" : "Copy") {
+                            // Stays on this iPhone: never sent to other devices through Universal Clipboard.
+                            UIPasteboard.general.setItems([["public.utf8-plain-text": matchCase(p)]], options: [.localOnly: true])
+                            copied += 1
+                        }
+                        .font(.subheadline)
+                        .foregroundStyle(Color.lnSecondary)
+                        .buttonStyle(TextActionStyle())
+                        .sensoryFeedback(.success, trigger: copied)
+                    }
+                    .padding(.horizontal, Spacing.page)
+                    .padding(.vertical, 4)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.lnHighlight)
+                    .accessibilityElement(children: .contain)
+                }
 
                 if loading {
-                    ProgressView().frame(maxHeight: .infinity)
+                    ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if results[kind].isEmpty {
                     Text(unstressed && kind < 2
                          ? "\u{201C}\(word)\u{201D} has no stressed syllable, so its rhymes aren’t useful. Try a word that carries a beat."
@@ -34,20 +76,18 @@ struct WordsView: View {
                         .multilineTextAlignment(.center)
                         .foregroundStyle(Color.lnSecondary)
                         .padding(.horizontal, 28)
-                        .frame(maxHeight: .infinity)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     ScrollView {
                         FlowLayout(spacing: 8) {
                             ForEach(results[kind], id: \.self) { w in
-                                Button(w) {
-                                    onPick(matchCase(w))
-                                    dismiss()
-                                }
-                                .buttonStyle(ChipStyle(selected: false))
-                                .font(.poem(.body))
+                                Button(w) { picked = w; copied = 0 }
+                                    .buttonStyle(ChipStyle(selected: picked == w))
+                                    .font(.poem(.body))
+                                    .accessibilityHint("Offers Replace and Copy")
                             }
                         }
-                        .padding(.horizontal, 20)
+                        .padding(.horizontal, Spacing.page)
                     }
                 }
             }
@@ -267,7 +307,7 @@ struct FormGuideView: View {
                 .listRowBackground(Color.lnSurface)
 
                 if !notes.isEmpty {
-                    Section(header: SectionLabel("To look at")) {
+                    Section(header: SectionLabel("Where it differs")) {
                         ForEach(Array(notes.enumerated()), id: \.offset) { _, n in
                             Text("Line \(n.line): \(n.text)").font(.subheadline)
                         }

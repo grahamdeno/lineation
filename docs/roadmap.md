@@ -58,6 +58,7 @@ Newest first. Refined decisions only, never Graham's own words. The full history
 
 | Date | Decision | Why |
 |---|---|---|
+| 2026-12-16 | Second fresh-eyes review (docs/audit/fable-design-review-2.md): its top 10 approved for 1.0 as epic 6g, build 1014, Opus deciding each open call (listed in 6g). The rest of the review is mocked up next, item by item | Graham's go to implement everything and take it to TestFlight |
 | 2026-12-14 | Face ID lock (6f) added to 1.0 for build 1013, with the gutter gestures switched on (the design that passed the diagnosis) | Graham approved the story as read back |
 | 2026-12-12 | Build 1011 without the card-to-poem zoom (I9) and with gutter gestures off by default; both to a later round | Both kept taps in the poem from focusing it in UI tests; Graham agreed to drop the zoom 2026-12-12 13:29 |
 | 2026-12-12 | App icon: Hanging line (option A), with dark and tinted versions, in build 1010 | Graham picked A of three Plum ink options |
@@ -302,6 +303,48 @@ As a writer, I want Lineation to lock behind Face ID, so that nobody who picks u
 - **Requirement:** iOS asks permission only when the lock is turned on, with "Lineation uses Face ID to keep your
   poems private." (NSFaceIDUsageDescription).
 - **Steps:** Opus builds (2026-12-14), Fable reviews in full (permissions and app start), Graham checks on his phone.
+
+### 6g. Epic: Award review, round two: the top 10 (1.0, approved 2026-12-16)
+Goal: the writing page explains itself and looks better than paper; common journeys take fewer taps.
+Source: docs/audit/fable-design-review-2.md, section 8; mockups in the Design canvas "Lineation: top 10 design changes".
+- **Line width (items 25, 26):** gutters 30 and 38 points; default poem size 19 points; View, Size gains "Fit my
+  longest line". At accessibility sizes the gutters are off by default and the status line gives the cursor's line
+  and its estimated syllables.
+- **Writing page (27 to 29, 32, 33):** "Add a title" in place of a big Title; no instruction line; "Saved" removed
+  (a one-time toast says an earlier version was saved, with See); one note at a time; the form bar reads "Sonnet ·
+  6 of 14"; bottom bar Versions, Craft, View (plus Margin); the notebook is a tappable name in the status line;
+  Keep this version lives in Versions; help leaves the editor.
+- **Set aside (31, 34):** keyboard bar Set aside, Rhymes, More, Done; Stanza break and Undo move into More; a
+  "Margin · n" item when the Margin is closed; the line lifts and drifts toward the Margin.
+- **Press (46, 47, 50, 52):** no handle and no instruction paragraph; "Hold the page to press it" until the first
+  press; a larger page; swipe the page to change paper, with its name and dots; swatches right under the page; a
+  0.4-second rest before Share; a one-line too-long warning.
+- **Hanging indent everywhere (section 4):** one poem-lines component in Versions, cards, the hold preview and the
+  Margin; cards show the first line only, two rows at most.
+- **All poems (5, 6, 8, 9, 11, 16):** a visible search field beside New poem (it also finds margin lines); Drafts
+  removed; top-card actions are words; cards line up at 20 points; one New poem component.
+- **Rhymes and Today's line (35, 39):** tapping a word offers Replace and Copy; chips replace the segmented control;
+  a word with no stress looks up the line's last word; Today's line becomes an epigraph above the new poem with Hide,
+  never in the Margin or a pressed page.
+- **Design system (section 4):** tokens reconciled with the code (title 28, body 17, poem 19, weights, covers);
+  radius 10 for controls and buttons, 2 for the page; spacing.page 20; sentence-case section labels; motion tokens.
+- **Fewer taps (section 6):** Restore without a confirmation, with Undo; Keep in the version card's header; Move to
+  as a submenu; Copy text; swipe right to Read; Share on a pressed page in the gallery; a Home Screen quick action
+  "New poem".
+- **Settings and welcome (1, 2, 54 to 56):** Settings in groups (Your poems, The page, Privacy, Papers and typefaces,
+  Syllable counts, About); The Year in Lines and Wastebasket move to the Notebooks menu; "Paper follows the time of
+  day" and its effect removed; one-sentence footers; the welcome's four points become one line; the sample page
+  shows today's date; the name holds at 44 points at accessibility sizes.
+**Open calls, decided by Opus:** 19 points plus Fit my longest line (both); "Poem" renamed "Craft"; "Saved" dropped;
+Stanza break moved into More; the handle removed (VoiceOver keeps a named Press action); cards show the first line
+only; Drafts removed; the epigraph never appears on pressed pages; filled buttons stay near-black by day (the Plum
+ink palette Graham chose 2026-12-07; the reviewer's plum-in-both suggestion is left for Graham); the widget and Lock
+Screen control stay deferred (bundle ID decision), so 1.0 gets the Home Screen quick action only; the time-of-day
+paper is removed.
+**Not in this build:** the welcome-to-editor page transition (item 4), the line returning visibly on Put back,
+whole-card taps on top cards, reopening the last poem within five minutes, and the remaining review items, which are
+mocked up next.
+**Steps:** Opus builds (2026-12-16), Fable reviews the diff, test build 1014, Graham checks on his phone.
 
 ### 7. Epic: Practice and play (1.2)
 **Goal:** reasons to start a poem and to come back.
