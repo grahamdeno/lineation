@@ -235,7 +235,7 @@ final class AuditUITests: XCTestCase {
             check(false, "J9 Papers and typefaces is in Settings")
         }
 
-        app.swipeDown()
+        if app.buttons["exportPage"].exists && !app.buttons["exportPage"].isHittable { app.swipeDown() }
         if app.buttons["exportPage"].waitForExistence(timeout: 3) {
             app.buttons["exportPage"].tap()
             if app.buttons["exportAll"].waitForExistence(timeout: 3) {

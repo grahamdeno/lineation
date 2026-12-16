@@ -394,9 +394,11 @@ struct PressView: View {
         return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 5), spacing: 10) {
             ForEach(shown) { s in swatch(s) }
             if shown.count < all.count {
-                Button { withAnimation(Motion.quick) { morePapers = true } } label: {
+                Button { withAnimation(reduceMotion ? nil : Motion.quick) { morePapers = true } } label: {
                     Text("More")
                         .font(.footnote.weight(.medium))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.5)
                         .foregroundStyle(Color.lnText)
                         .frame(maxWidth: .infinity, minHeight: 56)
                         .aspectRatio(1, contentMode: .fit)
@@ -415,7 +417,7 @@ struct PressView: View {
             ZStack(alignment: .topTrailing) {
                 RoundedRectangle(cornerRadius: Radius.control).fill(Color(uiColor: s.ground))
                 Text("Aa")
-                    .font(.custom(pressFont.font(24).fontName, size: 24))
+                    .font(.custom(pressFont.font(24).fontName, fixedSize: 24))
                     .foregroundStyle(Color(uiColor: s.ink))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 if s.needsUnlock && !unlock.isUnlocked {

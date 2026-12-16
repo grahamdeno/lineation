@@ -19,6 +19,7 @@ struct WordsView: View {
     @State private var copied = 0
 
     private let kinds = ["Rhymes", "Near rhymes", "Sound-alikes"]
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private func actions(for p: String) -> some View {
         FlowLayout(spacing: 20) {
@@ -78,7 +79,7 @@ struct WordsView: View {
                         LazyVStack(alignment: .leading, spacing: 0) {
                             ForEach(results[kind], id: \.self) { w in
                                 VStack(alignment: .leading, spacing: 6) {
-                                    Button { withAnimation(Motion.quick) { picked = picked == w ? nil : w; copied = 0 } } label: {
+                                    Button { withAnimation(reduceMotion ? nil : Motion.quick) { picked = picked == w ? nil : w; copied = 0 } } label: {
                                         Text(w)
                                             .font(.poem(.body))
                                             .foregroundStyle(Color.lnText)

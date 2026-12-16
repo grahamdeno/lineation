@@ -491,6 +491,7 @@ final class PoemUITextView: UITextView {
 
     /// At the accessibility text sizes the gutters hide, so the line being written gets a light band instead,
     /// matching "Line n · about N syllables (estimate)" under the title.
+    private var bandShown = false
     private lazy var currentLineBand: UIView = {
         let v = UIView()
         v.backgroundColor = Theme.highlight
@@ -504,13 +505,15 @@ final class PoemUITextView: UITextView {
     func updateCurrentLineBand() {
         let show = traitCollection.preferredContentSizeCategory.isAccessibilityCategory && isFirstResponder
             && selectedRange.length == 0 && !PoemText.isBlank(text)
-        guard show else { currentLineBand.isHidden = true; return }
+        guard show else {
+            if bandShown { currentLineBand.isHidden = true; bandShown = false }
+            return
+        }
         let r = PoemEditing.lineRange(in: text, at: selectedRange.location)
         layoutManager.ensureLayout(for: textContainer)
         var rect: CGRect
         if r.length == 0 {
             rect = caretRect(for: selectedTextRange?.start ?? beginningOfDocument)
-            rect.origin.y -= 2
         } else {
             let glyphs = layoutManager.glyphRange(forCharacterRange: r, actualCharacterRange: nil)
             rect = layoutManager.boundingRect(forGlyphRange: glyphs, in: textContainer)
@@ -522,7 +525,8 @@ final class PoemUITextView: UITextView {
         rect.size.height += 4
         currentLineBand.frame = rect
         currentLineBand.isHidden = false
-        sendSubviewToBack(currentLineBand)
+        bandShown = true
+        if subviews.first !== currentLineBand { sendSubviewToBack(currentLineBand) }
     }
 
     /// A line put back from the Margin arrives: a band of highlight drifts up into its place and fades.
@@ -852,7 +856,7 @@ final class PoemUITextView: UITextView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        if !currentLineBand.isHidden || isFirstResponder { updateCurrentLineBand() }
+        if isFirstResponder || bandShown { updateCurrentLineBand() }
         let size = CGSize(width: bounds.width, height: max(contentSize.height, bounds.height))
         if size != lastGutterSize {
             // "Fit my longest line" depends on the width, so it's measured again when the width changes.

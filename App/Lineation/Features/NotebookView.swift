@@ -350,23 +350,22 @@ struct NotebookView: View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass").foregroundStyle(Color.lnSecondary).accessibilityHidden(true)
             // The prompt says what it finds, on two rows if it needs them (a field's own prompt can't wrap).
-            TextField("Search", text: $search, prompt: Text(""))
-                .overlay(alignment: .leading) {
-                    if search.isEmpty {
-                        Text("Search poems and margins")
-                            .font(.subheadline)
-                            .foregroundStyle(Color.lnSecondary)
-                            .lineLimit(2)
-                            .minimumScaleFactor(0.85)
-                            .allowsHitTesting(false)
-                            .accessibilityHidden(true)
-                    }
+            ZStack(alignment: .leading) {
+                if search.isEmpty {
+                    Text("Search poems and margins")
+                        .font(.subheadline)
+                        .foregroundStyle(Color.lnSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
                 }
+                TextField("Search", text: $search, prompt: Text(""))
                 .focused($searchFocused)
                 .submitLabel(.search)
                 .autocorrectionDisabled()
                 .accessibilityIdentifier("searchPoems")
                 .accessibilityHint("Searches your poems and margin lines")
+            }
             if !search.isEmpty {
                 Button { search = ""; searchFocused = false } label: {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(Color.lnSecondary)
@@ -377,6 +376,7 @@ struct NotebookView: View {
         }
         .padding(.leading, 14)
         .padding(.trailing, search.isEmpty ? 14 : 0)
+        .padding(.vertical, 6)
         .frame(minHeight: 46)
         .background(Capsule().fill(Color.lnSurface))
         .overlay(Capsule().strokeBorder(Color.lnRule))
@@ -726,7 +726,9 @@ struct NotebookView: View {
     private func coverHeader(_ nb: Notebook) -> some View {
         let cover = NotebookCover.named(nb.coverName)
         return Section {
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
+            let titleLayout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                                                           : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
+            titleLayout {
                 Text(nb.name)
                     .font(.poem(.largeTitle, weight: 500))
                     .foregroundStyle(Color.lnText)
@@ -1033,7 +1035,7 @@ struct PoemCard: View {
         .background(RoundedRectangle(cornerRadius: 12).fill(Color.lnSurface))
         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.lnRule))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel([poem.displayTitle, meta].joined(separator: ", "))
+        .accessibilityLabel([poem.displayTitle, "first written " + poem.firstWritten.formatted(date: .abbreviated, time: .omitted)].joined(separator: ", "))
     }
 
     private var fullCard: some View {

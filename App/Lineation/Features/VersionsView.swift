@@ -13,6 +13,7 @@ struct VersionsView: View {
     @State private var playing = false
     /// Paused mid-play: a tap on the card goes on from here.
     @State private var paused = false
+    @State private var playTask: Task<Void, Never>?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var versions: [PoemVersion] { poem.sortedVersions }
@@ -37,13 +38,10 @@ struct VersionsView: View {
                     timeline
                     card(for: index)
                         .animation(reduceMotion ? nil : Motion.standard, value: index)
-                        // While the drafts play, a tap on the card pauses.
                         // While the drafts play, a tap on the card pauses; another goes on.
-                        .onTapGesture {
-                            if playing { playing = false; paused = true } else if paused { playDrafts(from: index) }
-                        }
-                        .accessibilityAction(named: playing ? "Pause" : "Play on") {
-                            if playing { playing = false; paused = true } else if paused { playDrafts(from: index) }
+                        .onTapGesture { togglePause() }
+                        .accessibilityAction(named: playing ? "Pause" : paused ? "Play on" : "Play the drafts") {
+                            if playing || paused { togglePause() } else { playDrafts() }
                         }
                     if playing || paused {
                         Text(playing ? "A light tap at each version. Tap the card to pause." : "Tap the card to go on.")
@@ -55,6 +53,7 @@ struct VersionsView: View {
             }
             .padding(20)
         }
+        .onDisappear { stopPlaying() }
         .background(Color.lnGround)
         .navigationTitle("Versions")
         .overlay(alignment: .bottom) {
@@ -73,6 +72,7 @@ struct VersionsView: View {
     private func restore() {
         let number = index + 1
         let before = (title: poem.title, body: poem.body)
+        stopPlaying()
         VersionKeeper.restore(versions[index], into: poem, in: context)
         position = -1
         UINotificationFeedbackGenerator().notificationOccurred(.success)
@@ -90,7 +90,7 @@ struct VersionsView: View {
     private var timeline: some View {
         VStack(alignment: .leading, spacing: 4) {
             if versions.count > 1 {
-                Slider(value: Binding(get: { Double(index) }, set: { position = $0 }),
+                Slider(value: Binding(get: { Double(index) }, set: { paused = false; position = $0 }),
                        in: 0...Double(versions.count - 1), step: 1) {
                     Text("Version")
                 } minimumValueLabel: {
@@ -202,26 +202,41 @@ struct VersionsView: View {
     /// Steps from the first version to now, one a second. With Reduce Motion the versions change without a fade.
     private func playDrafts(from start: Int = 0) {
         guard versions.count > 1 else { return }
+        playTask?.cancel()
         playing = true
         paused = false
-        Task {
+        playTask = Task { @MainActor in
             for i in start..<versions.count {
-                guard playing else { break }
+                if Task.isCancelled { return }
                 withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.45)) { position = Double(i) }
                 // A light tick at each version.
                 UIImpactFeedbackGenerator(style: .light).impactOccurred(intensity: 0.6)
                 try? await Task.sleep(for: .seconds(1.4))
             }
-            // Finished (not paused): back to now.
-            if playing { playing = false; position = -1 }
+            if Task.isCancelled { return }
+            playing = false
+            position = -1
         }
+    }
+
+    /// Pause where it is, or go on from the next version.
+    private func togglePause() {
+        if playing {
+            playTask?.cancel(); playing = false; paused = true
+        } else if paused {
+            playDrafts(from: min(index + 1, versions.count - 1))
+        }
+    }
+
+    private func stopPlaying() {
+        playTask?.cancel(); playing = false; paused = false
     }
 
     private var actions: some View {
         FlowLayout(spacing: 10) {
             if versions.count > 1 {
                 Button(playing || paused ? "Stop" : "Play the drafts") {
-                    if playing || paused { playing = false; paused = false; position = -1 } else { playDrafts() }
+                    if playing || paused { stopPlaying(); position = -1 } else { playDrafts() }
                 }
                 .buttonStyle(PrimaryButtonStyle())
                 .fixedSize()
@@ -248,6 +263,15 @@ struct CompareView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var toast: Toast?
+    /// Stanzas the writer chose to keep as they are now.
+    @State private var keptNow: Set<Int> = []
+
+    private func keepNow(_ i: Int) {
+        keptNow.insert(i)
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        let open = pairs.indices.filter { pairs[$0].then != pairs[$0].now && !keptNow.contains($0) }
+        if open.isEmpty { dismiss() }
+    }
 
     /// "Version 2": the older version's place in the poem's history.
     private var versionLabel: String {
@@ -270,9 +294,11 @@ struct CompareView: View {
                             let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 10))
                                                                       : AnyLayout(HStackLayout(alignment: .top, spacing: 10))
                             layout {
+                                let decided = pair.then == pair.now || keptNow.contains(i)
                                 side(versionLabel, pair.then, current: false,
-                                     action: pair.then == pair.now ? nil : { use(pair.then, at: i) })
-                                side("Now", pair.now, current: true, action: pair.then == pair.now ? nil : { dismiss() })
+                                     action: decided ? nil : { use(pair.then, at: i) })
+                                // Keep now: this stanza stays; when every stanza is settled, Compare closes.
+                                side("Now", pair.now, current: true, action: decided ? nil : { keepNow(i) })
                             }
                         }
                     }
@@ -307,7 +333,6 @@ struct CompareView: View {
             if let action, !lines.isEmpty {
                 Button(current ? "Keep now" : "Use this", action: action)
                     .buttonStyle(ChipStyle(selected: false))
-                    .foregroundStyle(current ? Color.lnText : Color.lnAccent)
                     .frame(maxWidth: .infinity)
                     .accessibilityLabel(current ? "Keep the stanza as it is now" : "Use this stanza from \(versionLabel)")
                     .accessibilityHint(current ? "Closes Compare without changing the poem" : "Replaces the poem's stanza in the same place")

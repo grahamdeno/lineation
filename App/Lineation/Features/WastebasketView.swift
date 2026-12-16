@@ -14,7 +14,7 @@ struct WastebasketView: View {
     var body: some View {
         List {
             Section {
-                Text("Deleted poems wait here for 30 days, with every version.")
+                Text("Deleted poems and notebooks wait here for 30 days, with every version.")
                     .font(.subheadline)
                     .foregroundStyle(Color.lnSecondary)
                     .listRowBackground(Color.clear)

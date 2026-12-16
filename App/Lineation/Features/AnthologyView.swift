@@ -3,6 +3,7 @@ import SwiftUI
 
 /// The year's poems as a small private book: a cover, counts, contents, and a PDF to keep. Free, like export.
 struct AnthologyView: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     var inSheet = true
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var unlock: UnlockStore
@@ -20,9 +21,6 @@ struct AnthologyView: View {
         Anthology.entries(poems.map { (title: $0.title, body: $0.body, firstWritten: $0.firstWritten, isExample: $0.isExample) }, year: year)
     }
     private var chosen: [Anthology.Entry] { all.enumerated().filter { !left.contains($0.offset) }.map(\.element) }
-    private var notebookCount: Int {
-        Set(poems.filter { Calendar.current.component(.year, from: $0.firstWritten) == year }.compactMap { $0.notebook?.id }).count
-    }
     private var style: PressStyle {
         let s = PressStyle(rawValue: styleRaw) ?? .plain
         return s.needsUnlock && !unlock.isUnlocked ? .plain : s
@@ -42,7 +40,7 @@ struct AnthologyView: View {
         ScrollView {
             VStack(spacing: 18) {
                 cover
-                if !all.isEmpty {
+                if !chosen.isEmpty {
                     Text("Tap the cover to page through")
                         .font(.footnote)
                         .foregroundStyle(Color.lnSecondary)
@@ -54,13 +52,15 @@ struct AnthologyView: View {
                         .multilineTextAlignment(.center)
                 } else {
                     contents
+                    // At the largest sizes the two buttons stack in the page instead of covering it.
+                    if typeSize.isAccessibilitySize { bottomButtons }
                 }
             }
             .padding(20)
         }
         // Two buttons of one size and shape, always in reach at the bottom.
         .safeAreaInset(edge: .bottom) {
-            if !all.isEmpty {
+            if !all.isEmpty && !typeSize.isAccessibilitySize {
                 bottomButtons
                     .padding(.horizontal, Spacing.page)
                     .padding(.vertical, 10)
@@ -78,7 +78,8 @@ struct AnthologyView: View {
     }
 
     private var bottomButtons: some View {
-        HStack(spacing: 12) {
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
+        return layout {
             Button { choosing.toggle() } label: {
                 Text(choosing ? "Done choosing" : "Choose poems")
                     .font(.headline)
@@ -98,17 +99,19 @@ struct AnthologyView: View {
     private var cover: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("The Year in Lines").font(.poem(.title, weight: 400)).foregroundStyle(.white)
+                .minimumScaleFactor(0.6)
                 .fixedSize(horizontal: false, vertical: true)
             Text(String(year)).font(.poem(.subheadline)).foregroundStyle(Color.white.opacity(0.8))
             if !writerName.trimmingCharacters(in: .whitespaces).isEmpty {
                 Text("poems by \(writerName)").font(.poem(.subheadline, italic: true)).foregroundStyle(Color.white.opacity(0.8))
             }
-            Spacer(minLength: 0)
         }
         .padding(.top, 40)
         .padding(.leading, 30)
         .padding(.trailing, 20)
-        .frame(width: 220, height: 300, alignment: .topLeading)
+        .padding(.bottom, 20)
+        .frame(width: 220, alignment: .topLeading)
+        .frame(minHeight: 300, alignment: .topLeading)
         // The spine.
         .overlay(alignment: .leading) { Rectangle().fill(Color.black.opacity(0.2)).frame(width: 10) }
         .clipShape(RoundedRectangle(cornerRadius: Radius.page))
@@ -122,13 +125,6 @@ struct AnthologyView: View {
         .accessibilityIdentifier("anthologyCover")
     }
 
-    private func stat(_ n: String, _ label: String) -> some View {
-        VStack(spacing: 2) {
-            Text(n).font(.poem(.title2, weight: 500)).foregroundStyle(Color.lnText)
-            Text(label).font(.caption).foregroundStyle(Color.lnSecondary)
-        }
-        .accessibilityElement(children: .combine)
-    }
 
     private var contents: some View {
         VStack(alignment: .leading, spacing: 0) {
