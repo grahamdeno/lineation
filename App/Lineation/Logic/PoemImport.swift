@@ -48,4 +48,21 @@ enum PoemImport {
         }
         return ("", clean)
     }
+
+    /// Reads chosen text files: each becomes a poem named after its file. Files over 1 MB, unreadable or empty are
+    /// skipped and counted.
+    static func read(_ urls: [URL]) -> (poems: [(title: String, body: String)], skipped: Int) {
+        var found: [(title: String, body: String)] = []
+        var skipped = 0
+        for url in urls {
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+            guard size <= 1_000_000, let data = try? Data(contentsOf: url), data.count <= 1_000_000,
+                  let text = decode(data) else { skipped += 1; continue }
+            let p = poem(fileName: url.lastPathComponent, text: text)
+            if p.body.isEmpty { skipped += 1 } else { found.append(p) }
+        }
+        return (found, skipped)
+    }
 }

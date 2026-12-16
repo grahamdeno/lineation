@@ -58,6 +58,7 @@ Newest first. Refined decisions only, never Graham's own words. The full history
 
 | Date | Decision | Why |
 |---|---|---|
+| 2026-12-16 | Gaps from both mockup canvases and the review's journeys and borrowed ideas, epic 6i, build 1016; the widget extension and its bundle ID com.grahamdeno.lineation.widgets approved for a Home Screen "Today's line" widget and a "New poem" control | Graham pointed out approved items were missing and approved the widgets |
 | 2026-12-16 | The rest of the second review (canvas "Lineation: the rest of the review", pages 11 to 20) approved for 1.0 as epic 6h, build 1015, including the three rule changes: plum filled buttons in both modes, system share and search symbols beside words, and writing one new line from the lock page | Graham's go to build all the latest mockup enhancements and take them to TestFlight |
 | 2026-12-16 | Second fresh-eyes review (docs/audit/fable-design-review-2.md): its top 10 approved for 1.0 as epic 6g, build 1014, Opus deciding each open call (listed in 6g). The rest of the review is mocked up next, item by item | Graham's go to implement everything and take it to TestFlight |
 | 2026-12-14 | Face ID lock (6f) added to 1.0 for build 1013, with the gutter gestures switched on (the design that passed the diagnosis) | Graham approved the story as read back |
@@ -374,6 +375,26 @@ Source: docs/audit/fable-design-review-2.md outside its top 10; mockups in the c
   notification.
 - **Rules changed:** filled buttons are plum in both modes (CLAUDE.md and the design system updated).
 **Steps:** Opus builds (2026-12-16), Fable reviews the diff, test build 1015, Graham checks on his phone.
+
+### 6i. Epic: Award review, round two: the gaps (1.0, approved 2026-12-16)
+Items approved in the two canvases or in the review's journeys and borrowed ideas that builds 1014 and 1015 missed.
+- Rhymes underlines its word in the poem, and at half height follows the cursor (the poem stays usable).
+- Put back shows the line arriving in its place.
+- Top cards are whole targets for their main action.
+- Reopening within five minutes of leaving mid-poem returns to that poem.
+- At the largest sizes the poem is set small enough that no word breaks across rows.
+- Dragging a line by its number: the lines part where it will land.
+- The Move dialog is gone (Move to is in the hold menu); the shelf has a New poem to drag onto a notebook.
+- How it works has 16 entries.
+- **Widget (new target LineationWidgets, bundle ID com.grahamdeno.lineation.widgets):** a Home Screen and Lock Screen
+  "Today's line" widget (tap starts a poem with it as the epigraph) and a "New poem" control for the Lock Screen,
+  Control Center and the Action button. Only bundled lines; no poems are shared with the extension; no App Group.
+- Drag a margin line from the Margin into an exact place in the poem; the editor's bottom bar steps aside while
+  scrolling down; Craft has "All craft marks"; Return three times at the end offers a new poem; "Add poems from
+  files" in the Notebooks menu adds to the open notebook.
+- The privacy guard now also scans App/Shared and App/LineationWidgets.
+**Not in this build:** matching the card-to-poem animation exactly (needs a phone); App Store text (Stage 6).
+**Steps:** Opus builds (2026-12-16), Fable reviews in full (new target, signing, privacy guard), test build 1016.
 
 ### 7. Epic: Practice and play (1.2)
 **Goal:** reasons to start a poem and to come back.

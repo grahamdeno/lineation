@@ -96,7 +96,9 @@ struct WordsView: View {
             .navigationTitle(word)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
-            .task { await load() }
+            // A new word (the sheet follows the cursor) loads its own rhymes.
+            .task(id: word) { await load() }
+            .onChange(of: word) { picked = nil; kind = 0 }
         }
     }
 
@@ -106,6 +108,7 @@ struct WordsView: View {
     }
 
     private func load() async {
+        loading = true
         let w = word
         let (raw, stressed) = await Task.detached(priority: .userInitiated) { () -> ([[String]], Bool) in
             let p = Pronouncer.shared

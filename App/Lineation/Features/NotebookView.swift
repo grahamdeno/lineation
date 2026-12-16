@@ -1,5 +1,6 @@
 import SwiftData
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct NotebookView: View {
     enum StartAction: Equatable { case newPoem, example }
@@ -15,7 +16,6 @@ struct NotebookView: View {
     @Query(filter: #Predicate<Notebook> { $0.deletedAt == nil }, sort: \Notebook.createdAt) private var notebooks: [Notebook]
     /// The notebook being shown; empty means All poems.
     @AppStorage("currentNotebook") private var currentID = ""
-    @State private var moving: Poem?
     @State private var filter: Filter = .all
     @State private var search = ""
     @State private var path: [Poem] = []
@@ -23,6 +23,9 @@ struct NotebookView: View {
     @State private var toast: Toast?
     @State private var showAnthology = false
     @State private var showWastebasket = false
+    @State private var importingFiles = false
+    @State private var pendingImport: [(title: String, body: String)] = []
+    @State private var importDate = Date.now
     @FocusState private var searchFocused: Bool
     @Environment(\.dynamicTypeSize) private var typeSize
     @AppStorage("morningLinesOn") private var morningLinesOn = true
@@ -136,19 +139,6 @@ struct NotebookView: View {
 
     private func dialogs(_ content: some View) -> some View {
         content
-            .confirmationDialog("Move \u{201C}\(moving?.displayTitle ?? "")\u{201D} to", isPresented: Binding(get: { moving != nil }, set: { if !$0 { moving = nil } }), titleVisibility: .visible) {
-                ForEach(notebooks) { nb in
-                    Button(nb.name) { moving?.notebook = nb; moving = nil }
-                }
-                Button("No notebook") { moving?.notebook = nil; moving = nil }
-                Button("New notebook\u{2026}") {
-                    let m = moving
-                    moving = nil
-                    // Let the dialog finish closing before the sheet opens.
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { createNotebook(moving: m) }
-                }
-                Button("Cancel", role: .cancel) { moving = nil }
-            }
     }
 
     private func presentations(_ content: some View) -> some View {
@@ -184,6 +174,22 @@ struct NotebookView: View {
                                                 selection: nil), poem: poem)
             }
             .sheet(isPresented: $showAnthology) { AnthologyView() }
+            .fileImporter(isPresented: $importingFiles, allowedContentTypes: [.plainText], allowsMultipleSelection: true) { result in
+                guard case .success(let urls) = result else { return }
+                let (found, skipped) = PoemImport.read(urls)
+                if found.isEmpty {
+                    toast = Toast(message: "No text could be read from those files.", actionTitle: "OK") {}
+                } else {
+                    importDate = .now
+                    pendingImport = found
+                    if skipped > 0 {
+                        toast = Toast(message: "\(skipped) \(skipped == 1 ? "file" : "files") couldn\u{2019}t be read.", actionTitle: "OK") {}
+                    }
+                }
+            }
+            .sheet(isPresented: Binding(get: { !pendingImport.isEmpty }, set: { if !$0 { pendingImport = [] } })) {
+                importReview.presentationDetents([.medium, .large])
+            }
             .sheet(isPresented: $showWastebasket) {
                 NavigationStack {
                     WastebasketView { poem in
@@ -214,6 +220,11 @@ struct NotebookView: View {
             .onChange(of: capture.pending) { handleCapture() }
             .onAppear {
                 handleCapture()
+                // Opened again soon after leaving mid-poem: straight back to that poem.
+                if capture.pending == nil, path.isEmpty, let id = ResumePoem.take(),
+                   let poem = poems.first(where: { $0.id == id }) {
+                    path = [poem]
+                }
                 Wastebasket.purge(in: context)
                 removeUnnamedNotebooks()
             }
@@ -277,7 +288,6 @@ struct NotebookView: View {
                             }
                             .swipeActions {
                                 Button("Delete", role: .destructive) { delete(poem) }.tint(.red)
-                                Button("Move") { moving = poem }.tint(Color.lnSecondary)
                             }
                             .contextMenu {
                                 Button("Read") { reading = poem }
@@ -431,7 +441,8 @@ struct NotebookView: View {
         return MorningLines.line(on: .now, offset: morningDay == today ? morningOffset : 0)
     }
 
-    private func cardStyle<V: View>(_ content: V) -> some View {
+    /// A top card. The whole card is a target for its main action; its words stay buttons of their own.
+    private func cardStyle<V: View>(_ content: V, onTap: (() -> Void)? = nil) -> some View {
         content
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -443,6 +454,7 @@ struct NotebookView: View {
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
             .contentShape(Rectangle())
+            .onTapGesture { onTap?() }
     }
 
     private var morningCard: some View {
@@ -470,7 +482,7 @@ struct NotebookView: View {
             }
         }
         .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("morningLine"))
+        .accessibilityIdentifier("morningLine"), onTap: { beginFrom(line) })
     }
 
     private func anotherLine() {
@@ -513,7 +525,9 @@ struct NotebookView: View {
                     .buttonStyle(TextActionStyle())
             }
         }
-        .accessibilityElement(children: .contain))
+        .accessibilityElement(children: .contain), onTap: {
+            if let poem = poems.first(where: { $0.id == item.poemID }) { path.append(poem) }
+        })
     }
 
     @ViewBuilder private var keptSection: some View {
@@ -570,6 +584,46 @@ struct NotebookView: View {
         path.append(p)
     }
 
+    /// Poems from files: confirm what's coming in, and when the poems were first written. They go into the
+    /// notebook that's open.
+    private var importReview: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    ForEach(Array(pendingImport.enumerated()), id: \.offset) { _, p in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(p.title.isEmpty ? "Untitled" : p.title).font(.poem(.body, weight: 500))
+                            Text(p.body.components(separatedBy: "\n").first ?? "")
+                                .font(.poem(.callout, italic: true)).foregroundStyle(Color.lnSecondary).lineLimit(1)
+                        }
+                    }
+                } header: {
+                    Text(pendingImport.count == 1 ? "1 poem" : "\(pendingImport.count) poems")
+                }
+                Section {
+                    DatePicker("First written", selection: $importDate, in: ...Date.now, displayedComponents: .date)
+                }
+            }
+            .navigationTitle(current.map { "Add to \($0.name)" } ?? "Add poems")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { pendingImport = [] } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Add") {
+                        let n = pendingImport.count
+                        for p in pendingImport {
+                            let poem = Poem(title: p.title, body: p.body, firstWritten: importDate)
+                            context.insert(poem)
+                            poem.notebook = current
+                        }
+                        pendingImport = []
+                        toast = Toast(message: n == 1 ? "Added 1 poem" : "Added \(n) poems", actionTitle: "OK") {}
+                    }
+                }
+            }
+        }
+    }
+
     private var hasPoemThisYear: Bool {
         let year = Calendar.current.component(.year, from: .now)
         return poems.contains { Calendar.current.component(.year, from: $0.firstWritten) == year && !$0.isExample }
@@ -613,7 +667,11 @@ struct NotebookView: View {
                     .buttonStyle(TextActionStyle())
             }
         }
-        .accessibilityElement(children: .contain))
+        .accessibilityElement(children: .contain), onTap: {
+            Resting.wake(poem.id)
+            restTick += 1
+            path.append(poem)
+        })
     }
 
     /// In December, once there's a poem from this year: the year's anthology, until the writer says not now.
@@ -640,7 +698,7 @@ struct NotebookView: View {
                 Button("Not now") { anthologyDismissedYear = Calendar.current.component(.year, from: .now) }
                     .font(.subheadline).foregroundStyle(Color.lnSecondary).buttonStyle(TextActionStyle())
             }
-        })
+        }, onTap: { showAnthology = true })
     }
 
     /// The open notebook's cover: a small book with a spine, its description, and Edit.
@@ -756,6 +814,8 @@ struct NotebookView: View {
             Divider()
             Button("The Year in Lines") { showAnthology = true }
                 .accessibilityIdentifier("yearInPoems")
+            Button("Add poems from files\u{2026}") { importingFiles = true }
+                .accessibilityIdentifier("addFromFiles")
             Button("Wastebasket") { showWastebasket = true }
                 .accessibilityIdentifier("wastebasket")
         } label: {
@@ -853,6 +913,7 @@ struct NotebookView: View {
         let p = Poem(body: request.firstLine.map { $0 + "\n" } ?? "")
         context.insert(p)
         p.notebook = current
+        if let e = request.epigraph { Epigraphs.set(e, for: p.id) }
         EditorView.focusPoemFor = p.id
         path = [p]
     }
@@ -1001,6 +1062,7 @@ struct NotebookShelf: View {
     let onNew: () -> Void
     var onYear: () -> Void = {}
     var onNewPoemIn: (String) -> Void = { _ in }
+    static let newPoemToken = "lineation:new-poem"
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -1012,6 +1074,25 @@ struct NotebookShelf: View {
     var body: some View {
         NavigationStack {
             ScrollView {
+                // Drag New poem onto a notebook to start a poem there (or hold a notebook: New poem here).
+                if !notebooks.isEmpty {
+                HStack(spacing: 10) {
+                    Text("New poem")
+                        .font(.headline)
+                        .foregroundStyle(Color.lnOnAccent)
+                        .padding(.horizontal, 20)
+                        .frame(minHeight: 46)
+                        .background(Capsule().fill(Color.lnAccentFill))
+                        .draggable(Self.newPoemToken)
+                        .accessibilityHint("Drag onto a notebook to start a poem there")
+                    Text("Drag onto a notebook")
+                        .font(.footnote)
+                        .foregroundStyle(Color.lnSecondary)
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 12)
+                .accessibilityElement(children: .combine)
+                }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: typeSize.isAccessibilitySize ? 260 : 150), spacing: 16)],
                           spacing: 20) {
                     book(title: "All poems", blurb: "Every poem, in every notebook.", color: Color.lnSurface, onCover: false,
@@ -1021,6 +1102,11 @@ struct NotebookShelf: View {
                              color: NotebookCover.named(nb.coverName)?.color ?? Color.lnSurface,
                              onCover: NotebookCover.named(nb.coverName) != nil,
                              count: count(nb), selected: currentID == nb.id.uuidString) { onPick(nb.id.uuidString) }
+                            .dropDestination(for: String.self) { items, _ in
+                                guard items.contains(Self.newPoemToken) else { return false }
+                                onNewPoemIn(nb.id.uuidString)
+                                return true
+                            }
                             // The word alternative to dragging New poem onto a notebook.
                             .contextMenu {
                                 Button("New poem here") { onNewPoemIn(nb.id.uuidString) }

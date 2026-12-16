@@ -680,4 +680,36 @@ final class AppLockTests: XCTestCase {
         XCTAssertEqual(PoemUITextView.stanzaRange(in: body, at: 1).map { (body as NSString).substring(with: $0) }, "one\ntwo")
         XCTAssertNil(PoemUITextView.stanzaRange(in: body, at: 8))
     }
+
+    // MARK: Build 1016
+
+    func testResumeOnlyWithinFiveMinutes() {
+        let d = UserDefaults(suiteName: "resume-test")!
+        d.removePersistentDomain(forName: "resume-test")
+        let id = UUID()
+        let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+        ResumePoem.leftOpen(id, at: t0, defaults: d)
+        XCTAssertEqual(ResumePoem.take(now: t0.addingTimeInterval(120), defaults: d), id)
+        XCTAssertNil(ResumePoem.take(now: t0.addingTimeInterval(130), defaults: d), "Taking it clears it")
+        ResumePoem.leftOpen(id, at: t0, defaults: d)
+        XCTAssertNil(ResumePoem.take(now: t0.addingTimeInterval(400), defaults: d))
+    }
+
+    func testImportReadsFilesAndSkipsEmptyOnes() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let a = dir.appendingPathComponent("Low Tide.txt")
+        let b = dir.appendingPathComponent("empty.txt")
+        try Data("The harbor empties\nlike a held breath".utf8).write(to: a)
+        try Data().write(to: b)
+        let (poems, skipped) = PoemImport.read([a, b])
+        XCTAssertEqual(poems.count, 1)
+        XCTAssertEqual(poems.first?.title, "Low Tide")
+        XCTAssertEqual(skipped, 1)
+    }
+
+    func testTodaysLineIsTheSameForTheWidget() {
+        let day = Date(timeIntervalSince1970: 1_800_000_000)
+        XCTAssertEqual(MorningLines.line(on: day), MorningLines.line(on: day.addingTimeInterval(60)))
+    }
 }

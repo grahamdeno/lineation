@@ -17,6 +17,14 @@ struct EditorDisplay: Equatable {
     var fitLongest = false
     /// While typing, stanzas other than the one with the cursor are dimmed.
     var focusStanza = false
+    /// The word whose rhymes are showing, underlined in the poem.
+    var marked: NSRange? = nil
+}
+
+/// A line that has just come back into the poem, so it can be shown arriving.
+struct LineFlash: Equatable {
+    let id = UUID()
+    let range: NSRange
 }
 
 /// A change to the Margin that goes with a change to the poem's text, so one undo takes back both.
@@ -50,12 +58,24 @@ struct PoemTextView: UIViewRepresentable {
     var marginCount = 0
     var marginOpen = false
     var onToggleMargin: () -> Void = {}
+    /// A line put back from the Margin: it's shown arriving in its place.
+    var flash: LineFlash? = nil
+    /// While the Rhymes sheet is open, the word at the cursor follows the cursor.
+    var followWords = false
+    var onWordAtCursor: (String, NSRange) -> Void = { _, _ in }
+    /// Scrolling: true when moving down through the poem (the bottom bar steps aside), false going back up.
+    var onScrollDown: (Bool) -> Void = { _ in }
+    /// Return pressed three times at the end of the poem.
+    var onTripleReturn: () -> Void = {}
+    /// A drop is about to land in the poem (a margin line dragged into place).
+    var onDrop: () -> Void = {}
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeUIView(context: Context) -> PoemUITextView {
         let v = PoemUITextView()
         v.delegate = context.coordinator
+        v.textDropDelegate = context.coordinator
         v.text = text
         v.accessibilityLabel = "Poem"
         context.coordinator.textView = v
@@ -85,6 +105,10 @@ struct PoemTextView: UIViewRepresentable {
         }
         apply(to: v)
         context.coordinator.updateMarginItem(count: marginCount, open: marginOpen)
+        if let flash, flash.id != context.coordinator.lastFlash {
+            context.coordinator.lastFlash = flash.id
+            DispatchQueue.main.async { v.flashLine(flash.range) }
+        }
         if focusRequest != context.coordinator.lastFocusRequest {
             context.coordinator.lastFocusRequest = focusRequest
             DispatchQueue.main.async { _ = v.becomeFirstResponder() }
@@ -102,13 +126,28 @@ struct PoemTextView: UIViewRepresentable {
         v.refreshGutter()
     }
 
-    final class Coordinator: NSObject, UITextViewDelegate {
+    final class Coordinator: NSObject, UITextViewDelegate, UITextDropDelegate {
         var parent: PoemTextView
         weak var textView: PoemUITextView?
         var lastFocusRequest = 0
         /// True while the text view is catching up with a change made elsewhere, so it isn't written back.
         var applyingExternal = false
         var lastMarginUndo: UUID?
+        var lastFlash: UUID?
+        private var lastOffset: CGFloat = 0
+        private var lastWord: String?
+
+        func scrollViewDidScroll(_ sv: UIScrollView) {
+            let y = sv.contentOffset.y
+            defer { lastOffset = y }
+            guard sv.isDragging || sv.isDecelerating else { return }
+            if y <= 4 { parent.onScrollDown(false); return }
+            if y - lastOffset > 6 { parent.onScrollDown(true) } else if lastOffset - y > 6 { parent.onScrollDown(false) }
+        }
+
+        func textDroppableView(_ view: UIView & UITextDroppable, willPerformDrop drop: UITextDropRequest) {
+            parent.onDrop()
+        }
 
         /// Registers the Margin half of a step; each time it runs it registers the opposite, so redo works too.
         func registerMargin(_ um: UndoManager, undo: @escaping () -> Void, redo: @escaping () -> Void) {
@@ -194,7 +233,14 @@ struct PoemTextView: UIViewRepresentable {
         }
 
         func textViewDidChange(_ tv: UITextView) {
-            if !applyingExternal, parent.text != tv.text { parent.text = tv.text }
+            if !applyingExternal, parent.text != tv.text {
+                // Return three times at the very end: a new poem may be starting.
+                if tv.text.hasSuffix("\n\n\n"), tv.selectedRange.location == (tv.text as NSString).length,
+                   !parent.text.hasSuffix("\n\n\n") {
+                    parent.onTripleReturn()
+                }
+                parent.text = tv.text
+            }
             (tv as? PoemUITextView)?.applyStyle()
             (tv as? PoemUITextView)?.refreshGutter()
         }
@@ -213,6 +259,11 @@ struct PoemTextView: UIViewRepresentable {
             if let p = tv as? PoemUITextView, p.display.focusStanza, p.isFirstResponder,
                PoemUITextView.stanzaRange(in: p.text, at: p.selectedRange.location)?.location != p.focusedStanza?.location {
                 p.applyStyle()
+            }
+            if parent.followWords, let p = tv as? PoemUITextView, let w = p.wordAtSelection(), w.0 != lastWord {
+                lastWord = w.0
+                let found = w
+                DispatchQueue.main.async { [weak self] in self?.parent.onWordAtCursor(found.0, found.1) }
             }
             let r = tv.selectedRange
             DispatchQueue.main.async { [weak self] in
@@ -376,6 +427,7 @@ final class PoemUITextView: UITextView {
         case .changed:
             guard dragFrom != nil else { return }
             if let ghost = dragGhost { ghost.center.y = p.y - dragGrab }
+            openGap(at: p.y)
             gutter.dragY = p.y
             gutter.setNeedsDisplay()
         case .ended:
@@ -395,6 +447,55 @@ final class PoemUITextView: UITextView {
             UIAccessibility.post(notification: .announcement, argument: "Line moved")
         default:
             endDrag()
+        }
+    }
+
+    private var gapLine: Int?
+
+    /// The lines around the drop point part, so the writer sees where the line will land.
+    private func openGap(at y: CGFloat) {
+        let target: Int? = lineLocation(atY: y).map { PoemEditing.lineIndex(in: text, at: $0) }
+        guard target != gapLine else { return }
+        gapLine = target
+        applyStyle()
+        guard let target, target != dragFrom else { return }
+        let lines = text.components(separatedBy: "\n")
+        guard lines.indices.contains(target) else { return }
+        let start = lines.prefix(target).reduce(0) { $0 + ($1 as NSString).length + 1 }
+        let r = NSRange(location: start, length: (lines[target] as NSString).length)
+        guard r.location + r.length <= textStorage.length else { return }
+        let para = ((textStorage.attribute(.paragraphStyle, at: min(r.location, max(0, textStorage.length - 1)), effectiveRange: nil)
+                     as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle) ?? NSMutableParagraphStyle()
+        para.paragraphSpacingBefore = poemFont.lineHeight * 0.9
+        let range = r.length > 0 ? r : NSRange(location: r.location, length: min(1, textStorage.length - r.location))
+        if range.length > 0 {
+            UIView.animate(withDuration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.15) {
+                self.textStorage.addAttribute(.paragraphStyle, value: para, range: range)
+            }
+        }
+    }
+
+    /// A line put back from the Margin arrives: a band of highlight drifts up into its place and fades.
+    func flashLine(_ range: NSRange) {
+        guard range.location + range.length <= (text as NSString).length, window != nil else { return }
+        layoutManager.ensureLayout(for: textContainer)
+        let glyphs = layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+        var rect = layoutManager.boundingRect(forGlyphRange: glyphs, in: textContainer)
+        rect.origin.x = textContainerInset.left - 4
+        rect.size.width = bounds.width - textContainerInset.left - textContainerInset.right + 8
+        rect.origin.y += textContainerInset.top - 2
+        rect.size.height += 4
+        let band = UIView(frame: rect)
+        band.backgroundColor = Theme.highlight
+        band.layer.cornerRadius = 4
+        band.isUserInteractionEnabled = false
+        insertSubview(band, at: 0)
+        let reduce = UIAccessibility.isReduceMotionEnabled
+        if !reduce { band.transform = CGAffineTransform(translationX: 0, y: 28) }
+        UIView.animate(withDuration: reduce ? 0.2 : 0.35, delay: 0, options: [.curveEaseOut]) {
+            band.transform = .identity
+        } completion: { _ in
+            UIView.animate(withDuration: 0.8, delay: 0.6) { band.alpha = 0 } completion: { _ in band.removeFromSuperview() }
         }
     }
 
@@ -432,6 +533,7 @@ final class PoemUITextView: UITextView {
             UIView.animate(withDuration: 0.15, animations: { ghost.alpha = 0 }, completion: { _ in ghost.removeFromSuperview() })
         }
         dragGhost = nil
+        if gapLine != nil { gapLine = nil; applyStyle() }
         panGestureRecognizer.isEnabled = true
         dragFrom = nil
         gutter.dragY = nil
@@ -460,7 +562,29 @@ final class PoemUITextView: UITextView {
             let base = UIFont.systemFont(ofSize: size)
             return scaled ? UIFontMetrics(forTextStyle: .body).scaledFont(for: base) : base
         }
-        return Fonts.newsreader(scaled ? UIFontMetrics(forTextStyle: .body).scaledValue(for: size) : size)
+        let wanted = scaled ? UIFontMetrics(forTextStyle: .body).scaledValue(for: size) : size
+        return Fonts.newsreader(wordsFit(wanted))
+    }
+
+    /// The size, made smaller only if a single word would otherwise be wider than the line and break in two.
+    private var wordsFitCache: (key: String, size: CGFloat)?
+
+    private func wordsFit(_ size: CGFloat) -> CGFloat {
+        let key = "\(size)|\(bounds.width)|\(display.sans)|\(text.hashValue)"
+        if let c = wordsFitCache, c.key == key { return c.size }
+        let fitted = measureWordsFit(size)
+        wordsFitCache = (key, fitted)
+        return fitted
+    }
+
+    private func measureWordsFit(_ size: CGFloat) -> CGFloat {
+        let avail = bounds.width - textContainerInset.left - textContainerInset.right - textContainer.lineFragmentPadding * 2
+        guard avail > 40, !text.isEmpty else { return size }
+        let font = display.sans ? UIFont.systemFont(ofSize: size) : Fonts.newsreader(size)
+        let widest = text.split(whereSeparator: { $0 == " " || $0 == "\n" })
+            .map { (String($0) as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
+        guard widest > avail else { return size }
+        return max(12, floor(size * avail / widest * 0.97))
     }
 
     /// The largest size from 14 to 30 points at which the longest line fits on one row.
@@ -602,6 +726,10 @@ final class PoemUITextView: UITextView {
                     }
                 }
             }
+        }
+        // The word whose rhymes are showing is underlined, so the writer sees which word it is.
+        if let m = display.marked, m.location + m.length <= full.length, m.length > 0 {
+            textStorage.addAttributes([.underlineStyle: NSUnderlineStyle.thick.rawValue, .underlineColor: Theme.accent], range: m)
         }
         // Current stanza: while typing, the other stanzas step back.
         focusedStanza = nil

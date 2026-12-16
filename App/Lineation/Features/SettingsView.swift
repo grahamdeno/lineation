@@ -231,17 +231,7 @@ struct SettingsView: View {
 
     private func readFiles(_ result: Result<[URL], Error>) {
         guard case .success(let urls) = result else { importMessage = "Those files couldn\u{2019}t be read."; return }
-        var found: [(title: String, body: String)] = []
-        var skipped = 0
-        for url in urls {
-            let scoped = url.startAccessingSecurityScopedResource()
-            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-            guard size <= 1_000_000, let data = try? Data(contentsOf: url), data.count <= 1_000_000,
-                  let text = PoemImport.decode(data) else { skipped += 1; continue }
-            let p = PoemImport.poem(fileName: url.lastPathComponent, text: text)
-            if p.body.isEmpty { skipped += 1 } else { found.append(p) }
-        }
+        let (found, skipped) = PoemImport.read(urls)
         if found.isEmpty {
             importMessage = "No text could be read from those files. Each file should be plain text, under 1 MB."
         } else {
