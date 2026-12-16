@@ -345,7 +345,19 @@ struct NotebookView: View {
     private var searchField: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass").foregroundStyle(Color.lnSecondary).accessibilityHidden(true)
-            TextField("Search", text: $search, prompt: Text("Search").foregroundStyle(Color.lnSecondary))
+            // The prompt says what it finds, on two rows if it needs them (a field's own prompt can't wrap).
+            TextField("Search", text: $search, prompt: Text(""))
+                .overlay(alignment: .leading) {
+                    if search.isEmpty {
+                        Text("Search poems and margins")
+                            .font(.subheadline)
+                            .foregroundStyle(Color.lnSecondary)
+                            .lineLimit(2)
+                            .minimumScaleFactor(0.85)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
+                }
                 .focused($searchFocused)
                 .submitLabel(.search)
                 .autocorrectionDisabled()
