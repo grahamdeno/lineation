@@ -7,6 +7,7 @@ struct VersionsView: View {
     @Environment(\.modelContext) private var context
     @State private var position: Double = -1
     @State private var toast: Toast?
+    @State private var comparing: PoemVersion?
     /// Lines put back from an earlier version during this visit, so the button can say it worked.
     @State private var putBack: Set<String> = []
     @State private var playing = false
@@ -34,6 +35,9 @@ struct VersionsView: View {
                     timeline
                     card(for: index)
                         .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: index)
+                        // While the drafts play, a tap on the card pauses.
+                        .onTapGesture { if playing { playing = false } }
+                        .accessibilityAction(named: "Pause") { playing = false }
                     actions
                 }
             }
@@ -50,6 +54,7 @@ struct VersionsView: View {
             }
         }
         .animation(Motion.quick, value: toast?.id)
+        .sheet(item: $comparing) { v in CompareView(older: v, poem: poem) }
     }
 
     /// Restore needs no confirmation: the current text is saved as a version first, and Undo puts it back.
@@ -189,6 +194,8 @@ struct VersionsView: View {
             for i in 0..<versions.count {
                 guard playing else { break }
                 withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.45)) { position = Double(i) }
+                // A light tick at each version.
+                UIImpactFeedbackGenerator(style: .light).impactOccurred(intensity: 0.6)
                 try? await Task.sleep(for: .seconds(1.4))
             }
             playing = false
@@ -210,7 +217,95 @@ struct VersionsView: View {
                 Button("Restore this version") { restore() }
                     .buttonStyle(ChipStyle(selected: false))
                     .accessibilityIdentifier("restoreVersion")
+                Button("Compare with now") { comparing = versions[index] }
+                    .buttonStyle(ChipStyle(selected: false))
+                    .accessibilityIdentifier("compareVersion")
             }
+        }
+    }
+}
+
+/// One stanza from an earlier version beside the same stanza now. "Use this" puts the earlier stanza back,
+/// after saving the current text as a version, with Undo.
+struct CompareView: View {
+    let older: PoemVersion
+    @Bindable var poem: Poem
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var context
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var toast: Toast?
+
+    private var pairs: [(then: [String], now: [String])] {
+        let a = StanzaSwap.stanzas(older.body), b = StanzaSwap.stanzas(poem.body)
+        return (0..<max(a.count, b.count)).map { (a[safe: $0] ?? [], b[safe: $0] ?? []) }
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    Text("Version from \(older.savedAt.formatted(date: .abbreviated, time: .shortened)) beside the poem now, stanza by stanza.")
+                        .font(.subheadline)
+                        .foregroundStyle(Color.lnSecondary)
+                    ForEach(Array(pairs.enumerated()), id: \.offset) { i, pair in
+                        VStack(alignment: .leading, spacing: 8) {
+                            SectionTitle("Stanza \(i + 1)")
+                            let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 10))
+                                                                      : AnyLayout(HStackLayout(alignment: .top, spacing: 10))
+                            layout {
+                                side("Then", pair.then, current: false,
+                                     action: pair.then == pair.now ? nil : { use(pair.then, at: i) })
+                                side("Now", pair.now, current: true, action: nil)
+                            }
+                        }
+                    }
+                }
+                .padding(Spacing.page)
+            }
+            .background(Color.lnGround)
+            .overlay(alignment: .bottom) {
+                if let t = toast {
+                    ToastView(toast: t) { withAnimation(Motion.quick) { toast = nil } }
+                        .padding(.bottom, 8)
+                        .id(t.id)
+                }
+            }
+            .navigationTitle("Compare")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+        }
+    }
+
+    private func side(_ label: String, _ lines: [String], current: Bool, action: (() -> Void)?) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(label).font(.footnote.weight(.semibold)).foregroundStyle(current ? Color.lnAccent : Color.lnSecondary)
+            if lines.isEmpty {
+                Text("No stanza here").font(.poem(.callout, italic: true)).foregroundStyle(Color.lnSecondary)
+            } else {
+                HangingText(lines, style: .callout)
+            }
+            if let action, !lines.isEmpty {
+                Button("Use this", action: action)
+                    .buttonStyle(ChipStyle(selected: false))
+                    .accessibilityLabel("Use this stanza from then")
+                    .accessibilityHint("Replaces the poem's stanza in the same place")
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: Radius.card).fill(Color.lnSurface))
+        .overlay(RoundedRectangle(cornerRadius: Radius.card).strokeBorder(current ? Color.lnAccent : Color.lnRule))
+    }
+
+    private func use(_ stanza: [String], at index: Int) {
+        let before = poem.body
+        VersionKeeper.save(poem, in: context, force: true)
+        poem.body = StanzaSwap.replace(in: poem.body, stanza: index, with: stanza)
+        poem.updatedAt = .now
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        toast = Toast(message: "Stanza \(index + 1) put back", actionTitle: "Undo") {
+            poem.body = before
+            poem.updatedAt = .now
         }
     }
 }

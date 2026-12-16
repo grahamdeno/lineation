@@ -649,4 +649,35 @@ final class AppLockTests: XCTestCase {
         let line = "The harbor empties like a held breath," as NSString
         XCTAssertLessThan(line.size(withAttributes: [.font: font]).width, width)
     }
+
+    // MARK: Build 1015
+
+    func testStanzaSwapKeepsEverythingElse() {
+        let body = "a\nb\n\n\nc\nd\n\ne"
+        XCTAssertEqual(StanzaSwap.stanzas(body), [["a", "b"], ["c", "d"], ["e"]])
+        XCTAssertEqual(StanzaSwap.replace(in: body, stanza: 1, with: ["C"]), "a\nb\n\n\nC\n\ne")
+        XCTAssertEqual(StanzaSwap.replace(in: "a", stanza: 3, with: ["x", "y"]), "a\n\nx\ny")
+    }
+
+    func testRestingForAWeekThenBack() {
+        let d = UserDefaults(suiteName: "rest-test")!
+        d.removePersistentDomain(forName: "rest-test")
+        let id = UUID()
+        let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+        Resting.rest(id, now: t0, defaults: d)
+        XCTAssertTrue(Resting.isResting(id, now: t0.addingTimeInterval(86_400), defaults: d))
+        XCTAssertFalse(Resting.isBack(id, now: t0.addingTimeInterval(86_400), defaults: d))
+        XCTAssertTrue(Resting.isBack(id, now: t0.addingTimeInterval(Resting.week + 1), defaults: d))
+        Resting.wake(id, defaults: d)
+        XCTAssertFalse(Resting.isBack(id, now: t0.addingTimeInterval(Resting.week + 1), defaults: d))
+    }
+
+    @MainActor
+    func testStanzaRangeAroundTheCursor() {
+        let body = "one\ntwo\n\nthree\nfour"
+        let r = PoemUITextView.stanzaRange(in: body, at: 12)
+        XCTAssertEqual(r.map { (body as NSString).substring(with: $0) }, "three\nfour")
+        XCTAssertEqual(PoemUITextView.stanzaRange(in: body, at: 1).map { (body as NSString).substring(with: $0) }, "one\ntwo")
+        XCTAssertNil(PoemUITextView.stanzaRange(in: body, at: 8))
+    }
 }

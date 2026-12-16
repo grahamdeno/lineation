@@ -25,6 +25,12 @@ struct EditorView: View {
     @AppStorage("poemSans") private var poemSans = false
     /// "Fit my longest line": the poem is sized so its longest line fits on one row.
     @AppStorage("poemFitLongest") private var poemFitLongest = false
+    /// Current stanza: while typing, the other stanzas are dimmed.
+    @AppStorage("poemFocusStanza") private var poemFocusStanza = false
+    /// A pasted poem whose short first line could be its title.
+    @State private var titleOffer: Toast?
+    /// The body right after the paste, so any later change withdraws the offer.
+    @State private var titleOfferBody: String?
     /// At the accessibility text sizes the gutters are off unless the writer turns them on there.
     @AppStorage("showLineNumbersLarge") private var showLineNumbersLarge = false
     @AppStorage("showSyllablesLarge") private var showSyllablesLarge = false
@@ -148,6 +154,7 @@ struct EditorView: View {
 
             notes
             if let e = epigraph { epigraphView(e) }
+            if showGutterTip && poem.poemForm == nil { gutterLabels }
             poemView
 
             if showMargin && (!poem.ghostLines.isEmpty || discarded != nil) {
@@ -159,7 +166,15 @@ struct EditorView: View {
         }
         .background(Color.lnGround)
         .overlay(alignment: .bottom) {
-            if versionNotice {
+            if let offer = titleOffer {
+                ToastView(toast: offer) {
+                    titleOffer = nil
+                    titleOfferBody = nil
+                }
+                .id(offer.id)
+                .padding(.bottom, keyboardUp ? 8 : 72)
+                .transition(.opacity)
+            } else if versionNotice {
                 ToastView(toast: Toast(message: "Earlier version saved", actionTitle: "See") { showVersions = true }) {
                     versionNotice = false
                 }
@@ -168,6 +183,7 @@ struct EditorView: View {
             }
         }
         .animation(Motion.quick, value: versionNotice)
+        .animation(Motion.quick, value: titleOffer?.id)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -190,9 +206,17 @@ struct EditorView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
             withAnimation(.easeOut(duration: 0.2)) { keyboardUp = false }
         }
-        .onChange(of: poem.body) {
+        .onChange(of: poem.body) { old, new in
+            // Several lines pasted into an empty, untitled poem: offer the short first line as the title.
+            if titleOfferBody != nil, new != titleOfferBody { titleOffer = nil; titleOfferBody = nil }
+            if PoemText.isBlank(old), PoemText.isBlank(poem.title), new.contains("\n") {
+                let p = PoemImport.poem(pasted: new)
+                if !p.title.isEmpty, !p.body.isEmpty { offerTitle(p.title) }
+            }
             poem.updatedAt = .now
             VersionKeeper.save(poem, in: context, force: false)
+            // The gutter key has done its job once the writer has typed.
+            if gutterTipShown { withAnimation(Motion.quick) { gutterTipSeen = true } }
             // The first time a whole line is deleted by hand, mention the Margin once.
             let now = lineCount
             if now < lastLineCount, !cuttingLine, !marginTipSeen, !hideTips { marginTipShown = true }
@@ -245,7 +269,7 @@ struct EditorView: View {
             }
             bodyFocus += 1
         }
-        .onChange(of: showGutterTip) { if showGutterTip { gutterTipShown = true } }
+        .onChange(of: showGutterTip, initial: true) { if showGutterTip { gutterTipShown = true } }
         .onAppear { leaving = false }
         .onDisappear {
             if gutterTipShown { gutterTipSeen = true }
@@ -258,7 +282,6 @@ struct EditorView: View {
     /// bar comes first; tips wait until it's gone.
     @ViewBuilder private var notes: some View {
         if let form = poem.poemForm { formBar(form) }
-        else if showGutterTip { gutterTip }
         else if showMarginTip { marginTip }
         else if showSound && !keyboardUp { soundLegend }
         else if showHint { pressHint }
@@ -270,7 +293,8 @@ struct EditorView: View {
                                             rhymes: showRhymes, sound: showSound,
                                             numberEvery: numberEveryLine ? 1 : 5,
                                             poemSize: poemTextSize > 0 ? poemTextSize : nil,
-                                            sans: poemSans, fitLongest: poemFitLongest),
+                                            sans: poemSans, fitLongest: poemFitLongest,
+                                            focusStanza: poemFocusStanza),
                      overrides: overrides.counts,
                      focusRequest: bodyFocus,
                      onMoveToMargin: cutLine,
@@ -421,32 +445,32 @@ struct EditorView: View {
 
     /// The gutter key: a one-time tip, the first time numbers appear beside a poem.
     private var showGutterTip: Bool {
-        !gutterTipSeen && !hideTips && lineCount > 0 && (showSyllables || showLineNumbers)
+        !gutterTipSeen && !hideTips && lineCount > 0 && (gutterCounts || gutterNumbers)
     }
 
-    private var gutterTip: some View {
-        HStack(alignment: .center, spacing: 12) {
-            Text("Left: line numbers. Right: syllables, estimated (\u{2248}).")
-                .font(.subheadline)
-                .foregroundStyle(Color.lnText)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            Button("Got it") { gutterTipSeen = true }
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Color.lnAccent)
-                .buttonStyle(TextActionStyle())
-                .accessibilityIdentifier("tipGotIt")
+    /// The gutter key, taught in place: "line" over the numbers and "syllables, estimated" over the counts, the
+    /// first time numbers show. It goes after the first edit (or a tap).
+    private var gutterLabels: some View {
+        HStack(alignment: .bottom) {
+            if gutterNumbers { Text("line") }
+            Spacer(minLength: 8)
+            if gutterCounts { Text("syllables,\nestimated").multilineTextAlignment(.trailing) }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 4)
-        .background(RoundedRectangle(cornerRadius: 12).fill(Color.lnSurface))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.lnRule))
+        .font(.caption2.weight(.semibold))
+        .foregroundStyle(Color.lnAccent)
+        .padding(.horizontal, 4)
+        .padding(.top, 6)
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .bottom)
+        .background(Color.lnSurface)
+        .overlay(alignment: .top) { Rectangle().fill(Color.lnRule).frame(height: 1) }
         .contentShape(Rectangle())
         .onTapGesture { gutterTipSeen = true }
-        .padding(.horizontal, 16)
-        .padding(.bottom, 6)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("gutterTip")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Left of the poem: line numbers. Right: syllables, estimated.")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityHint("Hides this key")
+        .accessibilityIdentifier("gutterLabels")
+        .transition(.opacity)
     }
 
     private var margin: some View {
@@ -562,6 +586,7 @@ struct EditorView: View {
             }
             .pickerStyle(.menu)
             Toggle("Sans typeface", isOn: $poemSans)
+            Toggle("Current stanza focus", isOn: $poemFocusStanza)
         }
     }
 
@@ -703,6 +728,20 @@ struct EditorView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.lnSurface)
         .overlay(alignment: .top) { Rectangle().fill(Color.lnRule).frame(height: 1) }
+    }
+
+    /// Offers a pasted poem's short first line as its title. Taking it moves exactly that line (and the blank line
+    /// after it) from the poem, and only if the poem still begins that way.
+    private func offerTitle(_ title: String) {
+        titleOfferBody = poem.body
+        titleOffer = Toast(message: "Make \u{201C}\(title)\u{201D} the title?", actionTitle: "Make it the title") {
+            let lines = poem.body.components(separatedBy: "\n")
+            guard let first = lines.firstIndex(where: { !PoemText.isBlank($0) }),
+                  lines[first].trimmingCharacters(in: .whitespaces) == title,
+                  lines.indices.contains(first + 1), PoemText.isBlank(lines[first + 1]) else { return }
+            poem.title = title
+            poem.body = lines[(first + 2)...].joined(separator: "\n")
+        }
     }
 
     /// Rhymes for the word at the cursor. A word with no stress (the, a, of) has no useful rhymes, so the

@@ -15,11 +15,7 @@ struct NotebookView: View {
     @Query(filter: #Predicate<Notebook> { $0.deletedAt == nil }, sort: \Notebook.createdAt) private var notebooks: [Notebook]
     /// The notebook being shown; empty means All poems.
     @AppStorage("currentNotebook") private var currentID = ""
-    @State private var naming: NamingTask?
-    @State private var nameDraft = ""
     @State private var moving: Poem?
-    /// A poem waiting to go into a notebook that's being created.
-    @State private var pendingMove: Poem?
     @State private var filter: Filter = .all
     @State private var search = ""
     @State private var path: [Poem] = []
@@ -30,6 +26,10 @@ struct NotebookView: View {
     @FocusState private var searchFocused: Bool
     @Environment(\.dynamicTypeSize) private var typeSize
     @AppStorage("morningLinesOn") private var morningLinesOn = true
+    /// How much of each poem a card shows: 0 the title only, 1 the first line, 2 the first two lines.
+    @AppStorage("cardDensity") private var cardDensity = 1
+    /// Bumped when a poem is set to rest or comes back, so the list redraws.
+    @State private var restTick = 0
     @AppStorage("morningDay") private var morningDay = ""
     @AppStorage("morningOffset") private var morningOffset = 0
     @AppStorage("keptRestedWeek") private var keptRestedWeek = ""
@@ -51,11 +51,6 @@ struct NotebookView: View {
     @AppStorage("hasSeenWelcome") private var hasSeenWelcome = true
     @ObservedObject private var capture = QuickCapture.shared
 
-    enum NamingTask: Identifiable {
-        case new, rename
-        var id: Int { self == .new ? 0 : 1 }
-    }
-
     private var current: Notebook? { notebooks.first { $0.id.uuidString == currentID } }
 
     private var inScope: [Poem] {
@@ -64,9 +59,12 @@ struct NotebookView: View {
     }
 
     private var shown: [Poem] {
+        _ = restTick
         let base: [Poem]
         switch filter {
-        case .all: base = inScope
+        case .all:
+            let resting = search.isEmpty ? Resting.restingIDs() : []
+            base = resting.isEmpty ? inScope : inScope.filter { !resting.contains($0.id) }
         case .pressed: base = inScope.filter { $0.pressedAt != nil }
         case .kept: base = []
         }
@@ -78,13 +76,21 @@ struct NotebookView: View {
         }
     }
 
-    /// Poems grouped by the month they were last changed, newest first.
+    /// Poems grouped by when they were first written, so editing a poem never moves it: this week first, then
+    /// by month, newest first.
     private var months: [(String, [Poem])] {
         let cal = Calendar.current
-        let groups = Dictionary(grouping: shown) { cal.dateInterval(of: .month, for: $0.updatedAt)?.start ?? $0.updatedAt }
-        return groups.keys.sorted(by: >).map { key in
-            (key.formatted(.dateTime.month(.wide).year()), groups[key] ?? [])
+        let weekAgo = cal.date(byAdding: .day, value: -7, to: .now) ?? .now
+        let recent = shown.filter { $0.firstWritten >= weekAgo }
+        let older = shown.filter { $0.firstWritten < weekAgo }
+        let groups = Dictionary(grouping: older) { cal.dateInterval(of: .month, for: $0.firstWritten)?.start ?? $0.firstWritten }
+        // Within a group, newest first by when it was written, so editing never reorders a poem.
+        let newest: (Poem, Poem) -> Bool = { $0.firstWritten > $1.firstWritten }
+        var out: [(String, [Poem])] = recent.isEmpty ? [] : [("This week", recent.sorted(by: newest))]
+        out += groups.keys.sorted(by: >).map { key in
+            (key.formatted(.dateTime.month(.wide).year()), (groups[key] ?? []).sorted(by: newest))
         }
+        return out
     }
 
     var body: some View {
@@ -130,15 +136,6 @@ struct NotebookView: View {
 
     private func dialogs(_ content: some View) -> some View {
         content
-            .alert(naming == .rename ? "Rename notebook" : "New notebook",
-                   isPresented: Binding(get: { naming != nil }, set: { if !$0 { naming = nil } })) {
-                TextField("Name", text: $nameDraft)
-                Button("Cancel", role: .cancel) { naming = nil; pendingMove = nil }
-                Button(naming == .rename ? "Rename" : "Create") { saveName() }
-                    .disabled(nameDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            } message: {
-                Text(naming == .rename ? "Give this notebook a new name." : "Keep a separate notebook of poems, like a collection or a season.")
-            }
             .confirmationDialog("Move \u{201C}\(moving?.displayTitle ?? "")\u{201D} to", isPresented: Binding(get: { moving != nil }, set: { if !$0 { moving = nil } }), titleVisibility: .visible) {
                 ForEach(notebooks) { nb in
                     Button(nb.name) { moving?.notebook = nb; moving = nil }
@@ -161,12 +158,19 @@ struct NotebookView: View {
             .sheet(isPresented: $showShelf, onDismiss: {
                 if newNotebookAfterShelf { newNotebookAfterShelf = false; createNotebook(moving: nil) }
             }) {
-                NotebookShelf(notebooks: notebooks, poems: poems, currentID: currentID) { id in
+                NotebookShelf(notebooks: notebooks, poems: poems, currentID: currentID, showYear: hasPoemThisYear) { id in
                     currentID = id
                     showShelf = false
                 } onNew: {
                     newNotebookAfterShelf = true
                     showShelf = false
+                } onYear: {
+                    showShelf = false
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { showAnthology = true }
+                } onNewPoemIn: { id in
+                    currentID = id
+                    showShelf = false
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { newPoem() }
                 }
             }
             .fullScreenCover(item: $galleryPage) { page in
@@ -182,7 +186,10 @@ struct NotebookView: View {
             .sheet(isPresented: $showAnthology) { AnthologyView() }
             .sheet(isPresented: $showWastebasket) {
                 NavigationStack {
-                    WastebasketView()
+                    WastebasketView { poem in
+                        showWastebasket = false
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { path.append(poem) }
+                    }
                         .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { showWastebasket = false } } }
                 }
             }
@@ -191,7 +198,11 @@ struct NotebookView: View {
             .sheet(item: $editingNotebook, onDismiss: finishNotebookSheet) { nb in
                 NotebookEditView(notebook: nb, otherNames: notebooks.filter { $0.id != nb.id }.map(\.name),
                                  isNew: nb.name.isEmpty,
-                                 onCancelNew: { cancelNewNotebook(nb) })
+                                 onCancelNew: { cancelNewNotebook(nb) },
+                                 onDelete: {
+                                     // Let the sheet close before the notebook goes.
+                                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { deleteNotebook(nb) }
+                                 })
             }
     }
 
@@ -251,7 +262,7 @@ struct NotebookView: View {
                 Section {
                     ForEach(items) { poem in
                         Button { path.append(poem) } label: {
-                            PoemCard(poem: poem, showNotebook: current == nil)
+                            PoemCard(poem: poem, showNotebook: current == nil, density: cardDensity)
                                 .matchedTransitionSource(id: poem.id, in: zoom)
                         }
                             .buttonStyle(.plain)
@@ -277,6 +288,11 @@ struct NotebookView: View {
                                 Button("Press") { pressing = poem }
                                     .disabled(PoemText.lineCount(poem.body) == 0)
                                 Button("Duplicate") { duplicate(poem) }
+                                if Resting.isResting(poem.id) {
+                                    Button("Bring it back") { Resting.wake(poem.id); restTick += 1 }
+                                } else {
+                                    Button("Let it rest") { rest(poem) }
+                                }
                                 Button("Delete", role: .destructive) { delete(poem) }
                             } preview: {
                                 PoemPreview(poem: poem)
@@ -404,6 +420,7 @@ struct NotebookView: View {
         // put aside, then a line coming back from a margin that week, then the day's line.
         if filter == .all && search.isEmpty && current == nil {
             if showAnthologyCard { anthologyCard }
+            else if let poem = backFromRest { restedCard(poem) }
             else if let item = resurfaced { resurfacedCard(item) }
             else if morningLinesOn { morningCard }
         }
@@ -553,6 +570,52 @@ struct NotebookView: View {
         path.append(p)
     }
 
+    private var hasPoemThisYear: Bool {
+        let year = Calendar.current.component(.year, from: .now)
+        return poems.contains { Calendar.current.component(.year, from: $0.firstWritten) == year && !$0.isExample }
+    }
+
+    /// Let it rest: the poem leaves the list for a week, then comes back as a card. No notification.
+    private func rest(_ poem: Poem) {
+        Resting.rest(poem.id)
+        restTick += 1
+        toast = Toast(message: "\u{201C}\(poem.displayTitle)\u{201D} is resting for a week", actionTitle: "Undo") {
+            Resting.wake(poem.id)
+            restTick += 1
+        }
+    }
+
+    /// A poem whose week of rest is over, waiting to be looked at again.
+    private var backFromRest: Poem? {
+        _ = restTick
+        return poems.first { Resting.isBack($0.id) }
+    }
+
+    private func restedCard(_ poem: Poem) -> some View {
+        cardStyle(VStack(alignment: .leading, spacing: 8) {
+            SectionTitle("Back from resting")
+            Text(poem.displayTitle).font(.poem(.title3, weight: 500)).foregroundStyle(Color.lnText)
+            if let first = PoemText.lines(poem.body).first(where: { !$0.isStanzaBreak })?.text {
+                HangingText([first], style: .callout, maxRows: 2)
+            }
+            HStack(spacing: 20) {
+                Button("Open it") {
+                    Resting.wake(poem.id)
+                    restTick += 1
+                    path.append(poem)
+                }
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Color.lnAccent)
+                .buttonStyle(TextActionStyle())
+                Button("Another week") { Resting.rest(poem.id); restTick += 1 }
+                    .font(.subheadline)
+                    .foregroundStyle(Color.lnSecondary)
+                    .buttonStyle(TextActionStyle())
+            }
+        }
+        .accessibilityElement(children: .contain))
+    }
+
     /// In December, once there's a poem from this year: the year's anthology, until the writer says not now.
     private var showAnthologyCard: Bool {
         let cal = Calendar.current
@@ -580,15 +643,16 @@ struct NotebookView: View {
         })
     }
 
-    /// The open notebook's cover: its color as a band, and its description.
+    /// The open notebook's cover: a small book with a spine, its description, and Edit.
     private func coverHeader(_ nb: Notebook) -> some View {
         let cover = NotebookCover.named(nb.coverName)
         return Section {
-            VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .center, spacing: 14) {
                 if let cover {
-                    RoundedRectangle(cornerRadius: 3)
+                    RoundedRectangle(cornerRadius: Radius.page)
                         .fill(cover.color)
-                        .frame(height: 6)
+                        .overlay(alignment: .leading) { Rectangle().fill(Color.black.opacity(0.15)).frame(width: 5) }
+                        .frame(width: 36, height: 48)
                         .accessibilityHidden(true)
                 }
                 if !nb.blurb.isEmpty {
@@ -596,13 +660,19 @@ struct NotebookView: View {
                         .font(.poem(.callout, italic: true))
                         .foregroundStyle(Color.lnSecondary)
                         .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    Text(cover == nil ? "Add a description and cover" : "Add a description")
+                        .font(.subheadline)
+                        .foregroundStyle(Color.lnSecondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                if cover == nil && nb.blurb.isEmpty {
-                    Button("Add a description and cover") { editingNotebook = nb }
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(Color.lnAccent)
-                        .buttonStyle(TextActionStyle())
-                }
+                Button("Edit") { editingNotebook = nb }
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(Color.lnAccent)
+                    .buttonStyle(TextActionStyle())
+                    .accessibilityLabel("Edit this notebook")
+                    .accessibilityIdentifier("editNotebook")
             }
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("notebookCover")
@@ -622,7 +692,12 @@ struct NotebookView: View {
             case .pressed:
                 EmptyNote(title: "Nothing pressed yet.", message: "A poem shows here once you share or copy it from the Press.")
             case .all, .kept:
-                EmptyNote(title: "Nothing in this notebook yet.", message: "A poem you start here stays here.")
+                if !inScope.isEmpty {
+                    // Everything here is resting: say so, so it never looks lost.
+                    EmptyNote(title: "Resting.", message: "Poems you let rest come back here in a week. Search finds them sooner.")
+                } else {
+                    EmptyNote(title: "Nothing in this notebook yet.", message: "A poem you start here stays here.")
+                }
             }
         }
     }
@@ -672,9 +747,11 @@ struct NotebookView: View {
             Divider()
             Button("All notebooks") { showShelf = true }
             Button("New notebook\u{2026}") { createNotebook(moving: nil) }
-            if current != nil {
-                Button("Edit this notebook\u{2026}") { editingNotebook = current }
-                Button("Delete this notebook", role: .destructive) { deleteCurrentNotebook() }
+            Divider()
+            Picker("Cards show", selection: $cardDensity) {
+                Text("Titles only").tag(0)
+                Text("First line").tag(1)
+                Text("First two lines").tag(2)
             }
             Divider()
             Button("The Year in Lines") { showAnthology = true }
@@ -733,33 +810,6 @@ struct NotebookView: View {
         context.delete(nb)
     }
 
-    private func startNaming(_ task: NamingTask) {
-        nameDraft = task == .rename ? (current?.name ?? "") : ""
-        naming = task
-    }
-
-    private func saveName() {
-        let typed = nameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-        defer { naming = nil }
-        guard !typed.isEmpty else { return }
-        let name = Self.uniqueName(typed, among: notebooks.filter { naming != .rename || $0.id != current?.id }.map(\.name))
-        switch naming {
-        case .rename:
-            current?.name = name
-        case .new:
-            let nb = Notebook(name: name)
-            context.insert(nb)
-            if let m = pendingMove {
-                m.notebook = nb
-                pendingMove = nil
-            } else {
-                currentID = nb.id.uuidString
-            }
-        case nil:
-            break
-        }
-    }
-
     /// "Summer" stays "Summer" unless a notebook already has that name; then it becomes "Summer 2", and so on.
     static func uniqueName(_ name: String, among existing: [String]) -> String {
         let taken = Set(existing.map { $0.lowercased() })
@@ -777,8 +827,7 @@ struct NotebookView: View {
         }
     }
 
-    private func deleteCurrentNotebook() {
-        guard let nb = current else { return }
+    private func deleteNotebook(_ nb: Notebook) {
         Wastebasket.move(nb)
         currentID = ""
         toast = Toast(message: "\u{201C}\(nb.name)\u{201D} moved to the wastebasket. Its poems stay in All poems.", actionTitle: "Undo") {
@@ -846,9 +895,15 @@ enum ExamplePoem {
 struct PoemCard: View {
     let poem: Poem
     var showNotebook = false
+    /// 0 the title only, 1 the first line, 2 the first two lines.
+    var density = 1
 
     private var firstLine: String? {
         PoemText.lines(poem.body).first { !$0.isStanzaBreak }?.text
+    }
+
+    private var opening: [String] {
+        Array(PoemText.lines(poem.body).filter { !$0.isStanzaBreak }.prefix(max(1, density)).map(\.text))
     }
 
     private var meta: String {
@@ -866,9 +921,11 @@ struct PoemCard: View {
             Text(poem.displayTitle)
                 .font(.poem(.title3, weight: 500))
                 .foregroundStyle(poem.title.isEmpty ? Color.lnSecondary : Color.lnText)
-            if let line = firstLine {
-                // The first line only, wrapped under itself like the editor, two rows at most.
-                HangingText([line], style: .callout, maxRows: 2)
+            if density == 0 {
+                EmptyView()
+            } else if firstLine != nil {
+                // The opening lines, wrapped under themselves like the editor, never cut mid-word.
+                HangingText(opening, style: .callout, maxRows: density == 1 ? 2 : 4)
             } else {
                 Text("Empty").font(.poem(.callout, italic: true)).foregroundStyle(Color.lnSecondary)
             }
@@ -939,8 +996,11 @@ struct NotebookShelf: View {
     let notebooks: [Notebook]
     let poems: [Poem]
     let currentID: String
+    var showYear = false
     let onPick: (String) -> Void
     let onNew: () -> Void
+    var onYear: () -> Void = {}
+    var onNewPoemIn: (String) -> Void = { _ in }
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -961,13 +1021,27 @@ struct NotebookShelf: View {
                              color: NotebookCover.named(nb.coverName)?.color ?? Color.lnSurface,
                              onCover: NotebookCover.named(nb.coverName) != nil,
                              count: count(nb), selected: currentID == nb.id.uuidString) { onPick(nb.id.uuidString) }
+                            // The word alternative to dragging New poem onto a notebook.
+                            .contextMenu {
+                                Button("New poem here") { onNewPoemIn(nb.id.uuidString) }
+                                Button("Open") { onPick(nb.id.uuidString) }
+                            }
                     }
+                    if showYear { yearBook }
+                    // A new notebook is an empty book on the shelf.
+                    Button(action: onNew) {
+                        Text("New notebook\u{2026}")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(Color.lnAccent)
+                            .frame(maxWidth: .infinity, minHeight: 120)
+                            .overlay(RoundedRectangle(cornerRadius: Radius.page)
+                                .strokeBorder(Color.lnBorder, style: StrokeStyle(lineWidth: 1.5, dash: [6, 4])))
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("shelfNewNotebook")
                 }
                 .padding(20)
-                Button("New notebook\u{2026}", action: onNew)
-                    .buttonStyle(PrimaryButtonStyle())
-                    .padding(.horizontal, 20)
-                    .padding(.bottom, 20)
             }
             .background(Color.lnGround)
             .navigationTitle("Notebooks")
@@ -976,13 +1050,37 @@ struct NotebookShelf: View {
         }
     }
 
+    /// The Year in Lines, as a book on the shelf.
+    private var yearBook: some View {
+        Button(action: onYear) {
+            VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("The Year in Lines").font(.poem(.headline, weight: 500))
+                    Text(String(Calendar.current.component(.year, from: .now))).font(.footnote).opacity(0.8)
+                }
+                .foregroundStyle(.white)
+                .padding(12)
+                .padding(.leading, 6)
+                .frame(maxWidth: .infinity, minHeight: 120, alignment: .topLeading)
+                .background(RoundedRectangle(cornerRadius: Radius.page).fill(Color(uiColor: Theme.dynamic(0x3A1846, 0x3D1F4D))))
+                .overlay(alignment: .leading) { Rectangle().fill(Color.black.opacity(0.2)).frame(width: 8) }
+                .clipShape(RoundedRectangle(cornerRadius: Radius.page))
+                .shadow(color: .black.opacity(0.08), radius: 4, y: 2)
+                Text("A small book of this year").font(.caption).foregroundStyle(Color.lnSecondary)
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("The Year in Lines, a small book of this year's poems")
+        .accessibilityIdentifier("shelfYear")
+    }
+
     private func book(title: String, blurb: String, color: Color, onCover: Bool, count: Int, selected: Bool,
                       action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 8) {
                 // The cover: a small book with a spine.
                 ZStack(alignment: .bottomLeading) {
-                    RoundedRectangle(cornerRadius: 6).fill(color)
+                    RoundedRectangle(cornerRadius: Radius.page).fill(color)
                     if selected {
                         Image(systemName: "checkmark.circle.fill")
                             .font(.title3)
@@ -1004,8 +1102,8 @@ struct NotebookShelf: View {
                         .padding(.leading, 6)
                 }
                 .frame(minHeight: 120)
-                .clipShape(RoundedRectangle(cornerRadius: 6))
-                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(selected ? Color.lnText : Color.lnRule,
+                .clipShape(RoundedRectangle(cornerRadius: Radius.page))
+                .overlay(RoundedRectangle(cornerRadius: Radius.page).strokeBorder(selected ? Color.lnText : Color.lnRule,
                                                                          lineWidth: selected ? 2 : 1))
                 .shadow(color: .black.opacity(0.08), radius: 4, y: 2)
                 if !blurb.isEmpty {

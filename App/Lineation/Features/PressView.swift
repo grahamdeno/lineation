@@ -11,7 +11,9 @@ struct PressView: View {
     @AppStorage("writerName") private var writerName = ""
     @AppStorage("pressStyle") private var styleRaw = ""
     @AppStorage("pressFormat") private var formatRaw = PressFormat.story.rawValue
-    @AppStorage("pressShowName") private var showName = true
+    /// "Text" shares the poem as plain words instead of a page.
+    @State private var asText = false
+    @State private var textShare: TextShare?
     @AppStorage("pressShowDate") private var showDate = true
     @AppStorage("pressShowCredit") private var showCredit = true
     @AppStorage("pressFont") private var fontRaw = PressFont.newsreader.rawValue
@@ -49,16 +51,18 @@ struct PressView: View {
     private var style: PressStyle { PressStyle(rawValue: styleRaw) ?? .plum }
     private var format: PressFormat { PressFormat(rawValue: formatRaw) ?? .story }
     private var options: PressOptions {
-        PressOptions(showName: showName && !poem.isExample, showDate: showDate && !poem.isExample,
+        // One field decides the name: empty means no name on the page.
+        PressOptions(showName: !writerName.trimmingCharacters(in: .whitespaces).isEmpty && !poem.isExample,
+                     showDate: showDate && !poem.isExample,
                      showCredit: showCredit, name: writerName, font: pressFont, ornament: StanzaOrnament.current)
     }
     private var pressFont: PressFont { PressFont(rawValue: fontRaw) ?? .newsreader }
-    private var locked: Bool { (style.needsUnlock || pressFont.needsUnlock) && !unlock.isUnlocked }
+    /// Plain text is never paid for: only a page on an unlock paper or typeface is locked.
+    private var locked: Bool { (style.needsUnlock || pressFont.needsUnlock) && !unlock.isUnlocked && !asText }
+    private var fits: Bool { asText || layout.fits }
     private var layout: PressCard.Layout { PressCard.layout(content, format: format, options: options) }
 
-    private var needsName: Bool {
-        showName && writerName.trimmingCharacters(in: .whitespaces).isEmpty
-    }
+    private var needsName: Bool { false }
 
     var body: some View {
         NavigationStack {
@@ -79,19 +83,30 @@ struct PressView: View {
                     }
 
                     // The page is the largest, calmest thing here. Hold it to press; swipe it to change paper.
+                    if asText {
+                        // Plain text: the words as they'll be shared, line breaks kept.
+                        Text(plainText)
+                            .font(.poem(.body))
+                            .foregroundStyle(Color.lnInk)
+                            .padding(20)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(RoundedRectangle(cornerRadius: Radius.card).fill(Color.lnSurface))
+                            .accessibilityIdentifier("pressTextPreview")
+                    } else {
                     HStack {
                         Spacer(minLength: 0)
                         pressablePage
                         Spacer(minLength: 0)
                     }
                     paperName
-                    if canPress && !pressedOnce {
+                    }
+                    if !asText && canPress && !pressedOnce {
                         Text("Hold the page to press it")
                             .font(.footnote)
                             .foregroundStyle(Color.lnSecondary)
                             .multilineTextAlignment(.center)
                     }
-                    styleStrip
+                    if !asText { styleStrip }
                     if needsName && !poem.isExample {
                         Button("Add your name to the page") { nameFocused = true }
                             .font(.subheadline.weight(.semibold))
@@ -109,7 +124,17 @@ struct PressView: View {
                         }
                     }
 
-                    chooser("Format", PressFormat.allCases.map { ($0.rawValue, $0.title) }, selection: $formatRaw)
+                    chooser("Format", PressFormat.allCases.map { ($0.rawValue, $0.title) } + [("text", "Text")],
+                            selection: Binding(get: { asText ? "text" : formatRaw },
+                                               set: { v in
+                                                   if v == "text" { asText = true } else { asText = false; formatRaw = v }
+                                               }))
+                    if asText {
+                        Text("Shares the poem as plain text, line breaks kept.")
+                            .font(.footnote)
+                            .foregroundStyle(Color.lnSecondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
 
                     if openedOnPDFFrom != nil && format.isPDF {
                         Text("This poem is longer than one image, so the Press opened on PDF page.")
@@ -118,7 +143,7 @@ struct PressView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
 
-                    if !layout.fits {
+                    if !fits {
                         VStack(alignment: .leading, spacing: 10) {
                             Label("Too long for one image. Use PDF page, or select lines first.",
                                   systemImage: "exclamationmark.circle")
@@ -172,17 +197,19 @@ struct PressView: View {
                             .padding(.horizontal, 18)
                             .frame(minHeight: 48)
                             .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.lnBorder))
-                            .disabled(!layout.fits)
+                            .disabled(!fits)
                             .accessibilityIdentifier("pressCopy")
                             .sensoryFeedback(.success, trigger: copied)
                     }
-                    Button(locked ? "Unlock all papers" : "Share") {
+                    Button {
                         if locked { showUnlock = true } else { share() }
+                    } label: {
+                        if locked { Text("Unlock all papers") } else { Label("Share", systemImage: "square.and.arrow.up") }
                     }
                     .buttonStyle(PrimaryButtonStyle())
-                    .disabled(!locked && !layout.fits)
-                    .opacity(!locked && !layout.fits ? 0.45 : 1)
-                    .accessibilityHint(!locked && !layout.fits ? "The poem doesn’t fit this format. Choose PDF page or press fewer lines." : "")
+                    .disabled(!locked && !fits)
+                    .opacity(!locked && !fits ? 0.45 : 1)
+                    .accessibilityHint(!locked && !fits ? "The poem doesn’t fit this format. Choose PDF page or press fewer lines." : "")
                     .accessibilityIdentifier("pressShare")
                 }
                 .padding(.horizontal, 20)
@@ -200,6 +227,7 @@ struct PressView: View {
 
     private func pressEvents(_ content: some View) -> some View {
         content
+            .sheet(item: $textShare) { t in ShareSheet(items: [t.text]) }
             .sheet(item: $shareItem) { item in
                 // A poem counts as pressed only once it's actually shared or saved.
                 ShareSheet(items: [item.url]) { completed in
@@ -228,7 +256,7 @@ struct PressView: View {
             } message: { Text(errorText ?? "") }
     }
 
-    private var canPress: Bool { !locked && layout.fits }
+    private var canPress: Bool { !locked && fits }
 
     /// The page itself is the press: hold it down and it settles and inks; let go early and it lifts back.
     /// A tap shows it full size. VoiceOver gets both as named actions.
@@ -417,13 +445,27 @@ struct PressView: View {
 
     /// A page that was shared or copied counts as pressed, and a small picture of it joins the Pressed gallery.
     private func markPressed() {
+        // Plain text isn't a pressed page.
+        guard !asText else { return }
         poem.pressedAt = .now
         let picture = PressCard.image(self.content, style: style, format: format.isPDF ? .story : format,
                                       options: options, scale: 1)
         PressedPages.keep(picture, poemID: poem.id)
     }
 
+    /// The poem as plain text: title, a blank line, then the lines exactly as written.
+    private var plainText: String {
+        let lines = content.lines.joined(separator: "\n")
+        return content.title.trimmingCharacters(in: .whitespaces).isEmpty ? lines : content.title + "\n\n" + lines
+    }
+
     private func copyPage() {
+        if asText {
+            UIPasteboard.general.setItems([["public.utf8-plain-text": plainText]], options: [.localOnly: true])
+            copied += 1
+            AccessibilityNotification.Announcement("Copied").post()
+            return
+        }
         if format.isPDF {
             // Copied pages stay on this iPhone: never sent to other devices through Universal Clipboard.
             UIPasteboard.general.setItems([["com.adobe.pdf": PressCard.pdf(content, style: style, options: options)]],
@@ -440,9 +482,9 @@ struct PressView: View {
     private var details: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("Name").foregroundStyle(Color.lnText)
-                TextField("Your name", text: $writerName,
-                          prompt: Text(needsName ? "Add your name to the page" : "Your name").foregroundStyle(Color.lnSecondary))
+                Text("Name on the page").foregroundStyle(Color.lnText)
+                TextField("Name on the page", text: $writerName,
+                          prompt: Text("None").foregroundStyle(Color.lnSecondary))
                     .multilineTextAlignment(.trailing)
                     .textContentType(.name)
                     .submitLabel(.done)
@@ -452,8 +494,6 @@ struct PressView: View {
             Divider()
             SectionTitle("On the page")
                 .frame(maxWidth: .infinity, minHeight: 36, alignment: .bottomLeading)
-            Toggle("My name", isOn: $showName).frame(minHeight: 48)
-            Divider()
             Toggle("Date first written", isOn: $showDate).frame(minHeight: 48)
             Divider()
             Toggle("\u{201C}Pressed with Lineation\u{201D}", isOn: $showCredit).frame(minHeight: 48)
@@ -466,7 +506,11 @@ struct PressView: View {
         let base = content.title.trimmingCharacters(in: .whitespaces).isEmpty ? "Poem" : content.title
         do {
             let url: URL
-            if format.isPDF {
+            if asText {
+                // The words themselves, so Messages and Mail take them as text, not as a file.
+                textShare = TextShare(text: plainText)
+                return
+            } else if format.isPDF {
                 url = try NotebookExport.temporaryFile(named: "\(base).pdf",
                                                        data: PressCard.pdf(content, style: style, options: options))
             } else {
@@ -481,6 +525,11 @@ struct PressView: View {
             errorText = "Something went wrong writing the file. Try again."
         }
     }
+}
+
+struct TextShare: Identifiable {
+    let id = UUID()
+    let text: String
 }
 
 struct ShareItem: Identifiable {
@@ -514,7 +563,7 @@ struct UnlockView: View {
     var body: some View {
         ScrollView {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Unlock all papers")
+            Text("More papers and typefaces")
                 .font(.poem(.title2, weight: 500))
                 .foregroundStyle(Color.lnText)
                 .accessibilityAddTraits(.isHeader)

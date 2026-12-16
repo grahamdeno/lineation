@@ -9,6 +9,8 @@ struct NotebookEditView: View {
     var isNew = false
     @FocusState private var nameFocused: Bool
     var onCancelNew: () -> Void = {}
+    /// Moves the notebook to the Wastebasket (its poems stay in All poems). Not offered for a new notebook.
+    var onDelete: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
     @State private var blurb = ""
@@ -36,7 +38,9 @@ struct NotebookEditView: View {
                 } header: {
                     Text("Description")
                 } footer: {
-                    Text("\(blurb.count) of \(Self.blurbLimit) characters. Shown under the notebook’s name.")
+                    // The count shows only when it's close to the limit.
+                    Text(blurb.count > 100 ? "\(blurb.count) of \(Self.blurbLimit) characters. Shown under the notebook’s name."
+                                           : "Shown under the notebook’s name.")
                 }
                 Section {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 88), spacing: 12)], spacing: 12) {
@@ -46,6 +50,17 @@ struct NotebookEditView: View {
                     .padding(.vertical, 6)
                 } header: {
                     Text("Cover")
+                }
+                if !isNew, let onDelete {
+                    Section {
+                        Button("Delete this notebook", role: .destructive) {
+                            dismiss()
+                            onDelete()
+                        }
+                        .accessibilityIdentifier("deleteNotebook")
+                    } footer: {
+                        Text("Its poems stay in All poems. The notebook waits in the Wastebasket for 30 days.")
+                    }
                 }
             }
             .scrollContentBackground(.hidden)

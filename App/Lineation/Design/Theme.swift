@@ -7,7 +7,8 @@ enum Theme {
         UIColor { $0.userInterfaceStyle == .dark ? UIColor(hex: dark) : UIColor(hex: light) }
     }
 
-    // Plum ink (chosen 2026-12-07): graphite neutrals, near-black buttons, and plum as the color of the poems.
+    // Plum ink (chosen 2026-12-07): graphite neutrals, plum buttons (in both modes since build 1015), and plum as the
+    // color of the poems.
 
     /// The page. (Build 1014 dropped the time-of-day grays: the four steps were too close to see.)
     static let ground = dynamic(0xF6F6F6, 0x0E0F11)
@@ -27,8 +28,9 @@ enum Theme {
     static let controlBorder = contrasted(0x7A7C82, 0x6E7076, high: 0x4A4C52, 0xA2A4AA)
     /// Accent text and marks: plum.
     static let accent = dynamic(0x4F2463, 0xA891D6)
-    /// Filled buttons: near-black by day, a mid plum at night (3:1 against the page, white text 5.6:1).
-    static let accentFill = dynamic(0x17171A, 0x8552A3)
+    /// Filled buttons: plum in both modes, so light and dark read as one app. By day the deep plum (white text
+    /// about 11:1); at night a mid plum (3:1 against the page, white text 5.6:1).
+    static let accentFill = dynamic(0x4F2463, 0x8552A3)
     static let onAccent = UIColor.white
     static let highlight = dynamic(0xEDE4F2, 0x3A2A45)
     /// The poems themselves are set in plum ink.

@@ -1,6 +1,6 @@
 # Lineation design system (0.3.0)
 
-The look is Plum ink (chosen 2026-12-07): clean graphite neutrals, near-black buttons, and plum as the color the
+The look is Plum ink (chosen 2026-12-07): clean graphite neutrals, plum filled buttons, and plum as the color the
 poems are written in, like a fountain pen. Poems are set in a serif; the app around them uses the system sans. Shapes
 are a little square and small labels are tracked capitals. Values live in [tokens.json](tokens.json). Mockups: the
 [ideas and palettes canvas](https://claude.ai/artifact/RXJ51AwePjv29ZazghvtC4) (board H). 0.3.0 (2026-12-12) follows
@@ -15,7 +15,7 @@ the fresh-eyes design review in docs/audit/fable-design-review.md.
   Dynamic Type.
 - The poem sits on paper: the writing page is the surface color, edge to edge, under the title.
 - One accent color, plum, for accent text, card edges and selected marks; the poems are set in plum ink. Filled
-  buttons are near-black by day and mid plum at night. Color is never the only signal. No browns. Destructive actions
+  filled buttons are plum in both modes (deep plum by day, mid plum at night). Color is never the only signal. No browns. Destructive actions
   are system red, never plum.
 - One note above the poem at a time, and one card above the poem list at a time.
 - Notebook covers use six muted tones (Stone, Slate, Moss, Sea, Plum, Ink, in `NotebookCover`). They're decoration,
@@ -42,7 +42,7 @@ the fresh-eyes design review in docs/audit/fable-design-review.md.
 | rule | #E3E3E5 | #2A2B2F | Dividers only, never a control edge |
 | controlBorder | #7A7C82 | #6E7076 | Unselected control outlines (3:1 or better on every paper step) |
 | accent | #4F2463 | #A891D6 | Plum: accent text, card edges, selected marks |
-| accentFill | #17171A | #8552A3 | Filled buttons with white text (3:1 against page and cards) |
+| accentFill | #4F2463 | #8552A3 | Filled buttons with white text (3:1 against page and cards) |
 | highlight | #EDE4F2 | #3A2A45 | Added text in Versions, always with a + mark |
 | warning | #8A5A00 | #E0A64A | The one warning color, always with words |
 

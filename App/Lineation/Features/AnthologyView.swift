@@ -14,6 +14,7 @@ struct AnthologyView: View {
     @State private var choosing = false
     @State private var shareItem: ShareItem?
     @State private var failed = false
+    @State private var paging = false
 
     private var all: [Anthology.Entry] {
         Anthology.entries(poems.map { (title: $0.title, body: $0.body, firstWritten: $0.firstWritten, isExample: $0.isExample) }, year: year)
@@ -56,20 +57,23 @@ struct AnthologyView: View {
                         }
                     }
                     contents
-                    FlowLayout(spacing: 10) {
-                        Button(choosing ? "Done choosing" : "Choose poems") { choosing.toggle() }
-                            .buttonStyle(ChipStyle(selected: choosing))
+                    // Two buttons of one size and shape.
+                    HStack(spacing: 12) {
+                        Button { choosing.toggle() } label: {
+                            Text(choosing ? "Done choosing" : "Choose poems")
+                                .font(.headline)
+                                .foregroundStyle(Color.lnText)
+                                .frame(maxWidth: .infinity, minHeight: 48)
+                                .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Color.lnBorder))
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
                         Button("Save as PDF") { save() }
                             .buttonStyle(PrimaryButtonStyle())
-                            .fixedSize()
                             .disabled(chosen.isEmpty)
                             .accessibilityIdentifier("saveAnthology")
                     }
                 }
-                Text("Made on this iPhone, for you only. Counts, never comparisons.")
-                    .font(.footnote)
-                    .foregroundStyle(Color.lnSecondary)
-                    .multilineTextAlignment(.center)
             }
             .padding(20)
         }
@@ -77,6 +81,7 @@ struct AnthologyView: View {
         .navigationTitle("The Year in Lines")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $shareItem) { ShareSheet(items: [$0.url]) }
+        .fullScreenCover(isPresented: $paging) { BookPager(year: year, entries: chosen) }
         .alert("Couldn’t make the PDF", isPresented: $failed) {
             Button("OK", role: .cancel) {}
         } message: { Text("Free up some space on this iPhone, then try again. Your poems are safe.") }
@@ -92,10 +97,14 @@ struct AnthologyView: View {
             }
         }
         .frame(width: 220, height: 300)
-        .background(RoundedRectangle(cornerRadius: 6).fill(Color(uiColor: Theme.dynamic(0x3A1846, 0x3D1F4D))))
+        .background(RoundedRectangle(cornerRadius: Radius.page).fill(Color(uiColor: Theme.dynamic(0x3A1846, 0x3D1F4D))))
         .shadow(color: .black.opacity(0.25), radius: 14, y: 8)
+        .onTapGesture { if !chosen.isEmpty { paging = true } }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Cover: \(String(year)), The Year in Lines")
+        .accessibilityAddTraits(chosen.isEmpty ? [] : .isButton)
+        .accessibilityHint(chosen.isEmpty ? "" : "Pages through the book")
+        .accessibilityIdentifier("anthologyCover")
     }
 
     private func stat(_ n: String, _ label: String) -> some View {
@@ -146,6 +155,36 @@ struct AnthologyView: View {
             shareItem = ShareItem(url: url)
         } else {
             failed = true
+        }
+    }
+}
+
+/// The year's book, a page at a time: swipe through the poems as they'll be set.
+struct BookPager: View {
+    let year: Int
+    let entries: [Anthology.Entry]
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            TabView {
+                ForEach(Array(entries.enumerated()), id: \.offset) { i, e in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text(e.title.isEmpty ? "Untitled" : e.title).font(.poem(.title2, weight: 500)).foregroundStyle(Color.lnText)
+                            HangingText(e.lines)
+                            Text("\(i + 1) of \(entries.count)").font(.footnote).foregroundStyle(Color.lnSecondary)
+                        }
+                        .padding(28)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+            }
+            .tabViewStyle(.page(indexDisplayMode: .never))
+            .background(Color.lnSurface.ignoresSafeArea())
+            .navigationTitle("The Year in Lines \(String(year))")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
         }
     }
 }

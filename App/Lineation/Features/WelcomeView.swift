@@ -4,6 +4,9 @@ import SwiftUI
 struct WelcomeView: View {
     let onStart: (NotebookView.StartAction) -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// "Start writing": the tilted page straightens and grows toward the writer before the editor opens.
+    @State private var starting = false
 
     /// The example poem, pressed on the house paper, as the first thing a new writer sees.
     private var pressedExample: UIImage {
@@ -22,7 +25,9 @@ struct WelcomeView: View {
                     .frame(maxHeight: typeSize.isAccessibilitySize ? 220 : 300)
                     .clipShape(RoundedRectangle(cornerRadius: Radius.page))
                     .shadow(color: .black.opacity(0.18), radius: 16, y: 8)
-                    .rotationEffect(.degrees(-2))
+                    .rotationEffect(.degrees(starting ? 0 : -2))
+                    .scaleEffect(starting ? 1.25 : 1)
+                    .opacity(starting ? 0 : 1)
                     .frame(maxWidth: .infinity)
                     .padding(.top, 28)
                     .accessibilityLabel("A poem pressed into a page: Low Tide, set in plum on white")
@@ -57,9 +62,19 @@ struct WelcomeView: View {
         .background(Color.lnGround.ignoresSafeArea())
     }
 
+    private func start() {
+        guard !starting else { return }
+        guard !reduceMotion else { onStart(.newPoem); return }
+        withAnimation(.easeIn(duration: 0.35)) { starting = true }
+        Task {
+            try? await Task.sleep(for: .milliseconds(320))
+            onStart(.newPoem)
+        }
+    }
+
     private var startButtons: some View {
             VStack(spacing: 6) {
-                Button("Start writing") { onStart(.newPoem) }
+                Button("Start writing") { start() }
                     .buttonStyle(PrimaryButtonStyle())
                     .accessibilityIdentifier("startWriting")
                 Button("See an example poem first") { onStart(.example) }

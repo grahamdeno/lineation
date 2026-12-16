@@ -15,6 +15,8 @@ struct EditorDisplay: Equatable {
     var sans = false
     /// Sizes the poem so its longest line fits on one row (within limits).
     var fitLongest = false
+    /// While typing, stanzas other than the one with the cursor are dimmed.
+    var focusStanza = false
 }
 
 /// A change to the Margin that goes with a change to the poem's text, so one undo takes back both.
@@ -197,7 +199,21 @@ struct PoemTextView: UIViewRepresentable {
             (tv as? PoemUITextView)?.refreshGutter()
         }
 
+        func textViewDidBeginEditing(_ tv: UITextView) {
+            if let p = tv as? PoemUITextView, p.display.focusStanza { p.applyStyle() }
+        }
+
+        func textViewDidEndEditing(_ tv: UITextView) {
+            // After the keyboard has gone, so every stanza is shown at full strength again.
+            if let p = tv as? PoemUITextView, p.display.focusStanza { DispatchQueue.main.async { p.applyStyle() } }
+        }
+
         func textViewDidChangeSelection(_ tv: UITextView) {
+            // Current stanza: restyle only when the cursor moves into another stanza.
+            if let p = tv as? PoemUITextView, p.display.focusStanza, p.isFirstResponder,
+               PoemUITextView.stanzaRange(in: p.text, at: p.selectedRange.location)?.location != p.focusedStanza?.location {
+                p.applyStyle()
+            }
             let r = tv.selectedRange
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.parent.selection != r else { return }
@@ -230,6 +246,9 @@ final class PoemUITextView: UITextView {
     var onCountTap: (String) -> Void = { _ in }
     /// While a line is being dragged by its number: which line, and where it would land.
     private var dragFrom: Int?
+    /// The carried line, lifted off the page and following the finger.
+    private var dragGhost: UIView?
+    private var dragGrab: CGFloat = 0
 
 
     /// Builds its own TextKit 1 stack, so the gutter can read line positions from the layout manager.
@@ -304,7 +323,8 @@ final class PoemUITextView: UITextView {
 
     private func strip(at point: CGPoint) -> Strip? {
         if display.lineNumbers, point.x < textContainerInset.left - 4 { return .numbers }
-        if display.syllables, point.x > bounds.width - textContainerInset.right + 4 { return .counts }
+        // The counts' tap area reaches a little into the page, so it's an easier target.
+        if display.syllables, point.x > bounds.width - textContainerInset.right - 6 { return .counts }
         return nil
     }
 
@@ -350,10 +370,12 @@ final class PoemUITextView: UITextView {
             // While a line is carried, the poem doesn't scroll under the finger.
             panGestureRecognizer.isEnabled = false
             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            liftLine(at: loc, finger: p.y)
             gutter.dragY = p.y
             gutter.setNeedsDisplay()
         case .changed:
             guard dragFrom != nil else { return }
+            if let ghost = dragGhost { ghost.center.y = p.y - dragGrab }
             gutter.dragY = p.y
             gutter.setNeedsDisplay()
         case .ended:
@@ -376,7 +398,40 @@ final class PoemUITextView: UITextView {
         }
     }
 
+    /// Lifts a copy of the line off the page, with a shadow, so the writer sees what they're carrying.
+    private func liftLine(at loc: Int, finger y: CGFloat) {
+        let r = PoemEditing.lineRange(in: text, at: loc)
+        guard r.length > 0 else { return }
+        layoutManager.ensureLayout(for: textContainer)
+        let glyphs = layoutManager.glyphRange(forCharacterRange: r, actualCharacterRange: nil)
+        var rect = layoutManager.boundingRect(forGlyphRange: glyphs, in: textContainer)
+        rect.origin.x += textContainerInset.left
+        rect.origin.y += textContainerInset.top
+        rect = rect.insetBy(dx: -6, dy: -3)
+        guard let snap = resizableSnapshotView(from: rect, afterScreenUpdates: false, withCapInsets: .zero) else { return }
+        let ghost = UIView(frame: rect)
+        ghost.backgroundColor = Theme.surface
+        ghost.layer.cornerRadius = 6
+        ghost.layer.shadowColor = UIColor.black.cgColor
+        ghost.layer.shadowOpacity = 0.18
+        ghost.layer.shadowRadius = 10
+        ghost.layer.shadowOffset = CGSize(width: 0, height: 6)
+        ghost.isUserInteractionEnabled = false
+        snap.frame = ghost.bounds
+        ghost.addSubview(snap)
+        addSubview(ghost)
+        dragGhost = ghost
+        dragGrab = y - ghost.center.y
+        if !UIAccessibility.isReduceMotionEnabled {
+            UIView.animate(withDuration: 0.15) { ghost.transform = CGAffineTransform(scaleX: 1.03, y: 1.03) }
+        }
+    }
+
     private func endDrag() {
+        if let ghost = dragGhost {
+            UIView.animate(withDuration: 0.15, animations: { ghost.alpha = 0 }, completion: { _ in ghost.removeFromSuperview() })
+        }
+        dragGhost = nil
         panGestureRecognizer.isEnabled = true
         dragFrom = nil
         gutter.dragY = nil
@@ -548,8 +603,44 @@ final class PoemUITextView: UITextView {
                 }
             }
         }
+        // Current stanza: while typing, the other stanzas step back.
+        focusedStanza = nil
+        if display.focusStanza, isFirstResponder, let stanza = Self.stanzaRange(in: text, at: selected.location) {
+            focusedStanza = stanza
+            let dim = Theme.poemInk.withAlphaComponent(0.3)
+            if stanza.location > 0 {
+                textStorage.addAttribute(.foregroundColor, value: dim, range: NSRange(location: 0, length: stanza.location))
+            }
+            let end = stanza.location + stanza.length
+            if end < full.length {
+                textStorage.addAttribute(.foregroundColor, value: dim, range: NSRange(location: end, length: full.length - end))
+            }
+        }
         textStorage.endEditing()
         selectedRange = selected
+    }
+
+    /// The stanza last given focus, so a cursor move inside it doesn't restyle the poem.
+    private(set) var focusedStanza: NSRange?
+
+    /// The stanza (lines between blank lines) holding `location`.
+    static func stanzaRange(in body: String, at location: Int) -> NSRange? {
+        let ns = body as NSString
+        guard ns.length > 0 else { return nil }
+        var start = PoemEditing.lineRange(in: body, at: location)
+        if PoemText.isBlank(ns.substring(with: start)) { return nil }
+        while start.location > 0 {
+            let prev = PoemEditing.lineRange(in: body, at: start.location - 1)
+            if PoemText.isBlank(ns.substring(with: prev)) { break }
+            start = NSRange(location: prev.location, length: start.location + start.length - prev.location)
+        }
+        var end = start.location + start.length
+        while end < ns.length {
+            let next = PoemEditing.lineRange(in: body, at: end + 1)
+            if next.location <= end || PoemText.isBlank(ns.substring(with: next)) { break }
+            end = next.location + next.length
+        }
+        return NSRange(location: start.location, length: end - start.location)
     }
 
     func refreshGutter() {
