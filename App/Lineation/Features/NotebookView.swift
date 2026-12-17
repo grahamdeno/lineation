@@ -369,15 +369,17 @@ struct NotebookView: View {
     private var searchField: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass").foregroundStyle(Color.lnSecondary).accessibilityHidden(true)
-            // The prompt says what it finds, on two rows if it needs them (a field's own prompt can't wrap).
+            // The prompt says what it finds, on one line: in full where it fits, else just "Search".
             ZStack(alignment: .leading) {
                 if search.isEmpty {
-                    Text("Search poems and margins")
-                        .font(.subheadline)
-                        .foregroundStyle(Color.lnSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
+                    ViewThatFits(in: .horizontal) {
+                        Text("Search poems and margins").lineLimit(1)
+                        Text("Search").lineLimit(1)
+                    }
+                    .font(.subheadline)
+                    .foregroundStyle(Color.lnSecondary)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
                 }
                 TextField("Search", text: $search, prompt: Text(""))
                 .focused($searchFocused)
@@ -396,10 +398,10 @@ struct NotebookView: View {
         }
         .padding(.leading, 14)
         .padding(.trailing, search.isEmpty ? 14 : 0)
-        .padding(.vertical, 6)
+        // One line, the same height and shape as New poem beside it.
         .frame(minHeight: 46)
-        .background(RoundedRectangle(cornerRadius: 23).fill(Color.lnSurface))
-        .overlay(RoundedRectangle(cornerRadius: 23).strokeBorder(Color.lnRule))
+        .background(Capsule().fill(Color.lnSurface))
+        .overlay(Capsule().strokeBorder(Color.lnRule))
         // A tap anywhere on the field, including a wrapped prompt, starts the search.
         .contentShape(Rectangle())
         .onTapGesture { searchFocused = true }
