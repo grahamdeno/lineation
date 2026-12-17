@@ -311,8 +311,14 @@ final class PoemVoice: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
     /// The most natural voice on this iPhone: the one chosen in Settings, else the best Premium or Enhanced
     /// English voice installed, else the system's own voice for the language. All of them run on the phone.
     static func bestVoice() -> AVSpeechSynthesisVoice? {
+        // Only a chosen voice that is still fit to read; one since left out falls back to the automatic choice.
         if let id = UserDefaults.standard.string(forKey: "readingVoice"), !id.isEmpty,
-           let v = AVSpeechSynthesisVoice(identifier: id) { return v }
+           let v = englishVoices().first(where: { $0.identifier == id }) { return v }
+        return automaticVoice()
+    }
+
+    /// The voice "Best available" means: the best natural voice, else the system's own voice.
+    static func automaticVoice() -> AVSpeechSynthesisVoice? {
         let code = AVSpeechSynthesisVoice.currentLanguageCode()
         let region = code.hasPrefix("en") ? code : "en-US"
         let better = englishVoices().filter { $0.quality != .default }
@@ -322,14 +328,12 @@ final class PoemVoice: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
         return AVSpeechSynthesisVoice(language: region) ?? AVSpeechSynthesisVoice(language: "en-US")
     }
 
-    /// English voices on this iPhone, best first, for the choice in Settings.
     /// English voices fit to read a poem, best first. Left out: the novelty voices, the old Eloquence voices
     /// (Eddy, Flo, Grandma, Reed, Rocko, Sandy, Shelley and the like) and the old Mac voices (Fred, Albert and
     /// the like), which all sound mechanical. What remains are Apple's Siri-style voices, basic and natural.
     static func englishVoices() -> [AVSpeechSynthesisVoice] {
         AVSpeechSynthesisVoice.speechVoices().filter { v in
-            v.language.hasPrefix("en") && !v.voiceTraits.contains(.isNoveltyVoice)
-                && !v.identifier.contains("eloquence") && !v.identifier.contains("speech.synthesis")
+            fitToRead(identifier: v.identifier, language: v.language, novelty: v.voiceTraits.contains(.isNoveltyVoice))
         }
         .sorted { $0.quality.rawValue != $1.quality.rawValue ? $0.quality.rawValue > $1.quality.rawValue : $0.name < $1.name }
     }
@@ -351,17 +355,14 @@ final class PoemVoice: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
     }
 
 
-    /// A label for the voice list: its name, where its English is from, and its quality.
-    static func label(_ v: AVSpeechSynthesisVoice) -> String {
-        let regionCode = Locale(identifier: v.language).region?.identifier ?? ""
-        let region = Locale.current.localizedString(forRegionCode: regionCode) ?? v.language
-        let quality = v.quality == .premium ? " (Premium)" : v.quality == .enhanced ? " (Enhanced)" : ""
-        return "\(v.name) \u{00B7} \(region)\(quality)"
+    nonisolated static func fitToRead(identifier: String, language: String, novelty: Bool) -> Bool {
+        language.hasPrefix("en") && !novelty && !identifier.contains("eloquence") && !identifier.contains("speech.synthesis")
     }
+
 
     /// True when only the basic built-in voices are installed: the app suggests downloading a better one.
     static var onlyBasicVoices: Bool {
-        !AVSpeechSynthesisVoice.speechVoices().contains { $0.language.hasPrefix("en") && $0.quality != .default }
+        !englishVoices().contains { $0.quality != .default }
     }
 
     /// A stanza as speech: a short breath at each line end, a little longer where the line ends a sentence.
@@ -555,7 +556,7 @@ struct VoicePickerView: View {
         List {
             Section {
                 row(id: "", title: "Best available",
-                    detail: PoemVoice.bestVoice().map { "Now \($0.name)" } ?? "")
+                    detail: PoemVoice.automaticVoice().map { "Now \($0.name)" } ?? "")
             } footer: {
                 Text("Tap a voice to hear it. The one with the check reads your poems.")
             }
@@ -574,6 +575,8 @@ struct VoicePickerView: View {
                                      : "Every voice reads on this iPhone. Nothing is sent anywhere.")
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(Color.lnGround)
         .navigationTitle("Reading voice")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { voices = PoemVoice.englishVoices() }
@@ -593,7 +596,8 @@ struct VoicePickerView: View {
     private func row(id: String, title: String, detail: String) -> some View {
         Button {
             readingVoice = id
-            sampler.play(voice: id.isEmpty ? PoemVoice.bestVoice() : AVSpeechSynthesisVoice(identifier: id))
+            if sampler.speaking && playing == id { sampler.stop(); return }
+            sampler.play(voice: id.isEmpty ? PoemVoice.automaticVoice() : AVSpeechSynthesisVoice(identifier: id))
             playing = id
         } label: {
             HStack(spacing: 12) {
@@ -628,7 +632,7 @@ final class VoiceSampler: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
     static let sample = ["I wandered lonely as a cloud", "That floats on high o\u{2019}er vales and hills,"]
 
     func play(voice: AVSpeechSynthesisVoice?) {
-        stop()
+        if synth.isSpeaking { synth.stopSpeaking(at: .immediate) }   // no deactivate between two samples
         synth.delegate = self
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
         try? AVAudioSession.sharedInstance().setActive(true)
@@ -640,10 +644,23 @@ final class VoiceSampler: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
 
     func stop() {
         if synth.isSpeaking { synth.stopSpeaking(at: .immediate) }
+        guard speaking else { return }
         speaking = false
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
+    private func ended() {
+        // A callback from a sample that was replaced arrives while the next one is speaking: ignore it.
+        guard speaking, !synth.isSpeaking else { return }
+        speaking = false
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 
     nonisolated func speechSynthesizer(_ s: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
-        Task { @MainActor in self.speaking = false }
+        Task { @MainActor in self.ended() }
+    }
+
+    nonisolated func speechSynthesizer(_ s: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
+        Task { @MainActor in self.ended() }
     }
 }

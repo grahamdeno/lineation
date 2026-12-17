@@ -69,8 +69,6 @@ struct SettingsView: View {
                                            : (AVSpeechSynthesisVoice(identifier: readingVoice)?.name ?? "Best available"))
                     }
                     .accessibilityIdentifier("readingVoice")
-                    NavigationLink("Get a better voice") { VoiceGuideView() }
-                        .accessibilityIdentifier("getBetterVoice")
                     LabeledContent("Name on the page") {
                         TextField("Name on the page", text: $writerName, prompt: Text("Your name").foregroundStyle(Color.lnSecondary))
                             .textContentType(.name)
