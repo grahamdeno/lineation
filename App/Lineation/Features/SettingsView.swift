@@ -161,6 +161,8 @@ struct SettingsView: View {
     private func loadVoices() {
         voices = PoemVoice.englishVoices()
         onlyBasic = !voices.contains { $0.quality != .default }
+        // The new voice already shows here; no need to announce it later in Reading.
+        if PoemVoice.waitingForBetterVoice && !onlyBasic { PoemVoice.waitingForBetterVoice = false }
         // A chosen voice that was since deleted falls back to the best available.
         if !readingVoice.isEmpty && !voices.contains(where: { $0.identifier == readingVoice }) { readingVoice = "" }
     }

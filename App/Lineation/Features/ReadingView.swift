@@ -54,7 +54,7 @@ struct ReadingView: View {
                 }
             }
             .navigationBarTitleDisplayMode(.inline)
-            .onAppear { current = 0 }
+            .onAppear { current = 0; checkForNewVoice() }
             .onChange(of: lineByLine) { current = 0; showChrome() }
             .onDisappear { voice.stop() }
             // Listening stops when the app is covered, locked or left.
@@ -62,6 +62,10 @@ struct ReadingView: View {
                 if scenePhase != .active { voice.stop() } else { checkForNewVoice() }
             }
             .onReceive(NotificationCenter.default.publisher(for: AVSpeechSynthesizer.availableVoicesDidChangeNotification)) { _ in
+                checkForNewVoice()
+            }
+            // Coming back from the Settings app, also where a presented view misses the scene change.
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
                 checkForNewVoice()
             }
             .sheet(isPresented: $showGuide) {
@@ -137,20 +141,14 @@ struct ReadingView: View {
             Text("Poems deserve a better voice.")
                 .font(.poem(.title3, weight: 500))
                 .foregroundStyle(Color.lnText)
+                .fixedSize(horizontal: false, vertical: true)
             Text("Your iPhone has natural voices, free to download.")
                 .font(.subheadline)
                 .foregroundStyle(Color.lnSecondary)
                 .fixedSize(horizontal: false, vertical: true)
-            FlowLayout(spacing: 22) {
-                Button("Show me how") { showGuide = true }
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(Color.lnAccent)
-                    .buttonStyle(TextActionStyle())
-                    .accessibilityIdentifier("voiceShowMe")
-                Button("Not now") { withAnimation(reduceMotion ? nil : Motion.quick) { guideDismissed = true } }
-                    .foregroundStyle(Color.lnSecondary)
-                    .buttonStyle(TextActionStyle())
-                    .accessibilityIdentifier("voiceNotNow")
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 22) { showMeButton; notNowButton }
+                VStack(alignment: .leading, spacing: 0) { showMeButton; notNowButton }
             }
         }
         .padding(16)
@@ -164,16 +162,40 @@ struct ReadingView: View {
         .accessibilityIdentifier("voiceCard")
     }
 
+    private var showMeButton: some View {
+        Button("Show me how") { showGuide = true }
+            .font(.body.weight(.semibold))
+            .foregroundStyle(Color.lnAccent)
+            .buttonStyle(TextActionStyle())
+            .accessibilityIdentifier("voiceShowMe")
+    }
+
+    private var notNowButton: some View {
+        Button("Not now") { withAnimation(reduceMotion ? nil : Motion.quick) { guideDismissed = true } }
+            .foregroundStyle(Color.lnSecondary)
+            .buttonStyle(TextActionStyle())
+            .accessibilityIdentifier("voiceNotNow")
+    }
+
     /// Back from the Settings app with a new natural voice: say so, and offer to hear the poem in it.
     private func checkForNewVoice() {
         guard PoemVoice.waitingForBetterVoice, let v = PoemVoice.newBetterVoice() else { return }
         PoemVoice.waitingForBetterVoice = false
         guideDismissed = true
+        showGuide = false   // close the directions so the news is seen
+        // A basic voice chosen earlier in Settings gives way to the new natural one.
+        if let id = UserDefaults.standard.string(forKey: "readingVoice"),
+           AVSpeechSynthesisVoice(identifier: id)?.quality == .default {
+            UserDefaults.standard.removeObject(forKey: "readingVoice")
+        }
+        let name = PoemVoice.bestVoice()?.name ?? v.name
         withAnimation(reduceMotion ? nil : Motion.quick) {
-            readyToast = Toast(message: "\(v.name) is ready.", actionTitle: "Listen again") { voice.speak(lines) }
+            readyToast = Toast(message: "\(name) is ready.", actionTitle: voice.heardOnce ? "Listen again" : "Listen") {
+                if lineByLine { lineByLine = false }
+                voice.speak(lines)
+            }
         }
         UINotificationFeedbackGenerator().notificationOccurred(.success)
-        AccessibilityNotification.Announcement("\(v.name) is ready.").post()
     }
 
     private var bottomButtons: some View {
@@ -322,12 +344,6 @@ final class PoemVoice: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
         if #available(iOS 26, *) { return "Read & Speak" } else { return "Spoken Content" }
     }
 
-    /// Where the iPhone keeps its voices, by the name this version of iOS uses.
-    static var voiceHint: String {
-        let page: String
-        if #available(iOS 26, *) { page = "Read & Speak" } else { page = "Spoken Content" }
-        return "For a more natural voice, download an Enhanced or Premium English voice in the Settings app: Accessibility, \(page), Voices. Lineation will use it."
-    }
 
     /// A label for the voice list: its name, where its English is from, and its quality.
     static func label(_ v: AVSpeechSynthesisVoice) -> String {
