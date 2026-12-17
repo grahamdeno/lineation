@@ -63,6 +63,7 @@ jobs:
             -scheme Lineation \
             -destination "id=${{ steps.sim.outputs.udid }}" \
             -skip-testing:LineationUITests/AuditUITests \
+            -skip-testing:LineationUITests/StoreUITests \
             -resultBundlePath ci-artifacts/Lineation.xcresult \
             -derivedDataPath build/dd \
             CODE_SIGNING_ALLOWED=NO \
@@ -122,6 +123,9 @@ jobs:
           - config: big-text
             device: "iPhone 17 Pro|iPhone 16 Pro"
             tests: "-only-testing:LineationUITests/AuditUITests/testAuditBigText"
+          - config: store
+            device: "iPhone 17 Pro Max|iPhone 16 Pro Max|iPhone 17 Pro|iPhone 16 Pro"
+            tests: "-only-testing:LineationUITests/StoreUITests"
           - config: small-phone
             device: "iPhone SE|iPhone 16e|iPhone 17e"
             tests: "-only-testing:LineationUITests/AuditUITests/testAuditSmallPhone"

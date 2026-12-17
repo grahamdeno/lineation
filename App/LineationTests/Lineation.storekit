@@ -1,0 +1,33 @@
+{
+  "identifier" : "6C3E1B52",
+  "nonRenewingSubscriptions" : [
+
+  ],
+  "products" : [
+    {
+      "displayPrice" : "5.99",
+      "familyShareable" : true,
+      "internalID" : "6848715683",
+      "localizations" : [
+        {
+          "description" : "Four more papers and three typefaces. Yours for good.",
+          "displayName" : "Papers and Typefaces",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "com.grahamdeno.lineation.unlock",
+      "referenceName" : "Lineation Unlock",
+      "type" : "NonConsumable"
+    }
+  ],
+  "settings" : {
+
+  },
+  "subscriptionGroups" : [
+
+  ],
+  "version" : {
+    "major" : 2,
+    "minor" : 0
+  }
+}
