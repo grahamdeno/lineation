@@ -237,12 +237,9 @@ struct PressView: View {
     private func pressEvents(_ content: some View) -> some View {
         content
             .sheet(item: $textShare) { t in ShareSheet(items: [t.text]) }
-            .sheet(item: $shareItem) { item in
+            .sheet(item: $shareItem, onDismiss: { NotebookExport.clearShared() }) { item in
                 // A poem counts as pressed only once it's actually shared or saved.
-                ShareSheet(items: [item.url]) { completed in
-                    NotebookExport.clearShared()
-                    if completed { markPressed() }
-                }
+                ShareSheet(items: [item.url]) { completed in if completed { markPressed() } }
             }
             .fullScreenCover(isPresented: $zoomed) {
                 PageZoomView(image: PressCard.image(self.content, style: style, format: format, options: options, scale: 3),

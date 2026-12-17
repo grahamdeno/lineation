@@ -48,6 +48,7 @@ final class UnlockStore: ObservableObject {
     }
 
     func buy() async {
+        guard !busy else { return }
         busy = true
         defer { busy = false }
         // The product may not have loaded at launch (a slow or missing connection): ask once more before failing.
@@ -79,6 +80,7 @@ final class UnlockStore: ObservableObject {
     }
 
     func restore() async {
+        guard !busy else { return }
         busy = true
         defer { busy = false }
         try? await AppStore.sync()

@@ -310,6 +310,7 @@ final class PoemUITextView: UITextView {
         guard let r = selectedTextRange, let t = text(in: r), !t.isEmpty else { return super.cut(sender) }
         UIPasteboard.general.setItems([["public.utf8-plain-text": t]], options: [.localOnly: true])
         replace(r, withText: "")
+        delegate?.textViewDidChange?(self)
     }
     /// "First line", shown in an empty poem so a new writer knows where the poem goes.
     private let placeholder = UILabel()

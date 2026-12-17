@@ -96,7 +96,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Privacy").foregroundStyle(Color.lnSecondary)
                 } footer: {
-                    Text(lock.message ?? "No accounts, no analytics. Poems leave only when you share them. Poems leave only when you share them.")
+                    Text(lock.message ?? "No accounts, no analytics. Poems leave only when you share them.")
                         .foregroundStyle(Color.lnSecondary)
                 }
 
@@ -121,17 +121,12 @@ struct SettingsView: View {
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
-            .sheet(item: $shareItem) { item in
-                ShareSheet(items: [item.url]) { done in
-                    if done { lastExportedAt = Date.now.timeIntervalSince1970 }
-                    NotebookExport.clearShared()
-                }
+            // Share files are removed once the share sheet closes (not when one destination finishes).
+            .sheet(item: $shareItem, onDismiss: { NotebookExport.clearShared() }) { item in
+                ShareSheet(items: [item.url]) { done in if done { lastExportedAt = Date.now.timeIntervalSince1970 } }
             }
-            .sheet(item: $shareFiles) { files in
-                ShareSheet(items: files.urls) { done in
-                    if done { lastExportedAt = Date.now.timeIntervalSince1970 }
-                    NotebookExport.clearShared()
-                }
+            .sheet(item: $shareFiles, onDismiss: { NotebookExport.clearShared() }) { files in
+                ShareSheet(items: files.urls) { done in if done { lastExportedAt = Date.now.timeIntervalSince1970 } }
             }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.plainText], allowsMultipleSelection: true) { result in
                 readFiles(result)

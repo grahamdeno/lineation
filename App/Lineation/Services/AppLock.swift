@@ -65,7 +65,8 @@ final class AppLock: ObservableObject {
         message = nil
         // Turning it off asks too, so someone holding an unlocked phone can't simply switch it off.
         guard on else {
-            if await evaluate(reason: "Turn off the lock for your poems") { enabled = false }
+            // With no passcode on the iPhone there's nothing to check against: let it be turned off.
+            if !canLock { enabled = false } else if await evaluate(reason: "Turn off the lock for your poems") { enabled = false }
             return
         }
         guard canLock else {
