@@ -791,3 +791,24 @@ final class EmptiedPoemRestoreTests: XCTestCase {
         XCTAssertEqual(p.body, "a held breath")
     }
 }
+
+/// Leaving the app keeps a draft once: never an empty one, never the same text twice.
+final class LeavingTheAppTests: XCTestCase {
+    @MainActor func testLeavingTheAppKeepsOneDraft() throws {
+        let container = try ModelContainer(for: Poem.self, PoemVersion.self, Notebook.self,
+                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let context = container.mainContext
+        let p = Poem(title: "", body: " ")
+        context.insert(p)
+        let t = Date(timeIntervalSince1970: 1_000)
+        XCTAssertNil(VersionKeeper.save(p, in: context, force: true, now: t))
+        p.body = "a held breath"
+        XCTAssertNotNil(VersionKeeper.save(p, in: context, force: true, now: t.addingTimeInterval(1)))
+        XCTAssertNil(VersionKeeper.save(p, in: context, force: true, now: t.addingTimeInterval(2)))
+        p.body = "a held breath\nand another"
+        XCTAssertNotNil(VersionKeeper.save(p, in: context, force: true, now: t.addingTimeInterval(3)))
+        try context.save()
+        XCTAssertEqual(p.versions.count, 2)
+        XCTAssertEqual(p.latestVersion?.body, "a held breath\nand another")
+    }
+}

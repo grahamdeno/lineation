@@ -206,6 +206,9 @@ jobs:
           - config: pro
             device: "iPhone 17 Pro|iPhone 16 Pro"
             tests: "-only-testing:LineationUITests/AuditUITests/testAuditDefaultLight -only-testing:LineationUITests/AuditUITests/testAuditDefaultDark -only-testing:LineationUITests/AuditUITests/testAuditAltLook"
+          - config: journey
+            device: "iPhone 17 Pro|iPhone 16 Pro"
+            tests: "-only-testing:LineationUITests/AuditUITests/testUserJourney"
           - config: big-text
             device: "iPhone 17 Pro|iPhone 16 Pro"
             tests: "-only-testing:LineationUITests/AuditUITests/testAuditBigText"

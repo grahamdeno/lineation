@@ -27,6 +27,201 @@ final class AuditUITests: XCTestCase {
         readingAndCapture(["-LNAppearance", "light"])
     }
 
+    /// journey: one writer's whole life with the app, on the real (not in-memory) store, so leaving, coming
+    /// back and relaunching are tested for real. Create, read, update, delete, move, restore, press, export,
+    /// search, settings, background and foreground, and a cold relaunch.
+    func testUserJourney() {
+        cfg = "journey"
+        let persist = ["-LNAppearance", "light", "-LNHideTips", "YES", "-LNSkipPressSetup", "YES", "-LNKeepChrome", "YES"]
+        func open(_ extra: [String] = []) {
+            app.terminate()
+            app = XCUIApplication()
+            app.launchArguments = persist + extra
+            app.launch()
+        }
+        func card(_ title: String) -> XCUIElement {
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
+        }
+
+        // 1. First launch, first poem.
+        open(["-LNShowWelcome", "YES"])
+        guard wait("startWriting", "U1 welcome on first launch") else { return }
+        step("U01-welcome")
+        tap("startWriting", "Start writing")
+        guard wait("poemTitle", "U1 editor opens") else { return }
+        check(app.keyboards.firstMatch.waitForExistence(timeout: 4), "U1 the keyboard is up on a new poem")
+        let title = el("poemTitle"); title.tap(); title.typeText("Low Tide\n")
+        let body = el("poemBody")
+        body.typeText("The harbor empties like a held breath,\nboats leaning on their own reflections,\n\nI came down to the water")
+        step("U02-first-poem-typing")
+        tap("keyboardDone", "Done")
+        sleep(1)
+        step("U03-first-poem-resting")
+
+        // 2. Leave the app mid-poem and come back: the poem is still there, as typed.
+        XCUIDevice.shared.press(.home)
+        sleep(3)
+        app.activate()
+        sleep(2)
+        check(el("poemBody").waitForExistence(timeout: 5), "U2 back in the app, the poem is still open")
+        check(((el("poemBody").value as? String) ?? "").contains("came down to the water"), "U2 the text survived leaving the app")
+        step("U04-back-from-background")
+
+        // 3. Close the app completely and open it again: the poem was saved.
+        open()
+        sleep(2)
+        let poemRow = card("Low Tide")
+        if !poemRow.waitForExistence(timeout: 6) {
+            // Reopened within five minutes it may go straight back into the poem.
+            if el("poemTitle").exists { back() }
+        }
+        check(card("Low Tide").waitForExistence(timeout: 6), "U3 after a cold relaunch the poem is in the list")
+        step("U05-after-relaunch")
+
+        // 4. Update: add a line, leave, come back: an earlier version is kept.
+        card("Low Tide").tap()
+        guard wait("poemBody", "U4 poem opens") else { return }
+        // Tap well inside the text, away from the line numbers (a tap there selects the whole line).
+        el("poemBody").coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.95)).tap()
+        el("poemBody").typeText("\nto be told nothing")
+        check(((el("poemBody").value as? String) ?? "").contains("held breath"), "U4 adding a line keeps the first line")
+        tap("keyboardDone", "Done")
+        back()
+        card("Low Tide").tap()
+        guard wait("openVersions", "U4 Versions is there") else { return }
+        tap("openVersions", "Versions")
+        sleep(1)
+        step("U06-versions-after-edit")
+        // Restore shows only once the slider is on an earlier version.
+        let slider = app.sliders.firstMatch
+        if slider.waitForExistence(timeout: 3) {
+            slider.adjust(toNormalizedSliderPosition: 0)
+            sleep(1)
+            if wait("restoreVersion", "U4 an earlier version can be restored", timeout: 3) {
+                tap("restoreVersion", "Restore")
+                check(el("toastAction").waitForExistence(timeout: 4), "U4 restoring offers Undo")
+                step("U07-restored-with-undo")
+                tap("toastAction", "Undo")
+            }
+        } else {
+            check(false, "U4 a second version exists after leaving the app and editing")
+        }
+        back()
+
+        // 5. Read it, line by line and whole.
+        tap("openReading", "Read")
+        guard wait("closeReading", "U5 Reading opens") else { return }
+        step("U08-reading")
+        if el("readingMode").waitForExistence(timeout: 3) { el("readingMode").tap(); sleep(1) }
+        if el("readNext").exists { el("readNext").tap(); sleep(1) }
+        step("U09-reading-line-by-line")
+        tap("closeReading", "Close Reading")
+
+        // 6. Press it and share.
+        tap("openPress", "Press")
+        if wait("pressPreview", "U6 Press opens") {
+            el("pressPreview").press(forDuration: 3.5)
+            sleep(2)
+            step("U10-after-press")
+            dismissShareSheet()
+            check(el("closePress").waitForExistence(timeout: 4) && el("closePress").isHittable, "U6 the share sheet closes back to the Press")
+            if el("closePress").exists { tap("closePress", "Close Press") }
+        }
+        back()
+
+        // 7. A notebook, and moving the poem into it.
+        tap("notebooksMenu", "Notebooks")
+        if app.buttons["New notebook\u{2026}"].waitForExistence(timeout: 5) {
+            app.buttons["New notebook\u{2026}"].firstMatch.tap()
+            if wait("notebookName", "U7 the name field shows") {
+                el("notebookName").tap()
+                el("notebookName").typeText("Harbor")
+                tap("notebookDone", "Done")
+            }
+        } else { check(false, "U7 New notebook on the shelf") }
+        sleep(2)
+        step("U11-new-notebook")
+        tap("notebooksMenu", "Notebooks")
+        tapButton("All poems")
+        sleep(1)
+        guard card("Low Tide").waitForExistence(timeout: 5) else { check(false, "U7 the poem is in All poems"); return }
+        card("Low Tide").press(forDuration: 1.2)
+        if app.buttons["Move to"].waitForExistence(timeout: 3) {
+            app.buttons["Move to"].tap()
+            tapButton("Harbor")
+        } else { check(false, "U7 Move to in the hold menu") }
+        sleep(1)
+        step("U12-moved")
+
+        // 8. Search.
+        tap("searchPoems", "Search")
+        el("searchPoems").typeText("harbor")
+        sleep(1)
+        check(card("Low Tide").exists, "U8 search finds the poem by a word in it")
+        step("U13-search")
+        if app.buttons["Clear the search"].waitForExistence(timeout: 3) {
+            app.buttons["Clear the search"].tap()
+        } else { check(false, "U8 the search can be cleared") }
+        sleep(1)
+
+        // 9. Duplicate, then delete one, then restore it from the Wastebasket.
+        guard card("Low Tide").waitForExistence(timeout: 5) else { check(false, "U9 the poem is listed after search"); return }
+        card("Low Tide").press(forDuration: 1.2)
+        tapButton("Duplicate")
+        sleep(1)
+        let copy = card("Low Tide")
+        copy.swipeLeft()
+        tapButton("Delete")
+        check(el("toastAction").waitForExistence(timeout: 4), "U9 delete offers Undo")
+        step("U14-deleted")
+        sleep(7)
+        tap("notebooksMenu", "Notebooks")
+        if wait("wastebasket", "U9 Wastebasket on the shelf") {
+            tap("wastebasket", "Wastebasket")
+            sleep(1)
+            step("U15-wastebasket")
+            let restore = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Restore'")).firstMatch
+            check(restore.waitForExistence(timeout: 4), "U9 the deleted poem waits in the Wastebasket")
+            if restore.exists { restore.tap() }
+            sleep(1)
+            tapButton("Close")
+        }
+
+        // 10. Settings: change something, see the voice page and export.
+        app.buttons["Settings"].firstMatch.tap()
+        sleep(1)
+        step("U16-settings")
+        if el("readingVoice").waitForExistence(timeout: 3) {
+            tap("readingVoice", "Reading voice")
+            sleep(1)
+            step("U17-reading-voice")
+            back()
+        }
+        if el("exportPage").exists {
+            tap("exportPage", "Export")
+            if el("exportAll").waitForExistence(timeout: 3) {
+                tap("exportAll", "Export all")
+                sleep(3)
+                step("U18-export")
+                dismissShareSheet()
+            }
+            back()
+        }
+        app.buttons["Done"].firstMatch.tap()
+
+        // 11. A cold relaunch at the end: everything is where it was left.
+        open()
+        sleep(2)
+        if el("poemTitle").exists { back() }
+        tap("notebooksMenu", "Notebooks")
+        check(app.buttons["Harbor"].waitForExistence(timeout: 5), "U11 the notebook survived a relaunch")
+        step("U19-final-shelf")
+        tapButton("Harbor")
+        sleep(1)
+        check(card("Low Tide").exists, "U11 the moved poem is in its notebook after a relaunch")
+        step("U20-final-notebook")
+    }
+
     /// default-dark: the core set.
     func testAuditDefaultDark() {
         cfg = "default-dark"
@@ -574,11 +769,16 @@ final class AuditUITests: XCTestCase {
         sleep(1)
     }
 
+    /// The share sheet's own Close sits on top of the screen's Close; tap the topmost one that can be tapped.
     private func dismissShareSheet() {
-        for label in ["Close", "Cancel"] where app.buttons[label].exists {
-            app.buttons[label].firstMatch.tap(); sleep(1); return
+        for label in ["Close", "Cancel"] {
+            if let b = app.buttons.matching(NSPredicate(format: "identifier == %@ OR label == %@", label, label)).allElementsBoundByIndex.last(where: { $0.isHittable }) {
+                b.tap(); sleep(1); return
+            }
         }
-        dismissSheet()
+        let top = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12))
+        top.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)))
+        sleep(1)
     }
 
     /// iOS 26 shows a confirmation dialog as a popover with no Cancel button; a tap outside it cancels.
