@@ -727,7 +727,8 @@ struct NotebookView: View {
         let now = Date.now
         let year = cal.component(.year, from: now)
         return cal.component(.month, from: now) == 12 && anthologyDismissedYear != year
-            && poems.contains { cal.component(.year, from: $0.firstWritten) == year && !$0.isExample }
+            // A small book needs a body of work: offered from five poems written this year.
+            && poems.filter { cal.component(.year, from: $0.firstWritten) == year && !$0.isExample }.count >= 5
     }
 
     private var anthologyCard: some View {

@@ -131,12 +131,15 @@ struct VersionsView: View {
                     .foregroundStyle(Color.lnSecondary)
                 Spacer()
                 // Keep is a word in the card's own header: plum when kept.
-                Button(v.kept ? "Kept" : "Keep") {
+                // Plum, with a mark, so it reads as something to tap (the journey walk found it read as a label).
+                Button {
                     v.kept.toggle()
                     UINotificationFeedbackGenerator().notificationOccurred(.success)
+                } label: {
+                    Label(v.kept ? "Kept" : "Keep", systemImage: v.kept ? "checkmark" : "bookmark")
                 }
                 .font(.footnote.weight(.semibold))
-                .foregroundStyle(v.kept ? Color.lnAccent : Color.lnSecondary)
+                .foregroundStyle(Color.lnAccent)
                 .buttonStyle(TextActionStyle())
                 .accessibilityLabel(v.kept ? "Kept. Tap to stop keeping this version" : "Keep this version")
                 .accessibilityIdentifier("keepVersion")
