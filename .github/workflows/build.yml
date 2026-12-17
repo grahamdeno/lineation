@@ -181,7 +181,11 @@ jobs:
             n=$(basename "$f" .png)
             sips -s format jpeg -s formatOptions 45 -Z 760 "$f" --out "store/$n.jpg" >/dev/null
             echo "SHOT $n $(base64 -i "store/$n.jpg" | tr -d '\n')"
+            # Full size, for the App Store Connect review screenshot (artifacts can't be fetched from chat).
+            sips -s format jpeg -s formatOptions 92 "$f" --out "store/$n-full.jpg" >/dev/null
+            echo "FULL $n $(base64 -i "store/$n-full.jpg" | tr -d '\n')"
           done
+          grep -ah "^STORE|" store/build.log | sort -u || true
 
       - uses: actions/upload-artifact@v4
         if: always()
