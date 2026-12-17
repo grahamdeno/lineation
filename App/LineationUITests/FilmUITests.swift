@@ -7,7 +7,7 @@ import XCTest
 final class FilmUITests: XCTestCase {
     private var app = XCUIApplication()
     private var started = Date()
-    private var name = ""
+    private var filmName = ""
 
     private let title = "Low Tide"
     private let lines = ["The harbor empties like a held breath,",
@@ -128,19 +128,19 @@ final class FilmUITests: XCTestCase {
     // MARK: Helpers
 
     private func begin(_ film: String, welcome: Bool = false) {
-        name = film
+        filmName = film
         app = XCUIApplication()
         app.launchArguments = ["-LNInMemory", "YES", "-LNHideTips", "YES", "-LNSkipPressSetup", "YES",
                                "-LNKeepChrome", "YES", "-LNAppearance", "light"]
             + (welcome ? ["-LNShowWelcome", "YES"] : [])
         app.launch()
         started = Date()
-        print("FILM|\(name)|launched")
+        print("FILM|\(filmName)|launched")
     }
 
     /// A moment worth keeping, in seconds from launch (the recording starts a little before launch).
     private func mark(_ moment: String) {
-        print("MARK|\(name)|\(moment)|\(String(format: "%.1f", Date().timeIntervalSince(started)))")
+        print("MARK|\(filmName)|\(moment)|\(String(format: "%.1f", Date().timeIntervalSince(started)))")
     }
 
     private func writeWholePoem() {
@@ -172,7 +172,7 @@ final class FilmUITests: XCTestCase {
 
     private func tap(_ id: String) {
         let e = el(id)
-        if e.waitForExistence(timeout: 5) { e.tap() } else { print("CHECK|film-\(name)|FAIL|\(id) exists") }
+        if e.waitForExistence(timeout: 5) { e.tap() } else { print("CHECK|film-\(filmName)|FAIL|\(id) exists") }
     }
 
     private func back() {
