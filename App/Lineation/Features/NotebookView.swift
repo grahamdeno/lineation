@@ -721,7 +721,7 @@ struct NotebookView: View {
         })
     }
 
-    /// In December, once there's a poem from this year: the year's anthology, until the writer says not now.
+    /// In December, once there are five poems from this year: the year's anthology, until the writer says not now.
     private var showAnthologyCard: Bool {
         let cal = Calendar.current
         let now = Date.now

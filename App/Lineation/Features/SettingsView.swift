@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 struct SettingsView: View {
     @EnvironmentObject private var unlock: UnlockStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Query(filter: #Predicate<Poem> { $0.deletedAt == nil }, sort: \Poem.firstWritten) private var poems: [Poem]
     @AppStorage("morningLinesOn") private var morningLinesOn = true
     @AppStorage("stanzaOrnament") private var ornament = StanzaOrnament.space.rawValue
@@ -82,7 +83,7 @@ struct SettingsView: View {
                             .multilineTextAlignment(.trailing)
                     }
                     NavigationLink { papersPage } label: {
-                        LabeledContent("Papers and typefaces", value: unlock.isUnlocked ? "Unlocked" : (unlock.product?.displayPrice ?? ""))
+                        LabeledContent("Papers and typefaces", value: unlock.isUnlocked ? "Unlocked" : (unlock.product?.displayPrice ?? "One-time purchase"))
                     }
                     .accessibilityIdentifier("papersPage")
                 } header: {
@@ -261,7 +262,7 @@ struct SettingsView: View {
                 Text("Syllables, stress and rhymes. Stored on this iPhone.").foregroundStyle(Color.lnSecondary)
             }
             Section {
-                Text("Every line comes with the app and is in the public domain everywhere, original and translation.")
+                Text("Every line comes with the app and is in the public domain in the United States and wherever copyright lasts 70 years after death, original and translation.")
                     .foregroundStyle(Color.lnText)
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
@@ -279,13 +280,22 @@ struct SettingsView: View {
         NavigationLink {
             LicensePage(item: LicenseText(title: name, file: file))
         } label: {
-            HStack {
+            // At the largest text sizes the licence name moves under the makers instead of squeezing the row.
+            if typeSize.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(name).foregroundStyle(Color.lnText)
                     Text(makers).font(.footnote).foregroundStyle(Color.lnSecondary)
+                    Text(licence).font(.footnote).foregroundStyle(Color.lnSecondary)
                 }
-                Spacer(minLength: 8)
-                Text(licence).font(.footnote).foregroundStyle(Color.lnSecondary)
+            } else {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(name).foregroundStyle(Color.lnText)
+                        Text(makers).font(.footnote).foregroundStyle(Color.lnSecondary)
+                    }
+                    Spacer(minLength: 8)
+                    Text(licence).font(.footnote).foregroundStyle(Color.lnSecondary)
+                }
             }
         }
         .accessibilityLabel("\(name), by \(makers), \(licence)")
