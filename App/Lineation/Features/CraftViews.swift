@@ -329,6 +329,7 @@ struct FormGuideView: View {
                             Button("Undo") {
                                 poem.body = previous
                                 before = nil
+                                alreadyInForm = false
                             }
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Color.lnAccent)

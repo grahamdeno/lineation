@@ -380,7 +380,7 @@ struct PressView: View {
         // Capped by the screen, so the paper's name and swatches stay in view under the page.
         let screenH = UIScreen.main.bounds.height
         // Small enough that the Format row stays above Copy and Share on every iPhone (audit walk, Dec 17).
-        let maxH: CGFloat = format == .square ? min(280, screenH * 0.32) : min(400, screenH * 0.40)
+        let maxH: CGFloat = format == .square ? min(280, screenH * 0.32) : screenH * (screenH < 700 ? 0.34 : 0.40)
         return Image(uiImage: image)
             .resizable()
             .aspectRatio(format.size, contentMode: .fit)

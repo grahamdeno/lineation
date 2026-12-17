@@ -268,8 +268,7 @@ struct NotebookView: View {
                                 .buttonStyle(ChipStyle(selected: filter == f))
                                 .accessibilityAddTraits(filter == f ? .isSelected : [])
                         }
-                        // How much of each poem the cards show, where it can always be seen (not only from the
-                        // title, which hides its menu while the title is large).
+                        // How much of each poem the cards show: the only place for this choice.
                         Menu {
                             densityMenu
                         } label: {
@@ -862,7 +861,7 @@ struct NotebookView: View {
             .accessibilityIdentifier("notebooksMenu")
     }
 
-    /// How much of each poem the cards show, chosen from the page's title.
+    /// How much of each poem the cards show, chosen from the View chip.
     @ViewBuilder private var densityMenu: some View {
         Picker("Cards show", selection: $cardDensity) {
             Text("Titles only").tag(0)
