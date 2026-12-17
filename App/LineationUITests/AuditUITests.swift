@@ -50,7 +50,14 @@ final class AuditUITests: XCTestCase {
         tap("startWriting", "Start writing")
         guard wait("poemTitle", "U1 editor opens") else { return }
         check(app.keyboards.firstMatch.waitForExistence(timeout: 4), "U1 the keyboard is up on a new poem")
-        let title = el("poemTitle"); title.tap(); title.typeText("Low Tide\n")
+        // The title has to hold the keyboard before typing: a slow runner can still be settling focus.
+        let title = el("poemTitle")
+        for _ in 0..<3 {
+            title.tap()
+            if (title.value(forKey: "hasKeyboardFocus") as? Bool) == true { break }
+            sleep(1)
+        }
+        title.typeText("Low Tide\n")
         let body = el("poemBody")
         body.typeText("The harbor empties like a held breath,\nboats leaning on their own reflections,\n\nI came down to the water")
         step("U02-first-poem-typing")
@@ -352,8 +359,11 @@ final class AuditUITests: XCTestCase {
 
         let card = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Low Tide'")).firstMatch
         if card.waitForExistence(timeout: 5) {
-            card.swipeLeft()
-            sleep(1)
+            // A swipe can fail to register on a slow runner: try up to three times until Delete shows.
+            for _ in 0..<3 where !app.buttons["Delete"].exists {
+                card.swipeLeft()
+                sleep(1)
+            }
             step("J3-02-swipe-actions")
             tapButton("Delete")
             sleep(1)
@@ -422,6 +432,12 @@ final class AuditUITests: XCTestCase {
                 dismissSheet()
             }
             if app.buttons["Restore purchases"].firstMatch.isHittable { app.buttons["Restore purchases"].firstMatch.tap() }
+            // Restore raises Apple's sign-in alert on a simulator with no account; cancel it so the walk goes on.
+            let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+            for host in [app, springboard] where host.alerts.buttons["Cancel"].waitForExistence(timeout: 5) {
+                host.alerts.buttons["Cancel"].tap()
+                break
+            }
             sleep(3)
             step("J6-03-after-restore")
             app.navigationBars.buttons.element(boundBy: 0).tap()
@@ -562,7 +578,8 @@ final class AuditUITests: XCTestCase {
             sleep(1)
             step("J8-03-search-russian")
             // Clear the search text first, then leave the search, so the full list comes back.
-            if search.buttons["Clear text"].exists { search.buttons["Clear text"].tap() }
+            if app.buttons["Clear the search"].exists { app.buttons["Clear the search"].tap() }
+            else if search.buttons["Clear text"].exists { search.buttons["Clear text"].tap() }
             if app.buttons["Cancel"].exists { app.buttons["Cancel"].firstMatch.tap() }
             else if app.buttons["Close"].exists { app.buttons["Close"].firstMatch.tap() }
             if app.keyboards.firstMatch.exists { app.keyboards.buttons.element(boundBy: app.keyboards.buttons.count - 1).tap() }
@@ -632,8 +649,9 @@ final class AuditUITests: XCTestCase {
             tapButton("Arrange my lines into the form\u{2019}s stanzas")
             sleep(1)
             step("C-03-after-arrange")
-            check(app.buttons["Undo"].exists || app.staticTexts.containing(NSPredicate(format: "label CONTAINS[c] 'version'")).firstMatch.exists,
-                  "C rearranging the poem offers Undo or says the earlier text is in Versions")
+            check(app.buttons["Undo"].exists || el("alreadyInForm").exists
+                  || app.staticTexts.containing(NSPredicate(format: "label CONTAINS[c] 'version'")).firstMatch.exists,
+                  "C rearranging the poem offers Undo, says the earlier text is in Versions, or says it's already in form")
             tapButton("Done")
         }
         tap("editorOptions", "Options")
@@ -729,7 +747,8 @@ final class AuditUITests: XCTestCase {
     private func launch(_ args: [String]) {
         app.terminate()
         app = XCUIApplication()
-        app.launchArguments = ["-LNInMemory", "YES", "-LNHideTips", "YES", "-LNSkipPressSetup", "YES"] + args
+        // Reading keeps its controls up during the walk (they hide after 2 s for a reader).
+        app.launchArguments = ["-LNInMemory", "YES", "-LNHideTips", "YES", "-LNSkipPressSetup", "YES", "-LNKeepChrome", "YES"] + args
         app.launch()
     }
 

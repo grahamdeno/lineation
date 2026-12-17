@@ -85,7 +85,14 @@ final class UnlockStore: ObservableObject {
         guard !busy else { return }
         busy = true
         defer { busy = false }
-        try? await AppStore.sync()
+        do {
+            try await AppStore.sync()
+        } catch StoreKitError.userCancelled {
+            // Cancelling Apple's sign-in isn't an answer about earlier purchases: say nothing.
+            return
+        } catch {
+            // Offline or another store error: what's already on this iPhone still counts.
+        }
         await refreshEntitlement()
         message = purchased ? "Your unlock is restored." : "No earlier purchase was found for this Apple Account."
     }

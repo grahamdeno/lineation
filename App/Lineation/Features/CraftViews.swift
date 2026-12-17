@@ -282,12 +282,15 @@ struct FormGuideView: View {
     @Environment(\.modelContext) private var context
     /// The poem as it was before the last reshaping, for Undo.
     @State private var before: String?
+    /// Said when there was nothing to change, so the button never seems to do nothing.
+    @State private var alreadyInForm = false
 
     private var lines: [String] { PoemText.lines(poem.body).filter { !$0.isStanzaBreak }.map(\.text) }
 
     /// Keeps the current text as a version, then reshapes it, so the earlier layout is never lost.
     private func reshape(_ newBody: String) {
-        guard newBody != poem.body else { return }
+        guard newBody != poem.body else { alreadyInForm = true; return }
+        alreadyInForm = false
         VersionKeeper.save(poem, in: context, force: true)
         before = poem.body
         poem.body = newBody
@@ -311,6 +314,12 @@ struct FormGuideView: View {
                         reshape(form.body(from: current))
                     }
                     .disabled(current.isEmpty)
+                    if alreadyInForm {
+                        Text("Your lines are already in this form\u{2019}s stanzas.")
+                            .font(.footnote)
+                            .foregroundStyle(Color.lnSecondary)
+                            .accessibilityIdentifier("alreadyInForm")
+                    }
                     if let previous = before {
                         HStack(spacing: 12) {
                             Text("Done. Your earlier layout is saved in Versions.")
