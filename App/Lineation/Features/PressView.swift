@@ -32,6 +32,7 @@ struct PressView: View {
     @State private var morePapers = false
     @State private var holdTask: Task<Void, Never>?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var copied = 0
     @FocusState private var nameFocused: Bool
     /// The caption under the page shows until the writer has pressed once.
@@ -190,14 +191,20 @@ struct PressView: View {
             .scrollDismissesKeyboard(.interactively)
             .background(Color.lnGroundDeep.ignoresSafeArea())
             .safeAreaInset(edge: .bottom) {
-                HStack(spacing: 12) {
+                // At the largest text sizes Copy and Share stack, so "Share" never breaks across rows.
+                let bar = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
+                bar {
                     if !locked {
-                        Button(copied > 0 ? "Copied" : "Copy") { copyPage() }
-                            .font(.headline)
-                            .foregroundStyle(Color.lnText)
-                            .padding(.horizontal, 18)
-                            .frame(minHeight: 48)
-                            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.lnBorder))
+                        Button { copyPage() } label: {
+                            Text(copied > 0 ? "Copied" : "Copy")
+                                .font(.headline)
+                                .foregroundStyle(Color.lnText)
+                                .padding(.horizontal, 18)
+                                .frame(maxWidth: typeSize.isAccessibilitySize ? .infinity : nil, minHeight: 48)
+                                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.lnBorder))
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
                             .disabled(!fits || holding)
                             .opacity(holding ? 0.45 : 1)
                             .accessibilityIdentifier("pressCopy")
@@ -391,17 +398,25 @@ struct PressView: View {
     private var styleStrip: some View {
         let all = PressStyle.allCases
         let shown = morePapers || all.prefix(4).contains(style) == false ? Array(all) : Array(all.prefix(4))
-        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 5), spacing: 10) {
-            ForEach(shown) { s in swatch(s) }
-            if shown.count < all.count {
+        // One row where it fits: four papers and More, or all six once More is tapped. Fixed squares, so large
+        // text can't squeeze them; on a very narrow screen (Display Zoom) the row wraps instead of clipping.
+        let side: CGFloat = shown.count < all.count ? 54 : 46
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) { stripItems(shown, all.count, side) }
+            FlowLayout(spacing: 8) { stripItems(shown, all.count, side) }
+        }
+    }
+
+    @ViewBuilder private func stripItems(_ shown: [PressStyle], _ total: Int, _ side: CGFloat) -> some View {
+            ForEach(shown) { s in swatch(s).frame(width: side, height: side) }
+            if shown.count < total {
                 Button { withAnimation(reduceMotion ? nil : Motion.quick) { morePapers = true } } label: {
                     Text("More")
                         .font(.footnote.weight(.medium))
                         .lineLimit(1)
                         .minimumScaleFactor(0.5)
                         .foregroundStyle(Color.lnText)
-                        .frame(maxWidth: .infinity, minHeight: 56)
-                        .aspectRatio(1, contentMode: .fit)
+                        .frame(width: side, height: side)
                         .background(RoundedRectangle(cornerRadius: Radius.control).fill(Color.lnSurface))
                         .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Color.lnBorder))
                 }
@@ -409,7 +424,6 @@ struct PressView: View {
                 .accessibilityLabel("More papers")
                 .accessibilityIdentifier("morePapers")
             }
-        }
     }
 
     private func swatch(_ s: PressStyle) -> some View {
@@ -426,8 +440,6 @@ struct PressView: View {
                         .padding(5)
                 }
             }
-            .frame(minHeight: 56)
-            .aspectRatio(1, contentMode: .fit)
             .clipShape(RoundedRectangle(cornerRadius: Radius.control))
             .overlay(RoundedRectangle(cornerRadius: Radius.control)
                 .strokeBorder(style == s ? Color.lnAccent : Color.lnBorder, lineWidth: style == s ? 3 : 1))

@@ -121,7 +121,10 @@ struct EditorView: View {
     }
 
     var body: some View {
-        sheets(mainContent)
+        // Artboard 1, largest text: the writing page grows to the first accessibility size and no further, so a
+        // ten-syllable line takes about two rows, the title and its count stay on one line each, and the bar
+        // keeps its buttons side by side. Screens opened from it (Reading, Press, Rhymes...) still grow fully.
+        sheets(mainContent.dynamicTypeSize(...DynamicTypeSize.accessibility1))
     }
 
     /// Split from the body so the compiler can check each part in reasonable time.
@@ -384,17 +387,20 @@ struct EditorView: View {
     }
 
     private var soundLegend: some View {
-        HStack(spacing: 14) {
+        // Side by side when it fits; stacked at the largest sizes, so no word breaks.
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                                                  : AnyLayout(HStackLayout(spacing: 14))
+        return layout {
             HStack(spacing: 6) {
                 Text("Abc").underline(true, color: Color.lnAccent).font(.footnote.weight(.semibold))
-                Text("same first sound").font(.footnote)
+                Text("same first sound").font(.footnote).fixedSize(horizontal: false, vertical: true)
             }
             HStack(spacing: 6) {
                 Text("Abc").font(.footnote.weight(.semibold)).padding(.horizontal, 3).background(Color.lnHighlight)
-                Text("same vowel sound").font(.footnote)
+                Text("same vowel sound").font(.footnote).fixedSize(horizontal: false, vertical: true)
             }
-            Spacer(minLength: 0)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .foregroundStyle(Color.lnSecondary)
         .padding(.horizontal, 20)
         .padding(.bottom, 6)
@@ -599,9 +605,8 @@ struct EditorView: View {
         Group {
             if typeSize.isAccessibilitySize {
                 // The same word buttons as at every size (artboard 1), two to a row so no word breaks.
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
-                    barItems
-                }
+                // Each button at its own width, wrapping to the next row when needed (no squeezing, no overlap).
+                FlowLayout(spacing: 8) { barItems }
             } else {
                 // One row when it fits; otherwise the buttons wrap instead of cutting their words.
                 ViewThatFits(in: .horizontal) {

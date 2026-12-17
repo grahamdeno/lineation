@@ -24,6 +24,9 @@ the fresh-eyes design review in docs/audit/fable-design-review.md.
 - No guilt mechanics: no streaks, nagging or counts of days missed. Small counts are not shown large.
 - Text grows to the largest Dynamic Type size without clipping. Targets are at least 44 by 44 points. The poem's own
   size can also be set apart from the system size, so lines stay readable at the largest sizes.
+  One exception, from artboard 1 (approved 2026-12-16): the writing page itself grows to the first accessibility
+  size and stops, so a ten-syllable line keeps to about two rows; Reading, the Press and every other screen grow
+  fully. A writer who wants the poem larger sets its size in View.
 - Light and dark both follow the system. Contrast is checked to WCAG AA: tokens.json lists the pairs, and a unit test
   computes them from the app's own colors.
 - Reduce Motion: transitions cross-fade with no movement.

@@ -202,7 +202,8 @@ struct ScansionView: View {
                         .font(.footnote)
                         .foregroundStyle(Color.lnSecondary)
                         .fixedSize(horizontal: false, vertical: true)
-                        .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 4, trailing: 20))
                 }
                 .listRowBackground(Color.clear)
 
