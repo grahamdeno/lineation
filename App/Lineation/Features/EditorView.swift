@@ -308,7 +308,13 @@ struct EditorView: View {
         .onAppear { leaving = false }
         // Left mid-poem: reopening Lineation within five minutes comes back here.
         .onChange(of: scenePhase) {
-            if scenePhase == .background { ResumePoem.leftOpen(poem.id) }
+            if scenePhase == .background {
+                ResumePoem.leftOpen(poem.id)
+                // Leaving the app keeps a draft, as leaving the poem does: the version before the next edit is
+                // never lost to a closed app.
+                VersionKeeper.save(poem, in: context, force: true)
+                try? context.save()
+            }
             // Back in the app with the poem still open: nothing to resume.
             if scenePhase == .active { ResumePoem.clear() }
         }

@@ -81,8 +81,10 @@ final class AuditUITests: XCTestCase {
         // 4. Update: add a line, leave, come back: an earlier version is kept.
         card("Low Tide").tap()
         guard wait("poemBody", "U4 poem opens") else { return }
-        el("poemBody").tap()
+        // Tap well inside the text, away from the line numbers (a tap there selects the whole line).
+        el("poemBody").coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.95)).tap()
         el("poemBody").typeText("\nto be told nothing")
+        check(((el("poemBody").value as? String) ?? "").contains("held breath"), "U4 adding a line keeps the first line")
         tap("keyboardDone", "Done")
         back()
         card("Low Tide").tap()
@@ -90,16 +92,19 @@ final class AuditUITests: XCTestCase {
         tap("openVersions", "Versions")
         sleep(1)
         step("U06-versions-after-edit")
-        if el("restoreVersion").waitForExistence(timeout: 3) && el("restoreVersion").isHittable {
-            // Step back one version, restore it, then Undo.
-            app.sliders.firstMatch.adjust(toNormalizedSliderPosition: 0)
+        // Restore shows only once the slider is on an earlier version.
+        let slider = app.sliders.firstMatch
+        if slider.waitForExistence(timeout: 3) {
+            slider.adjust(toNormalizedSliderPosition: 0)
             sleep(1)
-            tap("restoreVersion", "Restore")
-            check(el("toastAction").waitForExistence(timeout: 4), "U4 restoring offers Undo")
-            step("U07-restored-with-undo")
-            tap("toastAction", "Undo")
+            if wait("restoreVersion", "U4 an earlier version can be restored", timeout: 3) {
+                tap("restoreVersion", "Restore")
+                check(el("toastAction").waitForExistence(timeout: 4), "U4 restoring offers Undo")
+                step("U07-restored-with-undo")
+                tap("toastAction", "Undo")
+            }
         } else {
-            check(false, "U4 an earlier version can be restored")
+            check(false, "U4 a second version exists after leaving the app and editing")
         }
         back()
 
@@ -107,7 +112,6 @@ final class AuditUITests: XCTestCase {
         tap("openReading", "Read")
         guard wait("closeReading", "U5 Reading opens") else { return }
         step("U08-reading")
-        app.tap()
         if el("readingMode").waitForExistence(timeout: 3) { el("readingMode").tap(); sleep(1) }
         if el("readNext").exists { el("readNext").tap(); sleep(1) }
         step("U09-reading-line-by-line")
@@ -121,6 +125,7 @@ final class AuditUITests: XCTestCase {
             sleep(2)
             step("U10-after-press")
             dismissShareSheet()
+            check(el("closePress").waitForExistence(timeout: 4) && el("closePress").isHittable, "U6 the share sheet closes back to the Press")
             if el("closePress").exists { tap("closePress", "Close Press") }
         }
         back()
@@ -139,6 +144,7 @@ final class AuditUITests: XCTestCase {
         tap("notebooksMenu", "Notebooks")
         tapButton("All poems")
         sleep(1)
+        guard card("Low Tide").waitForExistence(timeout: 5) else { check(false, "U7 the poem is in All poems"); return }
         card("Low Tide").press(forDuration: 1.2)
         if app.buttons["Move to"].waitForExistence(timeout: 3) {
             app.buttons["Move to"].tap()
@@ -158,6 +164,7 @@ final class AuditUITests: XCTestCase {
         app.keyboards.buttons["search"].firstMatch.tap()
 
         // 9. Duplicate, then delete one, then restore it from the Wastebasket.
+        guard card("Low Tide").waitForExistence(timeout: 5) else { check(false, "U9 the poem is listed after search"); return }
         card("Low Tide").press(forDuration: 1.2)
         tapButton("Duplicate")
         sleep(1)
@@ -761,11 +768,16 @@ final class AuditUITests: XCTestCase {
         sleep(1)
     }
 
+    /// The share sheet's own Close sits on top of the screen's Close; tap the topmost one that can be tapped.
     private func dismissShareSheet() {
-        for label in ["Close", "Cancel"] where app.buttons[label].exists {
-            app.buttons[label].firstMatch.tap(); sleep(1); return
+        for label in ["Close", "Cancel"] {
+            if let b = app.buttons.matching(identifier: label).allElementsBoundByIndex.last(where: { $0.isHittable }) {
+                b.tap(); sleep(1); return
+            }
         }
-        dismissSheet()
+        let top = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12))
+        top.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)))
+        sleep(1)
     }
 
     /// iOS 26 shows a confirmation dialog as a popover with no Cancel button; a tap outside it cancels.
