@@ -96,7 +96,13 @@ enum NotebookExport {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("Share", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let url = dir.appendingPathComponent(safe)
-        try data.write(to: url, options: .atomic)
+        try data.write(to: url, options: [.atomic, .completeFileProtection])
         return url
+    }
+
+    /// Removes every file made for sharing. Called at launch and when a share sheet closes, so no copy of a
+    /// poem lingers after it's shared, deleted or emptied from the Wastebasket.
+    static func clearShared() {
+        try? FileManager.default.removeItem(at: FileManager.default.temporaryDirectory.appendingPathComponent("Share", isDirectory: true))
     }
 }

@@ -23,7 +23,9 @@ struct NewPoemIntent: AppIntent {
     func perform() async throws -> some IntentResult {
         #if !LINEATION_WIDGETS
         var e: Epigraphs.Epigraph?
-        if let epigraph, let poet, !epigraph.isEmpty { e = Epigraphs.Epigraph(text: epigraph, poet: poet) }
+        if let epigraph, let poet, !epigraph.isEmpty {
+            e = Epigraphs.Epigraph(text: String(epigraph.prefix(300)), poet: String(poet.prefix(120)))
+        }
         QuickCapture.shared.request(firstLine: nil, epigraph: e)
         #endif
         return .result()

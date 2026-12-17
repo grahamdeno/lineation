@@ -17,7 +17,7 @@ independent check on this one. Graham approves the result.
 | Export | Found: margin lines were not exported. Fixed in 5e244b0, with ExportMarginTests. Export of each poem includes every earlier version. | Fixed. |
 | Store failure | Found: the app called `fatalError` if the store couldn't open (a crash loop with no way out). Fixed in 5e244b0: a calm page says the poems are still there and links to support. The store file is never touched or replaced. | Fixed. |
 | Versioned schema | No `VersionedSchema` yet. Lightweight migrations work without one, and a V1 schema matching this exact model can be adopted in 1.1 when the first change needs a custom stage. | Accepted for 1.0; decision recorded. |
-| Other on-device data | UserDefaults: settings, epigraphs, resting dates, pressed-page records; pressed images in the app's Documents. All local, covered by the privacy manifest (CA92.1). | Pass. |
+| Other on-device data | UserDefaults: settings, epigraphs, resting dates, pressed-page records; pressed thumbnails in Application Support/Pressed (complete file protection); share files in tmp/Share, written with complete protection and cleared at launch and when the share sheet closes. All local, covered by the privacy manifest (CA92.1). | Pass. |
 
 ## Purchase
 

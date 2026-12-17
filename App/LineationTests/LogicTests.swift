@@ -1,6 +1,7 @@
 import CoreGraphics
 import UIKit
 import XCTest
+import SwiftData
 import SwiftUI
 @testable import Lineation
 
@@ -769,5 +770,24 @@ final class ExportMarginTests: XCTestCase {
         XCTAssertTrue(all.contains("In the margin:\nkept for later"))
         let none = NotebookExport.text([NotebookExport.Entry(title: "T", body: "a line", firstWritten: now)], exportedAt: now)
         XCTAssertFalse(none.contains("In the margin"))
+    }
+}
+
+/// Restoring an emptied poem brings back its last draft, so it isn't swept away again as empty.
+final class EmptiedPoemRestoreTests: XCTestCase {
+    @MainActor func testRestoreBringsBackTheLastDraft() throws {
+        let container = try ModelContainer(for: Poem.self, PoemVersion.self, Notebook.self,
+                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let context = container.mainContext
+        let p = Poem(title: "", body: "")
+        context.insert(p)
+        let v = PoemVersion(title: "Low Tide", body: "a held breath", savedAt: Date(timeIntervalSince1970: 1))
+        let blank = PoemVersion(title: "", body: "", savedAt: Date(timeIntervalSince1970: 2))
+        p.versions = [v, blank]
+        Wastebasket.move(p)
+        Wastebasket.restore(p)
+        XCTAssertNil(p.deletedAt)
+        XCTAssertEqual(p.title, "Low Tide")
+        XCTAssertEqual(p.body, "a held breath")
     }
 }

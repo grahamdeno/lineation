@@ -7,7 +7,15 @@ enum Wastebasket {
 
     static func move(_ poem: Poem, now: Date = .now) { poem.deletedAt = now }
     static func move(_ notebook: Notebook, now: Date = .now) { notebook.deletedAt = now }
-    static func restore(_ poem: Poem) { poem.deletedAt = nil }
+    static func restore(_ poem: Poem) {
+        poem.deletedAt = nil
+        // An emptied poem comes back with its last draft, so it isn't swept away again as empty.
+        if PoemText.isBlank(poem.title), PoemText.isBlank(poem.body), poem.ghostLines.isEmpty,
+           let last = poem.sortedVersions.last(where: { !PoemText.isBlank($0.body) || !PoemText.isBlank($0.title) }) {
+            poem.title = last.title
+            poem.body = last.body
+        }
+    }
     static func restore(_ notebook: Notebook) { notebook.deletedAt = nil }
 
     /// Whole days left before an item is removed for good, never below zero.

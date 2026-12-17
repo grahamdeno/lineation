@@ -17,6 +17,7 @@ struct LineationApp: App {
         let defaults = UserDefaults.standard
         let inMemory = defaults.bool(forKey: "LNInMemory")
         let config = ModelConfiguration(isStoredInMemoryOnly: inMemory)
+        NotebookExport.clearShared()
         container = try? ModelContainer(for: Poem.self, PoemVersion.self, Notebook.self, configurations: config)
         #if DEBUG
         if let container { DemoData.seedIfAsked(container) }

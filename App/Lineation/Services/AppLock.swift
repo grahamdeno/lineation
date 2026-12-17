@@ -63,7 +63,11 @@ final class AppLock: ObservableObject {
     /// Turning the lock on asks once, so the writer knows it works before relying on it. It doesn't lock now.
     func setEnabled(_ on: Bool) async {
         message = nil
-        guard on else { enabled = false; return }
+        // Turning it off asks too, so someone holding an unlocked phone can't simply switch it off.
+        guard on else {
+            if await evaluate(reason: "Turn off the lock for your poems") { enabled = false }
+            return
+        }
         guard canLock else {
             message = "Set a passcode for this iPhone in Settings first; the lock needs one."
             return

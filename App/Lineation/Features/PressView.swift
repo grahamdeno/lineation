@@ -240,6 +240,7 @@ struct PressView: View {
             .sheet(item: $shareItem) { item in
                 // A poem counts as pressed only once it's actually shared or saved.
                 ShareSheet(items: [item.url]) { completed in
+                    NotebookExport.clearShared()
                     if completed { markPressed() }
                 }
             }
@@ -534,7 +535,10 @@ struct PressView: View {
     }
 
     private func share() {
-        let base = content.title.trimmingCharacters(in: .whitespaces).isEmpty ? "Poem" : content.title
+        // A safe, short file name from the title (a very long title would make the file fail to write).
+        var taken = Set<String>()
+        let base = String(NotebookExport.fileName(for: content.title.trimmingCharacters(in: .whitespaces).isEmpty
+                                                  ? "Poem" : content.title, taken: &taken).dropLast(4))
         do {
             let url: URL
             if asText {

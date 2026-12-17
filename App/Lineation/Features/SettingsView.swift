@@ -96,7 +96,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Privacy").foregroundStyle(Color.lnSecondary)
                 } footer: {
-                    Text(lock.message ?? "No accounts, no analytics, no network. Poems leave only when you share them.")
+                    Text(lock.message ?? "No accounts, no analytics. Poems leave only when you share them. Poems leave only when you share them.")
                         .foregroundStyle(Color.lnSecondary)
                 }
 
@@ -122,10 +122,16 @@ struct SettingsView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .sheet(item: $shareItem) { item in
-                ShareSheet(items: [item.url]) { done in if done { lastExportedAt = Date.now.timeIntervalSince1970 } }
+                ShareSheet(items: [item.url]) { done in
+                    if done { lastExportedAt = Date.now.timeIntervalSince1970 }
+                    NotebookExport.clearShared()
+                }
             }
             .sheet(item: $shareFiles) { files in
-                ShareSheet(items: files.urls) { done in if done { lastExportedAt = Date.now.timeIntervalSince1970 } }
+                ShareSheet(items: files.urls) { done in
+                    if done { lastExportedAt = Date.now.timeIntervalSince1970 }
+                    NotebookExport.clearShared()
+                }
             }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.plainText], allowsMultipleSelection: true) { result in
                 readFiles(result)
@@ -198,6 +204,11 @@ struct SettingsView: View {
                     .accessibilityIdentifier("importFiles")
                 PasteButton(payloadType: String.self) { strings in
                     guard let text = strings.first else { return }
+                    // The same 1 MB limit as files.
+                    guard text.utf8.count <= 1_000_000 else {
+                        Task { @MainActor in importMessage = "That text is too long to add as one poem." }
+                        return
+                    }
                     let p = PoemImport.poem(pasted: text)
                     Task { @MainActor in
                         importDate = .now

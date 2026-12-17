@@ -48,14 +48,14 @@ final class UnlockStore: ObservableObject {
     }
 
     func buy() async {
+        busy = true
+        defer { busy = false }
         // The product may not have loaded at launch (a slow or missing connection): ask once more before failing.
         if product == nil { product = try? await Product.products(for: [Self.productID]).first }
         guard let product else {
             message = "The App Store can’t be reached right now. Plum and Plain work in every format."
             return
         }
-        busy = true
-        defer { busy = false }
         do {
             switch try await product.purchase() {
             case .success(let verification):
