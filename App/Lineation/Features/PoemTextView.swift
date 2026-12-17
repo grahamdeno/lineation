@@ -494,7 +494,8 @@ final class PoemUITextView: UITextView {
     private var bandShown = false
     private lazy var currentLineBand: UIView = {
         let v = UIView()
-        v.backgroundColor = Theme.highlight
+        // Its own colour, so assonance shading and the Put back flash still show on this line.
+        v.backgroundColor = Theme.lineBand
         v.layer.cornerRadius = 4
         v.isUserInteractionEnabled = false
         v.isHidden = true
@@ -511,7 +512,7 @@ final class PoemUITextView: UITextView {
             return
         }
         let r = PoemEditing.lineRange(in: text, at: selectedRange.location)
-        layoutManager.ensureLayout(for: textContainer)
+        layoutManager.ensureLayout(forCharacterRange: r)
         var rect: CGRect
         if r.length == 0 {
             rect = caretRect(for: selectedTextRange?.start ?? beginningOfDocument)
@@ -613,9 +614,16 @@ final class PoemUITextView: UITextView {
             size = Self.defaultPoemSize
             scaled = true
         }
-        let wanted = scaled ? UIFontMetrics(forTextStyle: .body).scaledValue(for: size) : size
+        // The writing page stops growing at the first accessibility size (artboard 1). Clamped here because
+        // scaledValue(for:) alone follows the system size, not this view's.
+        let system = traitCollection.preferredContentSizeCategory
+        let category: UIContentSizeCategory = system > .accessibilityMedium ? .accessibilityMedium : system
+        let wanted = scaled
+            ? UIFontMetrics(forTextStyle: .body).scaledValue(
+                for: size, compatibleWith: UITraitCollection(preferredContentSizeCategory: category))
+            : size
         // At the accessibility sizes, small enough that no word breaks across rows.
-        let fitted = traitCollection.preferredContentSizeCategory.isAccessibilityCategory ? wordsFit(wanted) : wanted
+        let fitted = category.isAccessibilityCategory ? wordsFit(wanted) : wanted
         return display.sans ? UIFont.systemFont(ofSize: fitted) : Fonts.newsreader(fitted)
     }
 

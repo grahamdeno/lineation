@@ -33,6 +33,8 @@ enum Theme {
     static let accentFill = dynamic(0x4F2463, 0x8552A3)
     static let onAccent = UIColor.white
     static let highlight = dynamic(0xEDE4F2, 0x3A2A45)
+    /// The line being written: quieter than highlight, firmer under Increase Contrast.
+    static let lineBand = contrasted(0xF0EAF4, 0x2A2130, high: 0xE2D6EA, 0x3A2D44)
     /// The poems themselves are set in plum ink.
     static let poemInk = dynamic(0x4A1C5C, 0xD8C6EA)
 

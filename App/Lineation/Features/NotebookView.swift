@@ -399,10 +399,11 @@ struct NotebookView: View {
         .padding(.leading, 14)
         .padding(.trailing, search.isEmpty ? 14 : 0)
         // One line, the same height and shape as New poem beside it.
+        .padding(.vertical, 6)
         .frame(minHeight: 46)
         .background(Capsule().fill(Color.lnSurface))
         .overlay(Capsule().strokeBorder(Color.lnRule))
-        // A tap anywhere on the field, including a wrapped prompt, starts the search.
+        // A tap anywhere on the field starts the search.
         .contentShape(Rectangle())
         .onTapGesture { searchFocused = true }
     }
