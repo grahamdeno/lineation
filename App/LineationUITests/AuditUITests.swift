@@ -540,7 +540,12 @@ final class AuditUITests: XCTestCase {
 
     private func tap(_ id: String, _ what: String) {
         let e = el(id)
-        if e.waitForExistence(timeout: 5) && e.isHittable { e.tap() } else { check(false, "can tap \(what)") }
+        // At the largest text sizes some buttons sit below the fold (the welcome page scrolls): scroll as a person would.
+        if e.waitForExistence(timeout: 5) && !e.isHittable {
+            var tries = 0
+            while !e.isHittable && tries < 5 { app.swipeUp(); tries += 1 }
+        }
+        if e.exists && e.isHittable { e.tap() } else { check(false, "can tap \(what)") }
     }
 
     private func tapButton(_ label: String) {
