@@ -74,6 +74,8 @@ final class UnlockStore: ObservableObject {
             @unknown default:
                 break
             }
+        } catch StoreKitError.userCancelled {
+            // Cancelling is the writer's choice, not an error, however StoreKit reports it.
         } catch {
             message = "The purchase didn’t go through. You weren’t charged."
         }
