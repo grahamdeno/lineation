@@ -598,8 +598,10 @@ struct EditorView: View {
     private var bottomBar: some View {
         Group {
             if typeSize.isAccessibilitySize {
-                // One full-width word button; Versions and the margin are its first items, so no word breaks.
-                optionsMenu(big: true)
+                // The same word buttons as at every size (artboard 1), two to a row so no word breaks.
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                    barItems
+                }
             } else {
                 // One row when it fits; otherwise the buttons wrap instead of cutting their words.
                 ViewThatFits(in: .horizontal) {
@@ -681,6 +683,8 @@ struct EditorView: View {
                 .contentShape(Capsule())
         }
         .foregroundStyle(Color.lnText)
+        // Items read top to bottom in the order written (Form first), even when the menu opens upward.
+        .menuOrder(.fixed)
         .accessibilityIdentifier(id)
     }
 
