@@ -407,7 +407,7 @@ final class AuditUITests: XCTestCase {
         time("settings-open", since: t)
         step("J6-01-settings", audit: true)
 
-        // Four groups. Purchases live on Papers and typefaces; export on its own page.
+        // Five groups. Purchases live on Papers and typefaces (The Press); export on its own page.
         let help = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] 'how lineation works'")).firstMatch
         check(help.exists, "J11 Settings has a way to learn how Lineation works, inside the app")
         var tries = 0
@@ -451,16 +451,27 @@ final class AuditUITests: XCTestCase {
         app.swipeUp()
         sleep(1)
         step("J6-05-settings-lower", audit: true)
-        for row in ["Newsreader typeface (SIL Open Font License)", "CMU Pronouncing Dictionary"] {
-            if app.buttons[row].exists {
-                app.buttons[row].tap()
-                sleep(1)
-                step("J6-06-license-\(row.prefix(10).replacingOccurrences(of: " ", with: "-"))")
-                tapButton("Done")
-                sleep(1)
-            } else {
-                check(false, "J6 \(row) row exists")
+        // Acknowledgements: credits, each opening its licence as a page.
+        if el("acknowledgements").waitForExistence(timeout: 3) {
+            tap("acknowledgements", "Acknowledgements")
+            sleep(1)
+            step("J6-06-acknowledgements", audit: true)
+            for row in ["Newsreader", "CMU Pronouncing Dictionary"] {
+                let b = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", row)).firstMatch
+                if b.waitForExistence(timeout: 3) {
+                    b.tap()
+                    sleep(1)
+                    step("J6-07-license-\(row.prefix(10).replacingOccurrences(of: " ", with: "-"))")
+                    app.navigationBars.buttons.element(boundBy: 0).tap()
+                    sleep(1)
+                } else {
+                    check(false, "J6 \(row) credit exists")
+                }
             }
+            app.navigationBars.buttons.element(boundBy: 0).tap()
+            sleep(1)
+        } else {
+            check(false, "J6 Acknowledgements row exists")
         }
         // Privacy policy and Help and support open Safari; walked on the phone (the site isn't live yet).
         check(app.links["Privacy policy"].exists || app.buttons["Privacy policy"].exists, "J6 Privacy policy row exists")

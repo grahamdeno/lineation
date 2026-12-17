@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 struct SettingsView: View {
     @EnvironmentObject private var unlock: UnlockStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Query(filter: #Predicate<Poem> { $0.deletedAt == nil }, sort: \Poem.firstWritten) private var poems: [Poem]
     @AppStorage("morningLinesOn") private var morningLinesOn = true
     @AppStorage("stanzaOrnament") private var ornament = StanzaOrnament.space.rawValue
@@ -16,7 +17,6 @@ struct SettingsView: View {
     @ObservedObject private var overrides = SyllableOverrides.shared
     @State private var shareItem: ShareItem?
     @State private var showUnlock = false
-    @State private var license: LicenseText?
     @State private var exportFailed = false
     @State private var confirmClear = false
     @ObservedObject private var lock = AppLock.shared
@@ -39,19 +39,16 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
-                // Four groups: Your poems, The page, Privacy, About.
+                // Five groups, named for what they hold (artboard 22, approved 2026-12-17).
                 Section {
-                    NavigationLink("Export all poems as text") { exportPage }
+                    NavigationLink { exportPage } label: { LabeledContent("Export", value: "Free") }
                         .accessibilityIdentifier("exportPage")
                     NavigationLink("Bring poems in") { bringInPage }
                         .accessibilityIdentifier("bringIn")
-                    if !overrides.counts.isEmpty {
-                        Button("Clear my syllable corrections", role: .destructive) { confirmClear = true }
-                    }
                 } header: {
                     Text("Your poems").foregroundStyle(Color.lnSecondary)
                 } footer: {
-                    Text(importMessage ?? "Stored on this iPhone and in its backup. Export is always free.").foregroundStyle(Color.lnSecondary)
+                    Text(importMessage ?? "Stored on this iPhone and in its backup.").foregroundStyle(Color.lnSecondary)
                 }
 
                 Section {
@@ -69,15 +66,28 @@ struct SettingsView: View {
                                            : (AVSpeechSynthesisVoice(identifier: readingVoice)?.name ?? "Best available"))
                     }
                     .accessibilityIdentifier("readingVoice")
+                    NavigationLink { correctionsPage } label: {
+                        LabeledContent("Syllable corrections", value: overrides.counts.isEmpty ? "None" : "\(overrides.counts.count)")
+                    }
+                    .accessibilityIdentifier("syllableCorrections")
+                } header: {
+                    Text("Writing and reading").foregroundStyle(Color.lnSecondary)
+                } footer: {
+                    Text("The stanza mark shows when reading and on pressed pages. Every voice reads on this iPhone. Syllable counts are estimates; corrections are yours.").foregroundStyle(Color.lnSecondary)
+                }
+
+                Section {
                     LabeledContent("Name on the page") {
                         TextField("Name on the page", text: $writerName, prompt: Text("Your name").foregroundStyle(Color.lnSecondary))
                             .textContentType(.name)
                             .multilineTextAlignment(.trailing)
                     }
+                    NavigationLink { papersPage } label: {
+                        LabeledContent("Papers and typefaces", value: unlock.isUnlocked ? "Unlocked" : (unlock.product?.displayPrice ?? "One-time purchase"))
+                    }
+                    .accessibilityIdentifier("papersPage")
                 } header: {
-                    Text("The page").foregroundStyle(Color.lnSecondary)
-                } footer: {
-                    Text("The stanza mark shows when reading and on pressed pages. Every voice reads on this iPhone.").foregroundStyle(Color.lnSecondary)
+                    Text("The Press").foregroundStyle(Color.lnSecondary)
                 }
 
                 Section {
@@ -103,14 +113,15 @@ struct SettingsView: View {
                 Section {
                     NavigationLink("How Lineation works") { HowItWorksView() }
                         .accessibilityIdentifier("howItWorks")
-                    NavigationLink("Papers and typefaces") { papersPage }
-                        .accessibilityIdentifier("papersPage")
-                    NavigationLink("Acknowledgements") { acknowledgements }
                     Link("Help and support", destination: Links.support)
+                    NavigationLink("Acknowledgements") { acknowledgements }
+                        .accessibilityIdentifier("acknowledgements")
                 } header: {
                     Text("About").foregroundStyle(Color.lnSecondary)
                 } footer: {
                     Text(versionText).foregroundStyle(Color.lnSecondary)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                        .padding(.top, 8)
                 }
             }
             .scrollContentBackground(.hidden)
@@ -139,24 +150,7 @@ struct SettingsView: View {
             } message: {
                 Text("The file couldn’t be written. Free up some space on this iPhone, then try again. Your poems are safe.")
             }
-            .confirmationDialog("Clear your syllable corrections?", isPresented: $confirmClear, titleVisibility: .visible) {
-                Button("Clear corrections", role: .destructive) { overrides.resetAll() }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("Counts go back to the dictionary’s estimates. Your poems don’t change.")
-            }
             .sheet(isPresented: $showUnlock) { UnlockView().presentationDetents([.large]) }
-            .sheet(item: $license) { item in
-                NavigationStack {
-                    ScrollView {
-                        Text(item.text).font(.footnote.monospaced()).padding(20)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .navigationTitle(item.title)
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { license = nil } } }
-                }
-            }
         }
     }
 
@@ -175,9 +169,9 @@ struct SettingsView: View {
                 if poems.isEmpty {
                     Text("Nothing to export yet.").foregroundStyle(Color.lnSecondary)
                 } else {
-                    Button("Export all poems as text") { export() }
+                    Button("All poems in one file") { export() }
                         .accessibilityIdentifier("exportAll")
-                    Button("Export each poem with its versions") { exportEach() }
+                    Button("Each poem as its own file, with versions") { exportEach() }
                         .accessibilityIdentifier("exportEach")
                     LabeledContent("Last exported", value: lastExportedAt > 0
                         ? Date(timeIntervalSince1970: lastExportedAt).formatted(date: .abbreviated, time: .omitted)
@@ -242,21 +236,109 @@ struct SettingsView: View {
         .navigationTitle("Papers and typefaces")
     }
 
+    /// Credits first, then each licence on its own page (artboard 23). The licences require their notices
+    /// to stay in the app.
     private var acknowledgements: some View {
         Form {
             Section {
-                Button("Newsreader typeface (SIL Open Font License)") { license = LicenseText(title: "Newsreader", file: "Newsreader-OFL") }
-                Button("Libre Caslon Text typeface (SIL Open Font License)") { license = LicenseText(title: "Libre Caslon Text", file: "LibreCaslon-OFL") }
-                Button("Courier Prime typeface (SIL Open Font License)") { license = LicenseText(title: "Courier Prime", file: "CourierPrime-OFL") }
-                Button("CMU Pronouncing Dictionary") { license = LicenseText(title: "CMU Pronouncing Dictionary", file: "CMUdict-LICENSE") }
+                Text("Lineation is set and counted with the work of others. With thanks.")
+                    .font(.poem(.body))
+                    .foregroundStyle(Color.lnText)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 4))
+            }
+            Section {
+                credit("Newsreader", by: "The Newsreader Project Authors", licence: "OFL 1.1", file: "Newsreader-OFL")
+                credit("Libre Caslon Text", by: "The Libre Caslon Text Project Authors", licence: "OFL 1.1", file: "LibreCaslon-OFL")
+                credit("Courier Prime", by: "The Courier Prime Project Authors", licence: "OFL 1.1", file: "CourierPrime-OFL")
+            } header: {
+                Text("Typefaces").foregroundStyle(Color.lnSecondary)
+            }
+            Section {
+                credit("CMU Pronouncing Dictionary", by: "Carnegie Mellon University", licence: "BSD", file: "CMUdict-LICENSE")
+            } header: {
+                Text("Dictionary").foregroundStyle(Color.lnSecondary)
             } footer: {
-                Text("Syllables, stress and rhymes come from the Carnegie Mellon University Pronouncing Dictionary, stored on this iPhone. Every line in Today\u{2019}s line comes with the app and is public domain in the United States and wherever copyright runs 70 years after death: published before 1931, by writers (and any translator) who died more than 70 years ago.").foregroundStyle(Color.lnSecondary)
+                Text("Syllables, stress and rhymes. Stored on this iPhone.").foregroundStyle(Color.lnSecondary)
+            }
+            Section {
+                Text("Every line comes with the app and is in the public domain in the United States and wherever copyright lasts 70 years after death, original and translation.")
+                    .foregroundStyle(Color.lnText)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
+            } header: {
+                Text("Today\u{2019}s line").foregroundStyle(Color.lnSecondary)
             }
         }
         .scrollContentBackground(.hidden)
         .background(Color.lnGround)
         .navigationTitle("Acknowledgements")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func credit(_ name: String, by makers: String, licence: String, file: String) -> some View {
+        NavigationLink {
+            LicensePage(item: LicenseText(title: name, file: file))
+        } label: {
+            // At the largest text sizes the licence name moves under the makers instead of squeezing the row.
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(name).foregroundStyle(Color.lnText)
+                    Text(makers).font(.footnote).foregroundStyle(Color.lnSecondary)
+                    Text(licence).font(.footnote).foregroundStyle(Color.lnSecondary)
+                }
+            } else {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(name).foregroundStyle(Color.lnText)
+                        Text(makers).font(.footnote).foregroundStyle(Color.lnSecondary)
+                    }
+                    Spacer(minLength: 8)
+                    Text(licence).font(.footnote).foregroundStyle(Color.lnSecondary)
+                }
+            }
+        }
+        .accessibilityLabel("\(name), by \(makers), \(licence)")
+        .accessibilityHint("Opens the licence")
+    }
+
+    /// The writer's own syllable counts, each removable, with Clear all at the end.
+    private var correctionsPage: some View {
+        Form {
+            if overrides.counts.isEmpty {
+                Section {
+                    Text("No corrections yet.").foregroundStyle(Color.lnSecondary)
+                } footer: {
+                    Text("Syllable counts are estimates. To correct one, choose a word, then Craft \u{203A} Correct a syllable count.")
+                        .foregroundStyle(Color.lnSecondary)
+                }
+            } else {
+                Section {
+                    ForEach(overrides.counts.keys.sorted(), id: \.self) { word in
+                        LabeledContent(word, value: overrides.counts[word] == 1 ? "1 syllable" : "\(overrides.counts[word] ?? 0) syllables")
+                    }
+                    .onDelete { offsets in
+                        let words = overrides.counts.keys.sorted()
+                        for i in offsets { overrides.reset(words[i]) }
+                    }
+                } footer: {
+                    Text("Swipe a word to remove its correction. Your poems don\u{2019}t change.").foregroundStyle(Color.lnSecondary)
+                }
+                Section {
+                    Button("Clear all corrections", role: .destructive) { confirmClear = true }
+                }
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(Color.lnGround)
+        .navigationTitle("Syllable corrections")
+        .navigationBarTitleDisplayMode(.inline)
+        .confirmationDialog("Clear your syllable corrections?", isPresented: $confirmClear, titleVisibility: .visible) {
+            Button("Clear corrections", role: .destructive) { overrides.resetAll() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Counts go back to the dictionary\u{2019}s estimates. Your poems don\u{2019}t change.")
+        }
     }
 
     /// Confirms what will be added, with the date the poems were first written (editable, since a file
@@ -354,6 +436,22 @@ struct LicenseText: Identifiable {
         guard let url = Bundle.main.url(forResource: file, withExtension: "txt"),
               let t = try? String(contentsOf: url, encoding: .utf8) else { return "License text not found." }
         return t
+    }
+}
+
+/// A licence as its own page, pushed from Acknowledgements.
+struct LicensePage: View {
+    let item: LicenseText
+    var body: some View {
+        ScrollView {
+            Text(item.text).font(.footnote.monospaced()).foregroundStyle(Color.lnText)
+                .textSelection(.enabled)
+                .padding(20)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .background(Color.lnGround)
+        .navigationTitle(item.title)
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
