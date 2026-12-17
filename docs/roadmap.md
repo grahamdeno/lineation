@@ -420,8 +420,8 @@ soon as I have it, so that my poem sounds like a person reading it.
     poster image and a written description; with Reduce Motion on, clips don't autoplay; the page reads fully
     without them.
   - Every frame of the app comes from real recordings of the app. Only the sample poem "Low Tide" appears. No
-    stock people, cloned voices, or music without a licence Graham approves. Silent: captions only, no narration
-    voice of any kind (Graham, 2026-12-17).
+    stock people, cloned voices, or music without a licence Graham approves. Narration, if any, uses Grok's voices,
+    never an Apple system voice, and never a voice imitating a real person; Graham approves each script.
 - **Story 2, screenshots.** As a visitor, I want to see the main screens, so that I know what the app looks like.
   Four to six screenshots, each with a one-line caption.
 - **Story 3, Lineation on the tangomike.app home page.** As a visitor to tangomike.app, I want a short
