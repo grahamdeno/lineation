@@ -739,3 +739,20 @@ final class SpeechMarkupTests: XCTestCase {
         XCTAssertFalse(s.contains("last<break"))
     }
 }
+
+/// Only voices fit to read a poem are offered: no novelty, Eloquence or old Mac voices.
+final class VoiceFilterTests: XCTestCase {
+    func testMechanicalVoicesAreLeftOut() {
+        XCTAssertFalse(PoemVoice.fitToRead(identifier: "com.apple.eloquence.en-US.Rocko", language: "en-US", novelty: false))
+        XCTAssertFalse(PoemVoice.fitToRead(identifier: "com.apple.speech.synthesis.voice.Fred", language: "en-US", novelty: false))
+        XCTAssertFalse(PoemVoice.fitToRead(identifier: "com.apple.voice.compact.en-US.Samantha", language: "en-US", novelty: true))
+        XCTAssertFalse(PoemVoice.fitToRead(identifier: "com.apple.voice.compact.fr-FR.Thomas", language: "fr-FR", novelty: false))
+    }
+
+    func testModernVoicesStay() {
+        for id in ["com.apple.voice.compact.en-US.Samantha", "com.apple.voice.premium.en-US.Zoe",
+                   "com.apple.ttsbundle.siri_Nicky_en-US_compact", "com.apple.speech.voice.Alex"] {
+            XCTAssertTrue(PoemVoice.fitToRead(identifier: id, language: "en-US", novelty: false), id)
+        }
+    }
+}

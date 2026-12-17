@@ -60,12 +60,15 @@ struct SettingsView: View {
                         ForEach(StanzaOrnament.allCases) { o in Text(o.title).tag(o.rawValue) }
                     }
                     // Listen reads with this voice. Every voice runs on this iPhone.
-                    Picker("Reading voice", selection: $readingVoice) {
-                        Text("Best available").tag("")
-                        ForEach(voices, id: \.identifier) { v in
-                            Text(PoemVoice.label(v)).tag(v.identifier)
-                        }
+                    // Its own page, so each voice can be heard before it's chosen.
+                    NavigationLink {
+                        VoicePickerView()
+                    } label: {
+                        LabeledContent("Reading voice",
+                                       value: readingVoice.isEmpty ? "Best available"
+                                           : (AVSpeechSynthesisVoice(identifier: readingVoice)?.name ?? "Best available"))
                     }
+                    .accessibilityIdentifier("readingVoice")
                     LabeledContent("Name on the page") {
                         TextField("Name on the page", text: $writerName, prompt: Text("Your name").foregroundStyle(Color.lnSecondary))
                             .textContentType(.name)
@@ -74,7 +77,7 @@ struct SettingsView: View {
                 } header: {
                     Text("The page").foregroundStyle(Color.lnSecondary)
                 } footer: {
-                    Text("The stanza mark shows when reading and on pressed pages." + (onlyBasic ? " " + PoemVoice.voiceHint : "")).foregroundStyle(Color.lnSecondary)
+                    Text("The stanza mark shows when reading and on pressed pages. Every voice reads on this iPhone.").foregroundStyle(Color.lnSecondary)
                 }
 
                 Section {
@@ -159,6 +162,8 @@ struct SettingsView: View {
     private func loadVoices() {
         voices = PoemVoice.englishVoices()
         onlyBasic = !voices.contains { $0.quality != .default }
+        // The new voice already shows here; no need to announce it later in Reading.
+        if PoemVoice.waitingForBetterVoice && !onlyBasic { PoemVoice.waitingForBetterVoice = false }
         // A chosen voice that was since deleted falls back to the best available.
         if !readingVoice.isEmpty && !voices.contains(where: { $0.identifier == readingVoice }) { readingVoice = "" }
     }

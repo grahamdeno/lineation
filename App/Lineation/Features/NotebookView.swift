@@ -268,6 +268,19 @@ struct NotebookView: View {
                                 .buttonStyle(ChipStyle(selected: filter == f))
                                 .accessibilityAddTraits(filter == f ? .isSelected : [])
                         }
+                        // How much of each poem the cards show, where it can always be seen (not only from the
+                        // title, which hides its menu while the title is large).
+                        Menu {
+                            densityMenu
+                        } label: {
+                            Text("View").font(.subheadline.weight(.medium)).foregroundStyle(Color.lnText)
+                                .padding(.horizontal, 14)
+                                .frame(minHeight: 44)
+                                .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Color.lnBorder))
+                        }
+                        .menuOrder(.fixed)
+                        .accessibilityLabel("View: how much of each poem the cards show")
+                        .accessibilityIdentifier("cardsView")
                     }
                 }
                 .listRowInsets(EdgeInsets(top: 4, leading: Spacing.page, bottom: 4, trailing: Spacing.page))

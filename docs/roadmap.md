@@ -396,13 +396,14 @@ Items approved in the two canvases or in the review's journeys and borrowed idea
 **Not in this build:** matching the card-to-poem animation exactly (needs a phone); App Store text (Stage 6).
 **Steps:** Opus builds (2026-12-16), Fable reviews in full (new target, signing, privacy guard), test build 1016.
 
-### 6j. Story: A better voice for Listen (approved 2026-12-16; release to be set)
+### 6j. Story: A better voice for Listen (approved 2026-12-16; 1.0, test build 1020)
 As a writer who hears my poem read aloud, I want Lineation to show me how to get a natural voice and to use it as
 soon as I have it, so that my poem sounds like a person reading it.
 - Given only basic English voices on the phone, when Listen finishes for the first time, then one card offers
   "Show me how" and "Not now"; Not now means it never shows again.
 - Given Show me how, then a page lists the path in the Settings app in the words this iOS uses ("Spoken Content" on
-  iOS 18, "Read & Speak" on iOS 26) and offers Open Settings.
+  iOS 18, "Read & Speak" on iOS 26). No Open Settings button: Apple only lets an app open its own page there,
+  which would land the writer in the wrong place (Opus's call, 2026-12-16, on Graham's "your best suggestions").
 - Given a Premium or Enhanced English voice appears while Lineation is open or on return, then "[Voice] is ready."
   shows with Listen again, and Listen uses that voice without a setting.
 - The directions stay in Settings as "Get a better voice", beside Reading voice. Nothing leaves the phone.
