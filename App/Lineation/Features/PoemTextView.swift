@@ -503,8 +503,9 @@ final class PoemUITextView: UITextView {
     }()
 
     func updateCurrentLineBand() {
-        let show = traitCollection.preferredContentSizeCategory.isAccessibilityCategory && isFirstResponder
-            && selectedRange.length == 0 && !PoemText.isBlank(text)
+        // While writing, the line under the cursor carries a light band at every size (artboards 1 and 3): it is
+        // the line Set aside, Rhymes and More act on.
+        let show = isFirstResponder && selectedRange.length == 0 && !PoemText.isBlank(text)
         guard show else {
             if bandShown { currentLineBand.isHidden = true; bandShown = false }
             return

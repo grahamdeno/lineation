@@ -122,6 +122,10 @@ struct EditorView: View {
 
     var body: some View {
         sheets(mainContent)
+            // Artboard 1, largest text: the writing page grows to the first accessibility size and no further, so a
+            // ten-syllable line takes about two rows, the title and its count stay on one line each, and the bar
+            // keeps its buttons side by side. Every other screen still grows to the largest size.
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
 
     /// Split from the body so the compiler can check each part in reasonable time.
