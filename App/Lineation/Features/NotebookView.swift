@@ -121,7 +121,7 @@ struct NotebookView: View {
                 // The poem opens out of its card; the system makes this a fade under Reduce Motion.
                 EditorView(poem: poem).navigationTransition(.zoom(sourceID: poem.id, in: zoom))
             }
-            .toolbarTitleMenu { densityMenu }
+            // No title menu: the View chip holds these choices, and an empty notebook showed a lone chevron.
             .toolbar {
                 if current != nil && !poems.isEmpty {
                     ToolbarItem(placement: .principal) { Text("").accessibilityHidden(true) }
@@ -268,8 +268,7 @@ struct NotebookView: View {
                                 .buttonStyle(ChipStyle(selected: filter == f))
                                 .accessibilityAddTraits(filter == f ? .isSelected : [])
                         }
-                        // How much of each poem the cards show, where it can always be seen (not only from the
-                        // title, which hides its menu while the title is large).
+                        // How much of each poem the cards show: the only place for this choice.
                         Menu {
                             densityMenu
                         } label: {
@@ -338,10 +337,16 @@ struct NotebookView: View {
                             }
                     }
                 } header: {
+                    // A solid band, so a pinned month never sits on top of a card's text.
                     Text(month)
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(Color.lnSecondary)
                         .textCase(nil)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 6)
+                        .background(Color.lnGround)
+                        .listRowInsets(EdgeInsets())
                 }
             }
         }
@@ -856,7 +861,7 @@ struct NotebookView: View {
             .accessibilityIdentifier("notebooksMenu")
     }
 
-    /// How much of each poem the cards show, chosen from the page's title.
+    /// How much of each poem the cards show, chosen from the View chip.
     @ViewBuilder private var densityMenu: some View {
         Picker("Cards show", selection: $cardDensity) {
             Text("Titles only").tag(0)

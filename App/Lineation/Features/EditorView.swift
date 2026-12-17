@@ -287,21 +287,24 @@ struct EditorView: View {
             if Self.focusPoemFor == poem.id {
                 // Quick capture: straight to the line.
                 Self.focusPoemFor = nil
-                try? await Task.sleep(for: .milliseconds(450))
+                do { try await Task.sleep(for: .milliseconds(450)) } catch { return }
                 // Under the lock, the keyboard waits until the writer has unlocked.
                 while AppLock.shared.locked {
                     do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
                 }
+                // A writer who tapped the title meanwhile keeps it: their letters go where they tapped.
+                guard !titleFocused else { return }
                 bodyFocus += 1
                 return
             }
             // A new poem opens ready to type on its first line; most poems are titled last.
             guard PoemText.isBlank(poem.title), PoemText.isBlank(poem.body) else { return }
-            try? await Task.sleep(for: .milliseconds(450))
+            do { try await Task.sleep(for: .milliseconds(450)) } catch { return }
             // Under the lock, the keyboard waits until the writer has unlocked.
             while AppLock.shared.locked {
                 do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
             }
+            guard !titleFocused else { return }
             bodyFocus += 1
         }
         .onChange(of: showGutterTip, initial: true) { if showGutterTip { gutterTipShown = true } }
