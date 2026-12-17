@@ -60,12 +60,15 @@ struct SettingsView: View {
                         ForEach(StanzaOrnament.allCases) { o in Text(o.title).tag(o.rawValue) }
                     }
                     // Listen reads with this voice. Every voice runs on this iPhone.
-                    Picker("Reading voice", selection: $readingVoice) {
-                        Text("Best available").tag("")
-                        ForEach(voices, id: \.identifier) { v in
-                            Text(PoemVoice.label(v)).tag(v.identifier)
-                        }
+                    // Its own page, so each voice can be heard before it's chosen.
+                    NavigationLink {
+                        VoicePickerView()
+                    } label: {
+                        LabeledContent("Reading voice",
+                                       value: readingVoice.isEmpty ? "Best available"
+                                           : (AVSpeechSynthesisVoice(identifier: readingVoice)?.name ?? "Best available"))
                     }
+                    .accessibilityIdentifier("readingVoice")
                     NavigationLink("Get a better voice") { VoiceGuideView() }
                         .accessibilityIdentifier("getBetterVoice")
                     LabeledContent("Name on the page") {

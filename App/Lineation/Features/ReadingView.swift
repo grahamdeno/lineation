@@ -323,9 +323,15 @@ final class PoemVoice: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
     }
 
     /// English voices on this iPhone, best first, for the choice in Settings.
+    /// English voices fit to read a poem, best first. Left out: the novelty voices, the old Eloquence voices
+    /// (Eddy, Flo, Grandma, Reed, Rocko, Sandy, Shelley and the like) and the old Mac voices (Fred, Albert and
+    /// the like), which all sound mechanical. What remains are Apple's Siri-style voices, basic and natural.
     static func englishVoices() -> [AVSpeechSynthesisVoice] {
-        AVSpeechSynthesisVoice.speechVoices().filter { $0.language.hasPrefix("en") && !$0.voiceTraits.contains(.isNoveltyVoice) }
-            .sorted { $0.quality.rawValue != $1.quality.rawValue ? $0.quality.rawValue > $1.quality.rawValue : $0.name < $1.name }
+        AVSpeechSynthesisVoice.speechVoices().filter { v in
+            v.language.hasPrefix("en") && !v.voiceTraits.contains(.isNoveltyVoice)
+                && !v.identifier.contains("eloquence") && !v.identifier.contains("speech.synthesis")
+        }
+        .sorted { $0.quality.rawValue != $1.quality.rawValue ? $0.quality.rawValue > $1.quality.rawValue : $0.name < $1.name }
     }
 
     /// Set when the writer reads the directions; cleared once a natural voice arrives.
@@ -531,5 +537,113 @@ struct VoiceGuideView: View {
         .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         .onAppear { if PoemVoice.onlyBasicVoices { PoemVoice.waitingForBetterVoice = true } }
         .accessibilityIdentifier("voiceGuide")
+    }
+}
+
+
+/// Choose the voice Listen reads with, hearing each one first. Tap a voice to hear a line in it and to choose it.
+struct VoicePickerView: View {
+    @AppStorage("readingVoice") private var readingVoice = ""
+    @State private var voices: [AVSpeechSynthesisVoice] = []
+    @State private var playing: String?
+    @StateObject private var sampler = VoiceSampler()
+
+    private var natural: [AVSpeechSynthesisVoice] { voices.filter { $0.quality != .default } }
+    private var basic: [AVSpeechSynthesisVoice] { voices.filter { $0.quality == .default } }
+
+    var body: some View {
+        List {
+            Section {
+                row(id: "", title: "Best available",
+                    detail: PoemVoice.bestVoice().map { "Now \($0.name)" } ?? "")
+            } footer: {
+                Text("Tap a voice to hear it. The one with the check reads your poems.")
+            }
+            if !natural.isEmpty {
+                Section("Natural voices") {
+                    ForEach(natural, id: \.identifier) { v in voiceRow(v) }
+                }
+            }
+            Section {
+                ForEach(basic, id: \.identifier) { v in voiceRow(v) }
+                NavigationLink("Get a better voice") { VoiceGuideView() }
+            } header: {
+                Text("Basic voices")
+            } footer: {
+                Text(natural.isEmpty ? "Natural voices sound far more like a person reading. They\u{2019}re free in the Settings app."
+                                     : "Every voice reads on this iPhone. Nothing is sent anywhere.")
+            }
+        }
+        .navigationTitle("Reading voice")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear { voices = PoemVoice.englishVoices() }
+        .onDisappear { sampler.stop() }
+        .onReceive(NotificationCenter.default.publisher(for: AVSpeechSynthesizer.availableVoicesDidChangeNotification)) { _ in
+            voices = PoemVoice.englishVoices()
+        }
+    }
+
+    private func voiceRow(_ v: AVSpeechSynthesisVoice) -> some View {
+        let regionCode = Locale(identifier: v.language).region?.identifier ?? ""
+        let region = Locale.current.localizedString(forRegionCode: regionCode) ?? v.language
+        let quality = v.quality == .premium ? "Premium" : v.quality == .enhanced ? "Enhanced" : ""
+        return row(id: v.identifier, title: v.name, detail: [region, quality].filter { !$0.isEmpty }.joined(separator: " \u{00B7} "))
+    }
+
+    private func row(id: String, title: String, detail: String) -> some View {
+        Button {
+            readingVoice = id
+            sampler.play(voice: id.isEmpty ? PoemVoice.bestVoice() : AVSpeechSynthesisVoice(identifier: id))
+            playing = id
+        } label: {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).foregroundStyle(Color.lnText)
+                    if !detail.isEmpty { Text(detail).font(.footnote).foregroundStyle(Color.lnSecondary) }
+                }
+                Spacer(minLength: 8)
+                if sampler.speaking && playing == id {
+                    Image(systemName: "speaker.wave.2.fill").foregroundStyle(Color.lnAccent).accessibilityHidden(true)
+                }
+                if readingVoice == id {
+                    Image(systemName: "checkmark").font(.body.weight(.semibold)).foregroundStyle(Color.lnAccent)
+                        .accessibilityHidden(true)
+                }
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(readingVoice == id ? .isSelected : [])
+        .accessibilityHint("Plays a line in this voice and chooses it")
+    }
+}
+
+/// Plays one short public-domain line in a given voice, for choosing a voice.
+@MainActor
+final class VoiceSampler: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
+    @Published private(set) var speaking = false
+    private let synth = AVSpeechSynthesizer()
+    /// Wordsworth, 1807: public domain everywhere.
+    static let sample = ["I wandered lonely as a cloud", "That floats on high o\u{2019}er vales and hills,"]
+
+    func play(voice: AVSpeechSynthesisVoice?) {
+        stop()
+        synth.delegate = self
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
+        try? AVAudioSession.sharedInstance().setActive(true)
+        let u = PoemVoice.utterance(for: Self.sample)
+        u.voice = voice
+        speaking = true
+        synth.speak(u)
+    }
+
+    func stop() {
+        if synth.isSpeaking { synth.stopSpeaking(at: .immediate) }
+        speaking = false
+    }
+
+    nonisolated func speechSynthesizer(_ s: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+        Task { @MainActor in self.speaking = false }
     }
 }
