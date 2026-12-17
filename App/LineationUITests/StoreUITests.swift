@@ -1,11 +1,20 @@
+import StoreKitTest
 import XCTest
 
-/// The unlock sheet as a buyer sees it, priced by the local store (the scheme's StoreKit configuration).
-/// Its pictures are the in-app purchase review screenshot for App Store Connect. Run by the ux-audit workflow
-/// (config "store"); uploads nothing.
+/// The unlock sheet as a buyer sees it, priced by the local store (Lineation.storekit through SKTestSession).
+/// Its pictures are the in-app purchase review screenshot for App Store Connect. Run by the store job in
+/// build.yml; uploads nothing.
 final class StoreUITests: XCTestCase {
-    override func setUp() {
+    private var session: SKTestSession?
+
+    override func setUpWithError() throws {
         continueAfterFailure = true
+        let url = try XCTUnwrap(Bundle(for: StoreUITests.self).url(forResource: "Lineation", withExtension: "storekit"))
+        let s = try SKTestSession(contentsOf: url)
+        s.resetToDefaultState()
+        s.disableDialogs = true
+        s.clearTransactions()
+        session = s
     }
 
     func testUnlockSheetForReview() {

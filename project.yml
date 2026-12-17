@@ -71,7 +71,6 @@ targets:
         buildPhase: resources
     dependencies:
       - target: Lineation
-      - sdk: StoreKitTest.framework
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.grahamdeno.lineation.tests
@@ -81,6 +80,9 @@ targets:
     platform: iOS
     sources:
       - App/LineationUITests
+      # The same local store, so the unlock sheet can be priced in the UI tests.
+      - path: App/LineationTests/Lineation.storekit
+        buildPhase: resources
     dependencies:
       - target: Lineation
     settings:
@@ -94,7 +96,7 @@ schemes:
       targets:
         Lineation: all
     run:
-      # Runs from Xcode and the UI tests buy from the local store. Archives (TestFlight, App Store) ignore it.
+      # Runs started from Xcode buy from the local store. Archives (TestFlight, App Store) ignore it; the tests use SKTestSession.
       storeKitConfiguration: App/LineationTests/Lineation.storekit
     test:
       targets:

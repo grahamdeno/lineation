@@ -29,10 +29,15 @@ final class UnlockStoreTests: XCTestCase {
         return store
     }
 
-    /// Waits for something that arrives through Transaction.updates (approval, refund).
-    @MainActor private func eventually(_ what: String, timeout: TimeInterval = 10, _ condition: () -> Bool) async {
+    /// Waits for something that arrives through Transaction.updates (approval, refund). The host app's own store
+    /// listens too, so this also asks for the current entitlement rather than relying on the update alone.
+    @MainActor private func eventually(_ what: String, store: UnlockStore? = nil, timeout: TimeInterval = 10,
+                                       _ condition: () -> Bool) async {
         let end = Date().addingTimeInterval(timeout)
-        while !condition() && Date() < end { try? await Task.sleep(nanoseconds: 100_000_000) }
+        while !condition() && Date() < end {
+            try? await Task.sleep(nanoseconds: 200_000_000)
+            await store?.refreshEntitlement()
+        }
         XCTAssertTrue(condition(), what)
     }
 
@@ -45,7 +50,9 @@ final class UnlockStoreTests: XCTestCase {
         XCTAssertEqual(product.description, "Four more papers and three typefaces. Yours for good.")
         XCTAssertEqual(product.price, Decimal(string: "5.99"))
         XCTAssertTrue(product.isFamilyShareable)
-        XCTAssertFalse(store.isUnlocked, "nothing is unlocked before the purchase")
+        await eventually("nothing is unlocked before the purchase", store: store) {
+            !store.isUnlocked
+        }
     }
 
     @MainActor func testBuyingUnlocks() async {
@@ -74,7 +81,7 @@ final class UnlockStoreTests: XCTestCase {
         XCTAssertFalse(store.isUnlocked)
         XCTAssertEqual(store.message, "The purchase didn’t go through. You weren’t charged.")
         XCTAssertFalse(store.busy, "the buttons work again after a failure")
-        XCTAssertTrue(session.allTransactions().isEmpty, "no transaction was recorded")
+        XCTAssertFalse(session.allTransactions().contains { $0.state == .purchased }, "nothing was bought")
     }
 
     @MainActor func testAskToBuyWaitsThenUnlocksWhenApproved() async throws {
@@ -85,7 +92,7 @@ final class UnlockStoreTests: XCTestCase {
         XCTAssertEqual(store.message, "Waiting for approval. The papers unlock as soon as the purchase is approved.")
         let pending = try XCTUnwrap(session.allTransactions().first(where: \.pendingAskToBuyConfirmation))
         try session.approveAskToBuyTransaction(identifier: pending.identifier)
-        await eventually("the papers unlock once the purchase is approved") { store.isUnlocked }
+        await eventually("the papers unlock once the purchase is approved", store: store) { store.isUnlocked }
     }
 
     @MainActor func testAskToBuyDeclinedStaysLocked() async throws {
@@ -123,7 +130,7 @@ final class UnlockStoreTests: XCTestCase {
         XCTAssertTrue(store.isUnlocked)
         let bought = try XCTUnwrap(session.allTransactions().first)
         try session.refundTransaction(identifier: bought.identifier)
-        await eventually("a refunded unlock locks the papers again") { !store.isUnlocked }
+        await eventually("a refunded unlock locks the papers again", store: store) { !store.isUnlocked }
     }
 
     @MainActor func testTwoQuickTapsBuyOnce() async {

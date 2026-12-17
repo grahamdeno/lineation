@@ -64,6 +64,7 @@ jobs:
             -destination "id=${{ steps.sim.outputs.udid }}" \
             -skip-testing:LineationUITests/AuditUITests \
             -skip-testing:LineationUITests/StoreUITests \
+            -skip-testing:LineationTests/UnlockStoreTests \
             -resultBundlePath ci-artifacts/Lineation.xcresult \
             -derivedDataPath build/dd \
             CODE_SIGNING_ALLOWED=NO \
@@ -108,6 +109,86 @@ jobs:
           retention-days: 7
           if-no-files-found: warn
 
+  # The purchase tests against the local App Store (Lineation.storekit) and the unlock sheet pictures for
+  # App Review. Own job on a pinned simulator runtime: StoreKitTest is unreliable on iOS 26.5 simulators under
+  # xcodebuild. Uploads nothing.
+  store:
+    if: ${{ !inputs.audit }}
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode 26.6
+        run: |
+          XC=/Applications/Xcode_26.6.app   # pinned for 1.0; change on purpose only
+          if [ ! -d "$XC" ]; then echo '::error::Xcode 26.6 is not on this runner'; exit 1; fi
+          sudo xcode-select -s "$XC"
+
+      - name: Generate project
+        run: brew install xcodegen && xcodegen generate
+
+      - name: Pick a simulator on a known-good runtime
+        id: sim
+        run: |
+          xcrun simctl list runtimes
+          xcrun simctl list devices available -j > /tmp/devices.json
+          UDID=$(python3 -I - /tmp/devices.json <<'PY'
+          import json, sys
+          data = json.load(open(sys.argv[1]))["devices"]
+          # Known good for StoreKitTest first; 26.5 and later only as a last resort.
+          prefs = ["iOS-26-2", "iOS-18-", "iOS-26-1", "iOS-26-0", "iOS-26-4", "iOS-26-3"]
+          names = ["iPhone 17 Pro Max", "iPhone 16 Pro Max", "iPhone 17 Pro", "iPhone 16 Pro"]
+          for p in prefs:
+              for rt, devs in sorted(data.items(), reverse=True):
+                  if p not in rt:
+                      continue
+                  for n in names:
+                      for d in devs:
+                          if d["name"] == n:
+                              print(d["udid"], rt, n, file=sys.stderr)
+                              print(d["udid"]); sys.exit(0)
+          PY
+          )
+          if [ -z "$UDID" ]; then
+            echo "::warning::No pinned runtime found; using the first Pro Max (results may be unreliable)"
+            UDID=$(xcrun simctl list devices available | grep -E "iPhone 1[67] Pro Max \(" | grep -Eo '[0-9A-F]{8}-([0-9A-F]{4}-){3}[0-9A-F]{12}' | head -1)
+          fi
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+
+      - name: Purchase tests and the unlock sheet
+        env:
+          TEST_RUNNER_SHOTS_DIR: ${{ github.workspace }}/store/shots
+        run: |
+          mkdir -p store
+          set -o pipefail
+          xcodebuild test \
+            -project Lineation.xcodeproj -scheme Lineation \
+            -destination "id=${{ steps.sim.outputs.udid }}" \
+            -only-testing:LineationTests/UnlockStoreTests \
+            -only-testing:LineationUITests/StoreUITests \
+            -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO \
+            > store/build.log 2>&1 || STATUS=failed
+          grep -E "error:|Test Case .*(passed|failed)|Executed|XCTAssert" store/build.log | sort -u | tail -40
+          echo "=== CHECKS"; grep -ah "^CHECK|" store/build.log | sort -u || true
+          [ "$STATUS" != failed ] || { echo "::error::Purchase tests failed"; exit 1; }
+
+      - name: Pictures
+        if: always()
+        run: |
+          [ -d store/shots ] || exit 0
+          for f in store/shots/*.png; do
+            n=$(basename "$f" .png)
+            sips -s format jpeg -s formatOptions 45 -Z 760 "$f" --out "store/$n.jpg" >/dev/null
+            echo "SHOT $n $(base64 -i "store/$n.jpg" | tr -d '\n')"
+          done
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: store-${{ github.run_id }}
+          path: store
+
   # The UI/UX audit walk (playbook standards/ux-audit.md). Run by hand with audit on. Uploads and deploys nothing.
   ux-audit:
     if: ${{ inputs.audit }}
@@ -123,9 +204,6 @@ jobs:
           - config: big-text
             device: "iPhone 17 Pro|iPhone 16 Pro"
             tests: "-only-testing:LineationUITests/AuditUITests/testAuditBigText"
-          - config: store
-            device: "iPhone 17 Pro Max|iPhone 16 Pro Max|iPhone 17 Pro|iPhone 16 Pro"
-            tests: "-only-testing:LineationUITests/StoreUITests"
           - config: small-phone
             device: "iPhone SE|iPhone 16e|iPhone 17e"
             tests: "-only-testing:LineationUITests/AuditUITests/testAuditSmallPhone"
