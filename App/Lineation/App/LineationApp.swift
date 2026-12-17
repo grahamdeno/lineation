@@ -7,7 +7,9 @@ import UIKit
 struct LineationApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var unlock = UnlockStore()
-    private let container: ModelContainer
+    /// Nil only if the notebook couldn't be opened: then a calm page explains, instead of the app quitting.
+    /// The store on disk is never touched or replaced, so the poems are still there for a later build.
+    private let container: ModelContainer?
     /// Set only by UI tests: "-LNAppearance dark" or "light".
     private let forcedScheme: ColorScheme?
 
@@ -15,13 +17,9 @@ struct LineationApp: App {
         let defaults = UserDefaults.standard
         let inMemory = defaults.bool(forKey: "LNInMemory")
         let config = ModelConfiguration(isStoredInMemoryOnly: inMemory)
-        do {
-            container = try ModelContainer(for: Poem.self, PoemVersion.self, Notebook.self, configurations: config)
-        } catch {
-            fatalError("Lineation couldn’t open its notebook: \(error)")
-        }
+        container = try? ModelContainer(for: Poem.self, PoemVersion.self, Notebook.self, configurations: config)
         #if DEBUG
-        DemoData.seedIfAsked(container)
+        if let container { DemoData.seedIfAsked(container) }
         if defaults.bool(forKey: "LNResetTips") { defaults.removeObject(forKey: "tipGutterSeen") }
         if defaults.bool(forKey: "LNResetPressSetup") { defaults.removeObject(forKey: "pressSetupDone") }
         #endif
@@ -53,12 +51,18 @@ struct LineationApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootView()
-                .environmentObject(unlock)
-                .tint(Color(uiColor: Theme.accent))
-                .preferredColorScheme(forcedScheme)
+            if let container {
+                RootView()
+                    .environmentObject(unlock)
+                    .tint(Color(uiColor: Theme.accent))
+                    .preferredColorScheme(forcedScheme)
+                    .modelContainer(container)
+            } else {
+                NotebookUnavailableView()
+                    .tint(Color(uiColor: Theme.accent))
+                    .preferredColorScheme(forcedScheme)
+            }
         }
-        .modelContainer(container)
     }
 }
 
@@ -178,5 +182,30 @@ final class QuickActionSceneDelegate: NSObject, UIWindowSceneDelegate {
     func windowScene(_ windowScene: UIWindowScene, performActionFor shortcutItem: UIApplicationShortcutItem,
                      completionHandler: @escaping (Bool) -> Void) {
         completionHandler(QuickActions.handle(shortcutItem))
+    }
+}
+
+
+/// Shown only if the notebook on this iPhone couldn't be opened. Nothing is deleted or replaced.
+struct NotebookUnavailableView: View {
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("Lineation couldn\u{2019}t open your notebook")
+                    .font(.poem(.title, weight: 500))
+                    .foregroundStyle(Color.lnText)
+                    .accessibilityAddTraits(.isHeader)
+                Text("Your poems are still on this iPhone; nothing has been deleted or changed. Restart your iPhone and open Lineation again. If this keeps happening, write to us and we\u{2019}ll help you get your poems back.")
+                    .foregroundStyle(Color.lnText)
+                    .fixedSize(horizontal: false, vertical: true)
+                Link("Get help", destination: Links.support)
+                    .font(.headline)
+                    .foregroundStyle(Color.lnAccent)
+                    .frame(minHeight: 44)
+            }
+            .padding(Spacing.page)
+            .padding(.top, 60)
+        }
+        .background(Color.lnGround.ignoresSafeArea())
     }
 }

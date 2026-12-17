@@ -144,7 +144,7 @@ struct SettingsView: View {
             } message: {
                 Text("Counts go back to the dictionary’s estimates. Your poems don’t change.")
             }
-            .sheet(isPresented: $showUnlock) { UnlockView().presentationDetents([.medium, .large]) }
+            .sheet(isPresented: $showUnlock) { UnlockView().presentationDetents([.large]) }
             .sheet(item: $license) { item in
                 NavigationStack {
                     ScrollView {
@@ -316,7 +316,8 @@ struct SettingsView: View {
         var urls: [URL] = []
         for p in poems {
             let text = NotebookExport.poemFile(title: p.title, body: p.body, firstWritten: p.firstWritten,
-                                               versions: p.versions.map { ($0.savedAt, $0.title, $0.body) })
+                                               versions: p.versions.map { ($0.savedAt, $0.title, $0.body) },
+                                               margin: p.ghostLines)
             let name = NotebookExport.fileName(for: p.title, taken: &taken)
             guard let url = try? NotebookExport.temporaryFile(named: name, data: Data(text.utf8)) else {
                 exportFailed = true
@@ -328,7 +329,8 @@ struct SettingsView: View {
     }
 
     private func export() {
-        let entries = poems.map { NotebookExport.Entry(title: $0.title, body: $0.body, firstWritten: $0.firstWritten, notebook: $0.notebook?.name) }
+        let entries = poems.map { NotebookExport.Entry(title: $0.title, body: $0.body, firstWritten: $0.firstWritten,
+                                                          notebook: $0.notebook?.name, margin: $0.ghostLines) }
         let text = NotebookExport.text(entries)
         if let url = try? NotebookExport.temporaryFile(named: "Lineation notebook.txt", data: Data(text.utf8)) {
             shareItem = ShareItem(url: url)

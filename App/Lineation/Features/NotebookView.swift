@@ -935,12 +935,21 @@ struct NotebookView: View {
         }
     }
 
-    /// A poem left with no title, no lines and nothing in the margin isn't kept.
+    /// A poem left with no title, no lines and nothing in the margin isn't kept. One that once had words (it
+    /// has saved versions) is never deleted outright: it goes to the Wastebasket with its drafts, with Undo,
+    /// so clearing a poem by accident loses nothing.
     private func removeEmptyPoems() {
         for p in poems where PoemText.isBlank(p.title) && PoemText.isBlank(p.body) && p.ghostLines.isEmpty {
-            PressedPages.remove(poemID: p.id)
-            Epigraphs.set(nil, for: p.id)
-            context.delete(p)
+            if p.versions.isEmpty {
+                PressedPages.remove(poemID: p.id)
+                Epigraphs.set(nil, for: p.id)
+                context.delete(p)
+            } else {
+                Wastebasket.move(p)
+                toast = Toast(message: "The emptied poem went to the wastebasket, with its versions.", actionTitle: "Undo") {
+                    Wastebasket.restore(p)
+                }
+            }
         }
     }
 

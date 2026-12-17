@@ -756,3 +756,18 @@ final class VoiceFilterTests: XCTestCase {
         }
     }
 }
+
+/// Export carries the Margin: lines set aside are the writer's words too.
+final class ExportMarginTests: XCTestCase {
+    func testMarginLinesGoOutWithThePoem() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let file = NotebookExport.poemFile(title: "T", body: "a line", firstWritten: now, versions: [],
+                                           margin: ["boats leaning", "  "])
+        XCTAssertTrue(file.contains("In the margin:\nboats leaning"))
+        let all = NotebookExport.text([NotebookExport.Entry(title: "T", body: "a line", firstWritten: now,
+                                                            margin: ["kept for later"])], exportedAt: now)
+        XCTAssertTrue(all.contains("In the margin:\nkept for later"))
+        let none = NotebookExport.text([NotebookExport.Entry(title: "T", body: "a line", firstWritten: now)], exportedAt: now)
+        XCTAssertFalse(none.contains("In the margin"))
+    }
+}
