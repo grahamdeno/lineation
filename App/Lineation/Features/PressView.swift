@@ -391,7 +391,10 @@ struct PressView: View {
     private var styleStrip: some View {
         let all = PressStyle.allCases
         let shown = morePapers || all.prefix(4).contains(style) == false ? Array(all) : Array(all.prefix(4))
-        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 5), spacing: 10) {
+        // One row always: four papers and More, or all six once More is tapped (never a second row hidden under Share).
+        let columns = shown.count < all.count ? 5 : all.count
+        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: shown.count < all.count ? 10 : 6), count: columns),
+                         spacing: 10) {
             ForEach(shown) { s in swatch(s) }
             if shown.count < all.count {
                 Button { withAnimation(reduceMotion ? nil : Motion.quick) { morePapers = true } } label: {
@@ -426,7 +429,7 @@ struct PressView: View {
                         .padding(5)
                 }
             }
-            .frame(minHeight: 56)
+            .frame(minHeight: 44)
             .aspectRatio(1, contentMode: .fit)
             .clipShape(RoundedRectangle(cornerRadius: Radius.control))
             .overlay(RoundedRectangle(cornerRadius: Radius.control)
