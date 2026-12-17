@@ -50,6 +50,7 @@ final class StoreUITests: XCTestCase {
 
     private func check(_ ok: Bool, _ look: String, _ what: String) {
         print("CHECK|store-\(look)|\(ok ? "pass" : "FAIL")|\(what)")
+        XCTAssertTrue(ok, what)
     }
 
     private func shot(_ app: XCUIApplication, _ name: String) {

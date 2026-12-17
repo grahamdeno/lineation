@@ -169,8 +169,9 @@ jobs:
             -only-testing:LineationUITests/StoreUITests \
             -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO \
             > store/build.log 2>&1 || STATUS=failed
-          grep -E "error:|Test Case .*(passed|failed)|Executed|XCTAssert" store/build.log | sort -u | tail -40
+          grep -aE "\.swift:[0-9:]+ error:|Test Case .*(passed|failed)|Executed [0-9]+ test" store/build.log | awk '!seen[$0]++' | tail -60 || true
           echo "=== CHECKS"; grep -ah "^CHECK|" store/build.log | sort -u || true
+          echo "=== STORE"; grep -ah "^STORE|" store/build.log | sort -u || true
           [ "$STATUS" != failed ] || { echo "::error::Purchase tests failed"; exit 1; }
 
       - name: Pictures
@@ -185,13 +186,13 @@ jobs:
             sips -s format jpeg -s formatOptions 92 "$f" --out "store/$n-full.jpg" >/dev/null
             echo "FULL $n $(base64 -i "store/$n-full.jpg" | tr -d '\n')"
           done
-          grep -ah "^STORE|" store/build.log | sort -u || true
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: store-${{ github.run_id }}
+          name: store-${{ github.run_id }}-${{ github.run_attempt }}
           path: store
+          retention-days: 7
 
   # The UI/UX audit walk (playbook standards/ux-audit.md). Run by hand with audit on. Uploads and deploys nothing.
   ux-audit:
