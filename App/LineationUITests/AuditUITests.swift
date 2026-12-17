@@ -32,7 +32,7 @@ final class AuditUITests: XCTestCase {
     /// search, settings, background and foreground, and a cold relaunch.
     func testUserJourney() {
         cfg = "journey"
-        let persist = ["-LNAppearance", "light", "-LNHideTips", "YES", "-LNSkipPressSetup", "YES"]
+        let persist = ["-LNAppearance", "light", "-LNHideTips", "YES", "-LNSkipPressSetup", "YES", "-LNKeepChrome", "YES"]
         func open(_ extra: [String] = []) {
             app.terminate()
             app = XCUIApplication()
@@ -115,7 +115,6 @@ final class AuditUITests: XCTestCase {
         if el("readingMode").waitForExistence(timeout: 3) { el("readingMode").tap(); sleep(1) }
         if el("readNext").exists { el("readNext").tap(); sleep(1) }
         step("U09-reading-line-by-line")
-        app.tap()
         tap("closeReading", "Close Reading")
 
         // 6. Press it and share.
@@ -135,6 +134,7 @@ final class AuditUITests: XCTestCase {
         if app.buttons["New notebook\u{2026}"].waitForExistence(timeout: 5) {
             app.buttons["New notebook\u{2026}"].firstMatch.tap()
             if wait("notebookName", "U7 the name field shows") {
+                el("notebookName").tap()
                 el("notebookName").typeText("Harbor")
                 tap("notebookDone", "Done")
             }
@@ -159,9 +159,10 @@ final class AuditUITests: XCTestCase {
         sleep(1)
         check(card("Low Tide").exists, "U8 search finds the poem by a word in it")
         step("U13-search")
-        el("searchPoems").buttons.firstMatch.tap()
-        if app.buttons["Clear the search"].exists { app.buttons["Clear the search"].tap() }
-        app.keyboards.buttons["search"].firstMatch.tap()
+        if app.buttons["Clear the search"].waitForExistence(timeout: 3) {
+            app.buttons["Clear the search"].tap()
+        } else { check(false, "U8 the search can be cleared") }
+        sleep(1)
 
         // 9. Duplicate, then delete one, then restore it from the Wastebasket.
         guard card("Low Tide").waitForExistence(timeout: 5) else { check(false, "U9 the poem is listed after search"); return }
@@ -170,7 +171,7 @@ final class AuditUITests: XCTestCase {
         sleep(1)
         let copy = card("Low Tide")
         copy.swipeLeft()
-        app.buttons["Delete"].firstMatch.tap()
+        tapButton("Delete")
         check(el("toastAction").waitForExistence(timeout: 4), "U9 delete offers Undo")
         step("U14-deleted")
         sleep(7)
@@ -181,9 +182,9 @@ final class AuditUITests: XCTestCase {
             step("U15-wastebasket")
             let restore = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Restore'")).firstMatch
             check(restore.waitForExistence(timeout: 4), "U9 the deleted poem waits in the Wastebasket")
-            restore.tap()
+            if restore.exists { restore.tap() }
             sleep(1)
-            back()
+            tapButton("Close")
         }
 
         // 10. Settings: change something, see the voice page and export.
