@@ -385,8 +385,9 @@ struct EditorView: View {
 
     private var soundLegend: some View {
         // Side by side when it fits; stacked at the largest sizes, so no word breaks.
-        (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
-                                      : AnyLayout(HStackLayout(spacing: 14))) {
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                                                  : AnyLayout(HStackLayout(spacing: 14))
+        return layout {
             HStack(spacing: 6) {
                 Text("Abc").underline(true, color: Color.lnAccent).font(.footnote.weight(.semibold))
                 Text("same first sound").font(.footnote).fixedSize(horizontal: false, vertical: true)
