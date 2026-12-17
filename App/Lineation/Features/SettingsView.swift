@@ -66,6 +66,8 @@ struct SettingsView: View {
                             Text(PoemVoice.label(v)).tag(v.identifier)
                         }
                     }
+                    NavigationLink("Get a better voice") { VoiceGuideView() }
+                        .accessibilityIdentifier("getBetterVoice")
                     LabeledContent("Name on the page") {
                         TextField("Name on the page", text: $writerName, prompt: Text("Your name").foregroundStyle(Color.lnSecondary))
                             .textContentType(.name)
@@ -74,7 +76,7 @@ struct SettingsView: View {
                 } header: {
                     Text("The page").foregroundStyle(Color.lnSecondary)
                 } footer: {
-                    Text("The stanza mark shows when reading and on pressed pages." + (onlyBasic ? " " + PoemVoice.voiceHint : "")).foregroundStyle(Color.lnSecondary)
+                    Text("The stanza mark shows when reading and on pressed pages. Every voice reads on this iPhone.").foregroundStyle(Color.lnSecondary)
                 }
 
                 Section {

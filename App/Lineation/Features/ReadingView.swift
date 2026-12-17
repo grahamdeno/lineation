@@ -15,6 +15,10 @@ struct ReadingView: View {
     @State private var chromeVisible = true
     @State private var chromeTick = 0
     @StateObject private var voice = PoemVoice()
+    /// "Not now" on the voice card means never again.
+    @AppStorage("voiceGuideDismissed") private var guideDismissed = false
+    @State private var showGuide = false
+    @State private var readyToast: Toast?
     @Environment(\.scenePhase) private var scenePhase
 
     private var lines: [PoemLine] { PoemText.lines(poem.body) }
@@ -54,7 +58,15 @@ struct ReadingView: View {
             .onChange(of: lineByLine) { current = 0; showChrome() }
             .onDisappear { voice.stop() }
             // Listening stops when the app is covered, locked or left.
-            .onChange(of: scenePhase) { if scenePhase != .active { voice.stop() } }
+            .onChange(of: scenePhase) {
+                if scenePhase != .active { voice.stop() } else { checkForNewVoice() }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: AVSpeechSynthesizer.availableVoicesDidChangeNotification)) { _ in
+                checkForNewVoice()
+            }
+            .sheet(isPresented: $showGuide) {
+                NavigationStack { VoiceGuideView() }
+            }
         }
     }
 
@@ -108,17 +120,60 @@ struct ReadingView: View {
 
     private var bottomBar: some View {
         VStack(spacing: 6) {
-            // Only the basic voices on this iPhone: say where a natural one comes from, once it has been heard.
-            if !lineByLine && voice.heardOnce && !voice.speaking && PoemVoice.onlyBasicVoices {
-                Text(PoemVoice.voiceHint)
-                    .font(.footnote)
-                    .foregroundStyle(Color.lnSecondary)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 20)
+            // Only the basic voices on this iPhone: after the poem has been heard, one quiet card, once.
+            if !lineByLine && voice.heardOnce && !voice.speaking && !guideDismissed && PoemVoice.onlyBasicVoices {
+                voiceCard
+            }
+            if let t = readyToast {
+                ToastView(toast: t) { withAnimation(reduceMotion ? nil : Motion.quick) { readyToast = nil } }
+                    .id(t.id)
             }
             bottomButtons
         }
+    }
+
+    private var voiceCard: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Poems deserve a better voice.")
+                .font(.poem(.title3, weight: 500))
+                .foregroundStyle(Color.lnText)
+            Text("Your iPhone has natural voices, free to download.")
+                .font(.subheadline)
+                .foregroundStyle(Color.lnSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            FlowLayout(spacing: 22) {
+                Button("Show me how") { showGuide = true }
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(Color.lnAccent)
+                    .buttonStyle(TextActionStyle())
+                    .accessibilityIdentifier("voiceShowMe")
+                Button("Not now") { withAnimation(reduceMotion ? nil : Motion.quick) { guideDismissed = true } }
+                    .foregroundStyle(Color.lnSecondary)
+                    .buttonStyle(TextActionStyle())
+                    .accessibilityIdentifier("voiceNotNow")
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: Radius.card).fill(Color.lnGroundDeep))
+        .overlay(RoundedRectangle(cornerRadius: Radius.card).strokeBorder(Color.lnRule))
+        .overlay(alignment: .leading) { Rectangle().fill(Color.lnAccent).frame(width: 3).padding(.vertical, 1) }
+        .clipShape(RoundedRectangle(cornerRadius: Radius.card))
+        .padding(.horizontal, Spacing.page)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("voiceCard")
+    }
+
+    /// Back from the Settings app with a new natural voice: say so, and offer to hear the poem in it.
+    private func checkForNewVoice() {
+        guard PoemVoice.waitingForBetterVoice, let v = PoemVoice.newBetterVoice() else { return }
+        PoemVoice.waitingForBetterVoice = false
+        guideDismissed = true
+        withAnimation(reduceMotion ? nil : Motion.quick) {
+            readyToast = Toast(message: "\(v.name) is ready.", actionTitle: "Listen again") { voice.speak(lines) }
+        }
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        AccessibilityNotification.Announcement("\(v.name) is ready.").post()
     }
 
     private var bottomButtons: some View {
@@ -249,6 +304,22 @@ final class PoemVoice: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
     static func englishVoices() -> [AVSpeechSynthesisVoice] {
         AVSpeechSynthesisVoice.speechVoices().filter { $0.language.hasPrefix("en") && !$0.voiceTraits.contains(.isNoveltyVoice) }
             .sorted { $0.quality.rawValue != $1.quality.rawValue ? $0.quality.rawValue > $1.quality.rawValue : $0.name < $1.name }
+    }
+
+    /// Set when the writer reads the directions; cleared once a natural voice arrives.
+    static var waitingForBetterVoice: Bool {
+        get { UserDefaults.standard.bool(forKey: "voiceGuideWaiting") }
+        set { UserDefaults.standard.set(newValue, forKey: "voiceGuideWaiting") }
+    }
+
+    /// The best Premium or Enhanced English voice, if one is on the phone now.
+    static func newBetterVoice() -> AVSpeechSynthesisVoice? {
+        englishVoices().first { $0.quality != .default }
+    }
+
+    /// The Settings page that holds the voices, by the name this version of iOS uses.
+    static var spokenPage: String {
+        if #available(iOS 26, *) { return "Read & Speak" } else { return "Spoken Content" }
     }
 
     /// Where the iPhone keeps its voices, by the name this version of iOS uses.
@@ -389,5 +460,60 @@ final class CenteringTextView: UITextView {
             contentInset.top = top
             if content < room { contentOffset.y = -adjustedContentInset.top }
         }
+    }
+}
+
+
+/// How to get a natural voice. An app can't download a voice or open the Voices page, so this gives the path in the
+/// words this version of iOS uses, and Lineation notices the new voice when the writer comes back.
+struct VoiceGuideView: View {
+    @Environment(\.dismiss) private var dismiss
+
+    private var steps: [String] {
+        ["Accessibility", PoemVoice.spokenPage, "Voices, then English", "A voice marked Premium"]
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("A voice for your poems")
+                    .font(.poem(.title, weight: 500))
+                    .foregroundStyle(Color.lnText)
+                    .accessibilityAddTraits(.isHeader)
+                Text("Apple makes natural voices that read on your iPhone. They\u{2019}re free and take about a minute.")
+                    .foregroundStyle(Color.lnSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                SectionTitle("In the Settings app").padding(.top, 10)
+                VStack(spacing: 0) {
+                    ForEach(Array(steps.enumerated()), id: \.offset) { i, step in
+                        HStack(alignment: .firstTextBaseline, spacing: 12) {
+                            Text("\(i + 1)").font(.body.weight(.semibold).monospacedDigit()).foregroundStyle(Color.lnAccent)
+                            Text(step).foregroundStyle(Color.lnText).fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.horizontal, 16)
+                        .frame(minHeight: 48)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityLabel("Step \(i + 1): \(step)")
+                        if i < steps.count - 1 { Divider().padding(.leading, 16) }
+                    }
+                }
+                .background(RoundedRectangle(cornerRadius: Radius.card).fill(Color.lnSurface))
+                Text("Ava and Zoe are good places to start. Come back when it\u{2019}s downloaded: Lineation will notice, and use it.")
+                    .font(.subheadline)
+                    .foregroundStyle(Color.lnSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("Every voice reads on this iPhone. Nothing is sent anywhere.")
+                    .font(.footnote)
+                    .foregroundStyle(Color.lnSecondary)
+            }
+            .padding(Spacing.page)
+        }
+        .background(Color.lnGround.ignoresSafeArea())
+        .navigationTitle("")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+        .onAppear { if PoemVoice.onlyBasicVoices { PoemVoice.waitingForBetterVoice = true } }
+        .accessibilityIdentifier("voiceGuide")
     }
 }
