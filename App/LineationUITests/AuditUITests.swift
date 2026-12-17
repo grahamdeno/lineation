@@ -771,7 +771,7 @@ final class AuditUITests: XCTestCase {
     /// The share sheet's own Close sits on top of the screen's Close; tap the topmost one that can be tapped.
     private func dismissShareSheet() {
         for label in ["Close", "Cancel"] {
-            if let b = app.buttons.matching(identifier: label).allElementsBoundByIndex.last(where: { $0.isHittable }) {
+            if let b = app.buttons.matching(NSPredicate(format: "identifier == %@ OR label == %@", label, label)).allElementsBoundByIndex.last(where: { $0.isHittable }) {
                 b.tap(); sleep(1); return
             }
         }
