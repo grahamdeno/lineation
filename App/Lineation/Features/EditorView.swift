@@ -384,17 +384,19 @@ struct EditorView: View {
     }
 
     private var soundLegend: some View {
-        HStack(spacing: 14) {
+        // Side by side when it fits; stacked at the largest sizes, so no word breaks.
+        (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                                      : AnyLayout(HStackLayout(spacing: 14))) {
             HStack(spacing: 6) {
                 Text("Abc").underline(true, color: Color.lnAccent).font(.footnote.weight(.semibold))
-                Text("same first sound").font(.footnote)
+                Text("same first sound").font(.footnote).fixedSize(horizontal: false, vertical: true)
             }
             HStack(spacing: 6) {
                 Text("Abc").font(.footnote.weight(.semibold)).padding(.horizontal, 3).background(Color.lnHighlight)
-                Text("same vowel sound").font(.footnote)
+                Text("same vowel sound").font(.footnote).fixedSize(horizontal: false, vertical: true)
             }
-            Spacer(minLength: 0)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .foregroundStyle(Color.lnSecondary)
         .padding(.horizontal, 20)
         .padding(.bottom, 6)
@@ -599,9 +601,8 @@ struct EditorView: View {
         Group {
             if typeSize.isAccessibilitySize {
                 // The same word buttons as at every size (artboard 1), two to a row so no word breaks.
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
-                    barItems
-                }
+                // Each button at its own width, wrapping to the next row when needed (no squeezing, no overlap).
+                FlowLayout(spacing: 8) { barItems }
             } else {
                 // One row when it fits; otherwise the buttons wrap instead of cutting their words.
                 ViewThatFits(in: .horizontal) {

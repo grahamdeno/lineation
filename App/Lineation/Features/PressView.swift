@@ -32,6 +32,7 @@ struct PressView: View {
     @State private var morePapers = false
     @State private var holdTask: Task<Void, Never>?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var copied = 0
     @FocusState private var nameFocused: Bool
     /// The caption under the page shows until the writer has pressed once.
@@ -190,7 +191,8 @@ struct PressView: View {
             .scrollDismissesKeyboard(.interactively)
             .background(Color.lnGroundDeep.ignoresSafeArea())
             .safeAreaInset(edge: .bottom) {
-                HStack(spacing: 12) {
+                // At the largest text sizes Copy and Share stack, so "Share" never breaks across rows.
+                (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))) {
                     if !locked {
                         Button(copied > 0 ? "Copied" : "Copy") { copyPage() }
                             .font(.headline)
@@ -391,11 +393,11 @@ struct PressView: View {
     private var styleStrip: some View {
         let all = PressStyle.allCases
         let shown = morePapers || all.prefix(4).contains(style) == false ? Array(all) : Array(all.prefix(4))
-        // One row always: four papers and More, or all six once More is tapped (never a second row hidden under Share).
-        let columns = shown.count < all.count ? 5 : all.count
-        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: shown.count < all.count ? 10 : 6), count: columns),
-                         spacing: 10) {
-            ForEach(shown) { s in swatch(s) }
+        // One row always: four papers and More, or all six once More is tapped (never a second row hidden under
+        // Share). Fixed squares, so large text can't squeeze them.
+        let side: CGFloat = shown.count < all.count ? 54 : 46
+        return HStack(spacing: 8) {
+            ForEach(shown) { s in swatch(s).frame(width: side, height: side) }
             if shown.count < all.count {
                 Button { withAnimation(reduceMotion ? nil : Motion.quick) { morePapers = true } } label: {
                     Text("More")
@@ -403,8 +405,7 @@ struct PressView: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.5)
                         .foregroundStyle(Color.lnText)
-                        .frame(maxWidth: .infinity, minHeight: 56)
-                        .aspectRatio(1, contentMode: .fit)
+                        .frame(width: side, height: side)
                         .background(RoundedRectangle(cornerRadius: Radius.control).fill(Color.lnSurface))
                         .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Color.lnBorder))
                 }
@@ -429,8 +430,6 @@ struct PressView: View {
                         .padding(5)
                 }
             }
-            .frame(minHeight: 44)
-            .aspectRatio(1, contentMode: .fit)
             .clipShape(RoundedRectangle(cornerRadius: Radius.control))
             .overlay(RoundedRectangle(cornerRadius: Radius.control)
                 .strokeBorder(style == s ? Color.lnAccent : Color.lnBorder, lineWidth: style == s ? 3 : 1))
