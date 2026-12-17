@@ -27,7 +27,7 @@
     <li><strong>It stays on your iPhone.</strong> No account, no tracking. Nothing leaves unless you share it.</li>
   </ol>
   <h2>See it working</h2>
-  <p class="muted">Short clips of the app itself, recorded on an iPhone simulator. No sound.</p>
+  <p class="muted">Short clips of the app itself, recorded on an iPhone simulator. Tap a clip for sound.</p>
   <div class="clips">
     <figure>
       <video src="video/lineation-1-write.mp4" poster="video/lineation-1-write.jpg" muted loop playsinline preload="none" aria-describedby="clip1"></video>
@@ -63,6 +63,7 @@
 (function () {
   var still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   document.querySelectorAll(".clips video").forEach(function (v) {
+    v.addEventListener("click", function () { v.muted = !v.muted; if (v.paused) v.play(); });
     if (still) { v.controls = true; return; }
     v.preload = "metadata";
     if ("IntersectionObserver" in window) {
