@@ -43,7 +43,7 @@ where things stand, decisions, the backlog and what shipped.
 - **Guard:** `scripts/privacy_guard.py` (arrives with the first code item) enforces no network, accounts, analytics or
   third-party SDKs.
 - **Device checks:** to be written in `docs/audit/ux-audit.md` when the app exists.
-- **Websites:** none yet. A lineation.tangomike.app page comes at Stage 6.
+- **Websites:** lineation.tangomike.app (site/, GitHub Pages, deployed by pages.yml on a ship go; live 2026-12-17).
 - **Compiled-in dates or values:** none yet.
 
 ## Steps that can't be undone (this product)
@@ -409,6 +409,26 @@ soon as I have it, so that my poem sounds like a person reading it.
 - The directions stay in Settings as "Get a better voice", beside Reading voice. Nothing leaves the phone.
 **Mockup:** canvas "Lineation: the rest of the review", artboard 21. Graham picks the details before it's Ready.
 **Steps:** Opus mockup (done 2026-12-16); Graham's choices; Sonnet builds; Fable reviews.
+
+### 6k. Epic: Show Lineation working on its website (Stage 6, approved 2026-12-17)
+**Goal:** a visitor understands what Lineation does in under a minute, without installing it.
+**Out of scope:** app changes, accounts, analytics, outside players or embeds.
+- **Story 1, short videos on lineation.tangomike.app.** As a visitor, I want to watch short clips of the app in use,
+  so that I see how it works before I download it. Four clips, 15 to 30 seconds: write and every draft is kept;
+  read or listen; press a page; it stays on your phone.
+  - Given the page, then each clip is an MP4 served from the site itself, muted and looping, with captions, a
+    poster image and a written description; with Reduce Motion on, clips don't autoplay; the page reads fully
+    without them.
+  - Every frame of the app comes from real recordings of the app. Only the sample poem "Low Tide" appears. No
+    stock people, cloned voices, or music without a licence Graham approves.
+- **Story 2, screenshots.** As a visitor, I want to see the main screens, so that I know what the app looks like.
+  Four to six screenshots, each with a one-line caption.
+- **Story 3, Lineation on the tangomike.app home page.** As a visitor to tangomike.app, I want a short
+  introduction to each app, so that I can find the one I want. An image, two sentences and a link per app, in the
+  home page's style.
+**Steps:** Opus records raw footage and screenshots (build.yml with film on); Grok edits the four videos from that
+footage; Opus writes captions and page text, Graham approves; Sonnet builds the pages; Fable reviews; live on
+Graham's ship go.
 
 ### 7. Epic: Practice and play (1.2)
 **Goal:** reasons to start a poem and to come back.
