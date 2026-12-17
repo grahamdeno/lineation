@@ -7,7 +7,7 @@
 <meta name="description" content="Lineation is an iPhone notebook for writing poems. Your line breaks stay yours, every draft is kept, and you can press a poem into a page worth sharing.">
 <link rel="icon" href="favicon.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="site.css?v=1">
+<link rel="stylesheet" href="site.css?v=2">
 </head>
 <body>
 <div class="wrap">
@@ -26,6 +26,22 @@
     <li><strong>Press a poem into a page.</strong> Share it as a Story, a square or a PDF, typeset with your name and the date you first wrote it.</li>
     <li><strong>It stays on your iPhone.</strong> No account, no tracking. Nothing leaves unless you share it.</li>
   </ol>
+  <h2>See it working</h2>
+  <p class="muted">Short clips of the app itself, recorded on an iPhone simulator. No sound.</p>
+  <div class="clips">
+    <figure>
+      <video src="video/lineation-1-write.mp4" poster="video/lineation-1-write.jpg" muted loop playsinline preload="none" aria-describedby="clip1"></video>
+      <figcaption id="clip1"><strong>Write, and every draft is kept.</strong> Line numbers and estimated syllable counts appear as you write. Leave a poem and come back, and the earlier draft is kept; slide back through every version.</figcaption>
+    </figure>
+    <figure>
+      <video src="video/lineation-2-read.mp4" poster="video/lineation-2-read.jpg" muted loop playsinline preload="none" aria-describedby="clip2"></video>
+      <figcaption id="clip2"><strong>Read it, or listen.</strong> Read the poem whole, or one line at a time. Listen reads it aloud with a voice on your iPhone.</figcaption>
+    </figure>
+    <figure>
+      <video src="video/lineation-4-private.mp4" poster="video/lineation-4-private.jpg" muted loop playsinline preload="none" aria-describedby="clip4"></video>
+      <figcaption id="clip4"><strong>It stays on your phone.</strong> No account and no analytics. Poems leave only when you share them, and export is always free.</figcaption>
+    </figure>
+  </div>
   <div class="poem">
     <p>The harbor empties like a held breath,</p>
     <p>boats leaning on their own reflections,</p>
@@ -42,5 +58,20 @@
   <div>Made by Graham D.</div>
 </footer>
 </div>
+<script>
+// Clips play muted on their own only when Reduce Motion is off; otherwise they wait, with controls.
+(function () {
+  var still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  document.querySelectorAll(".clips video").forEach(function (v) {
+    if (still) { v.controls = true; return; }
+    v.preload = "metadata";
+    if ("IntersectionObserver" in window) {
+      new IntersectionObserver(function (es) {
+        es.forEach(function (e) { if (e.isIntersecting) { v.play().catch(function () { v.controls = true; }); } else { v.pause(); } });
+      }, { threshold: 0.4 }).observe(v);
+    } else { v.controls = true; }
+  });
+})();
+</script>
 </body>
 </html>
