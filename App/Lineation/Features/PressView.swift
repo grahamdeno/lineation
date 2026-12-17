@@ -237,11 +237,9 @@ struct PressView: View {
     private func pressEvents(_ content: some View) -> some View {
         content
             .sheet(item: $textShare) { t in ShareSheet(items: [t.text]) }
-            .sheet(item: $shareItem) { item in
+            .sheet(item: $shareItem, onDismiss: { NotebookExport.clearShared() }) { item in
                 // A poem counts as pressed only once it's actually shared or saved.
-                ShareSheet(items: [item.url]) { completed in
-                    if completed { markPressed() }
-                }
+                ShareSheet(items: [item.url]) { completed in if completed { markPressed() } }
             }
             .fullScreenCover(isPresented: $zoomed) {
                 PageZoomView(image: PressCard.image(self.content, style: style, format: format, options: options, scale: 3),
@@ -534,7 +532,10 @@ struct PressView: View {
     }
 
     private func share() {
-        let base = content.title.trimmingCharacters(in: .whitespaces).isEmpty ? "Poem" : content.title
+        // A safe, short file name from the title (a very long title would make the file fail to write).
+        var taken = Set<String>()
+        let base = String(NotebookExport.fileName(for: content.title.trimmingCharacters(in: .whitespaces).isEmpty
+                                                  ? "Poem" : content.title, taken: &taken).dropLast(4))
         do {
             let url: URL
             if asText {
@@ -611,14 +612,15 @@ struct UnlockView: View {
                             .padding(.horizontal, 30)
                         Text(s.title).font(.poem(.subheadline, weight: 500)).foregroundStyle(Color.lnText)
                     }
-                    .padding(.bottom, 34)
+                    // Room under the name for the page dots, so they never sit on it.
+                    .padding(.bottom, 48)
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("Your poem on the \(s.title) paper")
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: .always))
             .indexViewStyle(.page(backgroundDisplayMode: .always))
-            .frame(height: 340)
+            .frame(height: 360)
             Text("One purchase, yours for good: four more papers and three more typefaces. Writing, versions, export and the Plum and Plain papers are always free.")
                 .foregroundStyle(Color.lnText)
                 .fixedSize(horizontal: false, vertical: true)

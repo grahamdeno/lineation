@@ -32,10 +32,10 @@ jobs:
           python3 -I scripts/privacy_guard.py selftest
           python3 -I scripts/privacy_guard.py check
 
-      - name: Select Xcode 26
+      - name: Select Xcode 26.6
         run: |
-          XC=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
-          if [ -z "$XC" ]; then echo '::error::Xcode 26 is unavailable'; exit 1; fi
+          XC=/Applications/Xcode_26.6.app   # pinned for 1.0 (the Xcode that built 1021); change on purpose only
+          if [ ! -d "$XC" ]; then echo '::error::Xcode 26.6 is not on this runner'; exit 1; fi
           sudo xcode-select -s "$XC"
           xcodebuild -version
 
@@ -128,10 +128,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Select Xcode 26
+      - name: Select Xcode 26.6
         run: |
-          XC=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
-          if [ -z "$XC" ]; then echo '::error::Xcode 26 is unavailable'; exit 1; fi
+          XC=/Applications/Xcode_26.6.app   # pinned for 1.0 (the Xcode that built 1021); change on purpose only
+          if [ ! -d "$XC" ]; then echo '::error::Xcode 26.6 is not on this runner'; exit 1; fi
           sudo xcode-select -s "$XC"
 
       - name: Generate project

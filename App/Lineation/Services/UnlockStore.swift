@@ -1,8 +1,8 @@
 import Foundation
 import StoreKit
 
-/// The one-time unlock for the Letterpress and Night styles and full-resolution images.
-/// Writing, versions, export and the Plain style are always free.
+/// The one-time unlock: four more papers (Letterpress, Night, Sea, Blush) and three typefaces (Caslon, Typewriter,
+/// Sans). Writing, versions, export, full resolution, PDF and text, and the Plum and Plain papers are always free.
 @MainActor
 final class UnlockStore: ObservableObject {
     /// Approved by Graham on 2026-12-03: $5.99, one-time, Family Sharing on. Product IDs are permanent.
@@ -48,12 +48,15 @@ final class UnlockStore: ObservableObject {
     }
 
     func buy() async {
+        guard !busy else { return }
+        busy = true
+        defer { busy = false }
+        // The product may not have loaded at launch (a slow or missing connection): ask once more before failing.
+        if product == nil { product = try? await Product.products(for: [Self.productID]).first }
         guard let product else {
             message = "The App Store can’t be reached right now. Plum and Plain work in every format."
             return
         }
-        busy = true
-        defer { busy = false }
         do {
             switch try await product.purchase() {
             case .success(let verification):
@@ -63,7 +66,10 @@ final class UnlockStore: ObservableObject {
                 } else {
                     message = "The App Store couldn’t confirm the purchase."
                 }
-            case .userCancelled, .pending:
+            case .pending:
+                // Ask to Buy, or a payment that needs another step: say so instead of looking like nothing happened.
+                message = "Waiting for approval. The papers unlock as soon as the purchase is approved."
+            case .userCancelled:
                 break
             @unknown default:
                 break
@@ -74,6 +80,7 @@ final class UnlockStore: ObservableObject {
     }
 
     func restore() async {
+        guard !busy else { return }
         busy = true
         defer { busy = false }
         try? await AppStore.sync()

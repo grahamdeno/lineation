@@ -96,7 +96,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Privacy").foregroundStyle(Color.lnSecondary)
                 } footer: {
-                    Text(lock.message ?? "No accounts, no analytics, no network. Poems leave only when you share them.")
+                    Text(lock.message ?? "No accounts, no analytics. Poems leave only when you share them.")
                         .foregroundStyle(Color.lnSecondary)
                 }
 
@@ -121,10 +121,11 @@ struct SettingsView: View {
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
-            .sheet(item: $shareItem) { item in
+            // Share files are removed once the share sheet closes (not when one destination finishes).
+            .sheet(item: $shareItem, onDismiss: { NotebookExport.clearShared() }) { item in
                 ShareSheet(items: [item.url]) { done in if done { lastExportedAt = Date.now.timeIntervalSince1970 } }
             }
-            .sheet(item: $shareFiles) { files in
+            .sheet(item: $shareFiles, onDismiss: { NotebookExport.clearShared() }) { files in
                 ShareSheet(items: files.urls) { done in if done { lastExportedAt = Date.now.timeIntervalSince1970 } }
             }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.plainText], allowsMultipleSelection: true) { result in
@@ -144,7 +145,7 @@ struct SettingsView: View {
             } message: {
                 Text("Counts go back to the dictionary’s estimates. Your poems don’t change.")
             }
-            .sheet(isPresented: $showUnlock) { UnlockView().presentationDetents([.medium, .large]) }
+            .sheet(isPresented: $showUnlock) { UnlockView().presentationDetents([.large]) }
             .sheet(item: $license) { item in
                 NavigationStack {
                     ScrollView {
@@ -198,6 +199,11 @@ struct SettingsView: View {
                     .accessibilityIdentifier("importFiles")
                 PasteButton(payloadType: String.self) { strings in
                     guard let text = strings.first else { return }
+                    // The same 1 MB limit as files.
+                    guard text.utf8.count <= 1_000_000 else {
+                        Task { @MainActor in importMessage = "That text is too long to add as one poem." }
+                        return
+                    }
                     let p = PoemImport.poem(pasted: text)
                     Task { @MainActor in
                         importDate = .now
@@ -316,7 +322,8 @@ struct SettingsView: View {
         var urls: [URL] = []
         for p in poems {
             let text = NotebookExport.poemFile(title: p.title, body: p.body, firstWritten: p.firstWritten,
-                                               versions: p.versions.map { ($0.savedAt, $0.title, $0.body) })
+                                               versions: p.versions.map { ($0.savedAt, $0.title, $0.body) },
+                                               margin: p.ghostLines)
             let name = NotebookExport.fileName(for: p.title, taken: &taken)
             guard let url = try? NotebookExport.temporaryFile(named: name, data: Data(text.utf8)) else {
                 exportFailed = true
@@ -328,7 +335,8 @@ struct SettingsView: View {
     }
 
     private func export() {
-        let entries = poems.map { NotebookExport.Entry(title: $0.title, body: $0.body, firstWritten: $0.firstWritten, notebook: $0.notebook?.name) }
+        let entries = poems.map { NotebookExport.Entry(title: $0.title, body: $0.body, firstWritten: $0.firstWritten,
+                                                          notebook: $0.notebook?.name, margin: $0.ghostLines) }
         let text = NotebookExport.text(entries)
         if let url = try? NotebookExport.temporaryFile(named: "Lineation notebook.txt", data: Data(text.utf8)) {
             shareItem = ShareItem(url: url)

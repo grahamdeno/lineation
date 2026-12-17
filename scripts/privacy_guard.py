@@ -12,6 +12,13 @@ from pathlib import Path
 
 FORBIDDEN = [
     (r"\bURLSession\b", "network (URLSession)"),
+    (r"\bNSURLConnection\b", "network (NSURLConnection)"),
+    (r"\bMultipeerConnectivity\b|\bMCSession\b", "nearby sharing (MultipeerConnectivity)"),
+    (r"\bNSUbiquitousKeyValueStore\b", "iCloud key-value sync"),
+    (r"\bCSSearchableI|\bimport\s+CoreSpotlight\b", "Spotlight indexing (poem text would leave the app)"),
+    (r"UserDefaults\(suiteName", "shared app group defaults (would let other targets see poems)"),
+    (r"UIApplication\.shared\.open", "opening URLs from code"),
+    (r"\bMFMessageComposeViewController\b", "sending messages from code"),
     (r"\bURLRequest\b", "network request"),
     (r"\bNWConnection\b|\bNWListener\b|\bNWBrowser\b", "network (Network.framework)"),
     (r"import\s+Network\b", "Network.framework"),
@@ -76,6 +83,13 @@ def check(root: Path) -> int:
 
 def selftest() -> int:
     assert scan("let s = URLSession.shared")
+    assert scan("let c = NSURLConnection(request: r, delegate: nil)")
+    assert scan("let s = MCSession(peer: p)")
+    assert scan("NSUbiquitousKeyValueStore.default.set(1, forKey: k)")
+    assert scan("import CoreSpotlight")
+    assert scan("let d = UserDefaults(suiteName: \"group.x\")")
+    assert scan("UIApplication.shared.open(url)")
+    assert scan("let m = MFMessageComposeViewController()")
     assert scan("var r = URLRequest(url: u)")
     assert scan("let c = NWConnection(host: h, port: p, using: .tcp)")
     assert scan("import Network")

@@ -70,7 +70,7 @@ struct AnthologyView: View {
         .background(Color.lnGroundDeep.ignoresSafeArea())
         .navigationTitle("The Year in Lines")
         .navigationBarTitleDisplayMode(.inline)
-        .sheet(item: $shareItem) { ShareSheet(items: [$0.url]) }
+        .sheet(item: $shareItem, onDismiss: { NotebookExport.clearShared() }) { ShareSheet(items: [$0.url]) }
         .fullScreenCover(isPresented: $paging) { BookPager(year: year, entries: chosen) }
         .alert("Couldn’t make the PDF", isPresented: $failed) {
             Button("OK", role: .cancel) {}

@@ -474,6 +474,12 @@ struct ReadingText: UIViewRepresentable {
 
 /// A short poem sits a little above the middle, as on a pressed page; a long one starts at the top and scrolls.
 final class CenteringTextView: UITextView {
+    /// Copy from Reading stays on this iPhone too.
+    override func copy(_ sender: Any?) {
+        guard let r = selectedTextRange, let t = text(in: r), !t.isEmpty else { return super.copy(sender) }
+        UIPasteboard.general.setItems([["public.utf8-plain-text": t]], options: [.localOnly: true])
+    }
+
     override func layoutSubviews() {
         super.layoutSubviews()
         let content = contentSize.height
