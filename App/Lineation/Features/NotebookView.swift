@@ -721,13 +721,14 @@ struct NotebookView: View {
         })
     }
 
-    /// In December, once there's a poem from this year: the year's anthology, until the writer says not now.
+    /// In December, once there are five poems from this year: the year's anthology, until the writer says not now.
     private var showAnthologyCard: Bool {
         let cal = Calendar.current
         let now = Date.now
         let year = cal.component(.year, from: now)
         return cal.component(.month, from: now) == 12 && anthologyDismissedYear != year
-            && poems.contains { cal.component(.year, from: $0.firstWritten) == year && !$0.isExample }
+            // A small book needs a body of work: offered from five poems written this year.
+            && poems.filter { cal.component(.year, from: $0.firstWritten) == year && !$0.isExample }.count >= 5
     }
 
     private var anthologyCard: some View {
