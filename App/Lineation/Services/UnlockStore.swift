@@ -85,9 +85,21 @@ final class UnlockStore: ObservableObject {
         guard !busy else { return }
         busy = true
         defer { busy = false }
-        try? await AppStore.sync()
+        var reached = true
+        do {
+            try await AppStore.sync()
+        } catch StoreKitError.userCancelled {
+            // Cancelling Apple's sign-in isn't an answer about earlier purchases: say nothing.
+            return
+        } catch {
+            // Offline or another store error: what's already on this iPhone still counts, but don't claim
+            // there was no purchase when the App Store wasn't reached.
+            reached = false
+        }
         await refreshEntitlement()
-        message = purchased ? "Your unlock is restored." : "No earlier purchase was found for this Apple Account."
+        message = purchased ? "Your unlock is restored."
+            : reached ? "No earlier purchase was found for this Apple Account."
+            : "Couldn\u{2019}t reach the App Store. Check your connection and try again."
     }
 
     /// Only builds made on a development machine unlock everything. TestFlight and App Review both run in
