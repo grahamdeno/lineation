@@ -5,6 +5,8 @@ go-live review (Fable, 2026-12-17, blocker 4) and by roadmap epic 6c ("Opus revi
 build reaches anyone else"). Opus also wrote some of the 6g to 6j code, so Fable's security review (pending) is the
 independent check on this one. Graham approves the result.
 
+**Approved by Graham on 2026-12-17**, for build 1024 (227c0d8), after Fable's security review and re-checks.
+
 ## Stored data
 
 | Area | Finding | Result |

@@ -11,11 +11,15 @@ where things stand, decisions, the backlog and what shipped.
 - **Claude project:** "App | Poem" (working name before Lineation was chosen).
 - **Standing chats:** Poem Product (Opus), Poem Build (Sonnet), Poem Review (Fable), Poem Grok.
 
-## Where things stand (2026-12-02)
+## Where things stand (2026-12-17)
 
-- **Build 1006 on TestFlight** (multi-page PDFs and Fable's pre-release fixes; see docs/audit/findings.md). Release
-  builds no longer unlock styles automatically: test them with a free sandbox purchase once Grok creates the unlock.
-  Earlier: 1005 (notebooks, 1.1 craft tools, Newsreader, dictionary syllables, VoiceOver lines rotor), 1004 (design and journey), 1003 (crash and contrast fixes), 1002 (first build; crashed on New poem). Internal group "Graham", automatic distribution.
+- **1.0 submitted to App Review on 2026-12-17** with build 1024 (commit 227c0d8) and the Papers and Typefaces unlock
+  (`com.grahamdeno.lineation.unlock`, $5.99, Family Sharing). Manual release: Graham presses Release after approval.
+  Available in 174 countries and regions (China mainland left out for 1.0: Apple's security assessment and AIGC
+  declaration). Age rating 4+. App Privacy: Data Not Collected.
+- Website live at lineation.tangomike.app (support, privacy, four voiced clips).
+- Next: the audit walk fixes (journey U13 hold, small-phone Settings swipe, big-text run), roadmap 6k story 3
+  (Lineation on the tangomike.app home page, with the App Store link once live), then 1.1 planning.
 - App Store Connect: app "Lineation", Apple ID 6841266394, bundle ID `com.grahamdeno.lineation`, SKU `lineation-ios`.
 - CI walks the first-run journey and the core flow in light and dark on every run (`CoreFlowUITests`), with
   screenshots printed to the log and crash reports on failure.
@@ -466,4 +470,5 @@ Graham's ship go.
 
 ## Shipped
 
-- Nothing yet.
+- **1.0**, build 1024, commit 227c0d8: submitted to App Review 2026-12-17 (ship go: "ship 1.0 at 227c0d8").
+  Live date recorded when Graham releases it.
