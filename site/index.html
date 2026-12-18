@@ -7,7 +7,7 @@
 <meta name="description" content="Lineation is an iPhone notebook for writing poems. Your line breaks stay yours, every draft is kept, and you can press a poem into a page worth sharing.">
 <link rel="icon" href="favicon.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="site.css?v=3">
+<link rel="stylesheet" href="site.css?v=4">
 </head>
 <body>
 <div class="wrap">
@@ -63,19 +63,29 @@
 </footer>
 </div>
 <script>
-// Clips play muted on their own only when Reduce Motion is off; otherwise they wait, with controls.
+// One clip plays at a time: the one most in view. Muted until tapped. With Reduce Motion, none play on their own.
 (function () {
+  var clips = Array.prototype.slice.call(document.querySelectorAll(".clips video"));
   var still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  document.querySelectorAll(".clips video").forEach(function (v) {
-    v.addEventListener("click", function () { v.muted = !v.muted; if (v.paused) v.play(); });
-    if (still) { v.controls = true; return; }
-    v.preload = "metadata";
-    if ("IntersectionObserver" in window) {
-      new IntersectionObserver(function (es) {
-        es.forEach(function (e) { if (e.isIntersecting) { v.play().catch(function () { v.controls = true; }); } else { v.pause(); } });
-      }, { threshold: 0.4 }).observe(v);
-    } else { v.controls = true; }
+  clips.forEach(function (v) {
+    v.addEventListener("click", function () {
+      clips.forEach(function (o) { if (o !== v) { o.pause(); o.muted = true; } });
+      v.muted = !v.muted;
+      if (v.paused) v.play();
+    });
+    if (still) v.controls = true; else v.preload = "metadata";
   });
+  if (still || !("IntersectionObserver" in window)) { clips.forEach(function (v) { v.controls = true; }); return; }
+  var seen = new Map();
+  var io = new IntersectionObserver(function (es) {
+    es.forEach(function (e) { seen.set(e.target, e.intersectionRatio); });
+    var best = null, ratio = 0.6;
+    clips.forEach(function (v) { var r = seen.get(v) || 0; if (r >= ratio) { best = v; ratio = r; } });
+    clips.forEach(function (v) {
+      if (v === best) { v.play().catch(function () { v.controls = true; }); } else { v.pause(); }
+    });
+  }, { threshold: [0, 0.25, 0.6, 0.8, 1] });
+  clips.forEach(function (v) { io.observe(v); });
 })();
 </script>
 </body>
