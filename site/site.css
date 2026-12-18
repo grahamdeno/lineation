@@ -1,10 +1,12 @@
 :root {
-  --ground: #F6F3EC; --surface: #FFFFFF; --text: #1F2430; --secondary: #5E6472; --rule: #DDD7CA; --accent: #B3261E;
+  /* Plum ink, from docs/design-system/tokens.json: graphite neutrals, one plum accent, poems in plum. */
+  --ground: #F6F6F6; --surface: #FFFFFF; --text: #111214; --secondary: #5D5F64; --rule: #E3E3E5; --accent: #4F2463;
+  --fill: #4F2463; --ink: #4A1C5C;
   --serif: "New York", "Iowan Old Style", Georgia, "Times New Roman", serif;
   --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
 }
 @media (prefers-color-scheme: dark) {
-  :root { --ground: #161A22; --surface: #1F2430; --text: #ECE6D8; --secondary: #A7ADB8; --rule: #2E3442; --accent: #E8675C; }
+  :root { --ground: #0E0F11; --surface: #191A1D; --text: #EDEDEF; --secondary: #A2A4AA; --rule: #2A2B2F; --accent: #A891D6; --fill: #8552A3; --ink: #D8C6EA; }
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--ground); color: var(--text); font: 17px/1.6 var(--sans); }
@@ -19,11 +21,16 @@ h2 { font: 500 24px/1.3 var(--serif); margin: 36px 0 8px; }
 .lede { font: italic 22px/1.5 var(--serif); color: var(--secondary); margin: 0 0 28px; }
 .rule { width: 48px; height: 2px; background: var(--accent); margin: 0 0 28px; }
 .muted { color: var(--secondary); }
-.poem { background: var(--surface); border: 1px solid var(--rule); border-radius: 14px; padding: 28px 32px; font: 19px/1.6 var(--serif); margin: 28px 0; }
+.poem { background: var(--surface); border: 1px solid var(--rule); border-radius: 14px; padding: 28px 32px; font: 19px/1.6 var(--serif); color: var(--ink); margin: 28px 0; }
 .poem p { margin: 0; padding-left: 1.2em; text-indent: -1.2em; }
 .poem .gap { height: 0.8em; }
 ol.points { padding-left: 1.4em; }
 ol.points li { margin: 10px 0; }
-.badge { display: inline-block; padding: 12px 22px; border-radius: 999px; background: var(--accent); color: #fff; text-decoration: none; font-weight: 600; }
+.badge { display: inline-block; padding: 12px 22px; border-radius: 999px; background: var(--fill); color: #fff; text-decoration: none; font-weight: 600; }
 footer { border-top: 1px solid var(--rule); margin-top: 56px; padding: 20px 0 40px; font-size: 15px; color: var(--secondary); }
 footer a { margin-right: 16px; }
+.clips { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; margin: 20px 0 8px; }
+.clips figure { margin: 0; }
+.clips video { width: 100%; aspect-ratio: 9 / 16; border-radius: 14px; border: 1px solid var(--rule); background: var(--surface); display: block; }
+.clips figcaption { font-size: 15px; line-height: 1.5; margin-top: 10px; color: var(--secondary); }
+.clips figcaption strong { color: var(--text); font-weight: 600; }

@@ -10,6 +10,10 @@ on:
         description: "Run the UI/UX audit walk instead of the normal build (uploads nothing)"
         type: boolean
         default: false
+      film:
+        description: "Record raw footage and screenshots for the website videos (uploads nothing; footage is a run artifact)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -20,7 +24,7 @@ concurrency:
 
 jobs:
   build-and-test:
-    if: ${{ !inputs.audit }}
+    if: ${{ !inputs.audit && !inputs.film }}
     runs-on: macos-26
     timeout-minutes: 50
     steps:
@@ -64,6 +68,7 @@ jobs:
             -destination "id=${{ steps.sim.outputs.udid }}" \
             -skip-testing:LineationUITests/AuditUITests \
             -skip-testing:LineationUITests/StoreUITests \
+            -skip-testing:LineationUITests/FilmUITests \
             -skip-testing:LineationTests/UnlockStoreTests \
             -resultBundlePath ci-artifacts/Lineation.xcresult \
             -derivedDataPath build/dd \
@@ -113,7 +118,7 @@ jobs:
   # App Review. Own job on a pinned simulator runtime: StoreKitTest is unreliable on iOS 26.5 simulators under
   # xcodebuild. Uploads nothing.
   store:
-    if: ${{ !inputs.audit }}
+    if: ${{ !inputs.audit && !inputs.film }}
     runs-on: macos-26
     timeout-minutes: 45
     steps:
@@ -193,6 +198,89 @@ jobs:
           name: store-${{ github.run_id }}-${{ github.run_attempt }}
           path: store
           retention-days: 7
+
+  # Raw footage for the website's short videos: each FilmUITests test recorded on its own, with the MARK times
+  # in cuts.txt and site screenshots. Run by hand with film on. Uploads and deploys nothing; the footage is a
+  # run artifact (film-<run id>) for the video editor.
+  film:
+    if: ${{ inputs.film }}
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode 26.6
+        run: |
+          XC=/Applications/Xcode_26.6.app   # pinned for 1.0; change on purpose only
+          if [ ! -d "$XC" ]; then echo '::error::Xcode 26.6 is not on this runner'; exit 1; fi
+          sudo xcode-select -s "$XC"
+
+      - name: Generate project
+        run: brew install xcodegen && xcodegen generate
+
+      - name: Pick and boot the simulator
+        id: sim
+        run: |
+          UDID=""
+          for n in "iPhone 17 Pro" "iPhone 16 Pro"; do
+            UDID=$(xcrun simctl list devices available | grep -F "    $n (" | grep -Eo '[0-9A-F]{8}-([0-9A-F]{4}-){3}[0-9A-F]{12}' | head -1)
+            if [ -n "$UDID" ]; then echo "Using $n"; break; fi
+          done
+          [ -n "$UDID" ] || { echo '::error::No iPhone Pro simulator'; exit 1; }
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          # A clean status bar: 9:41, full signal and battery.
+          xcrun simctl status_bar "$UDID" override --time "9:41" --dataNetwork wifi --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+
+      - name: Build for testing
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing -project Lineation.xcodeproj -scheme Lineation \
+            -destination "id=${{ steps.sim.outputs.udid }}" -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO \
+            > film-build.log 2>&1 || { grep -E "error:" film-build.log | head -20; exit 1; }
+
+      - name: Record each film
+        env:
+          TEST_RUNNER_SHOTS_DIR: ${{ github.workspace }}/film/screenshots
+        run: |
+          mkdir -p film/screenshots
+          UDID=${{ steps.sim.outputs.udid }}
+          for t in testFilm1WriteAndKeep testFilm2ReadAndListen testFilm3Press testFilm4Private; do
+            xcrun simctl io "$UDID" recordVideo --codec=h264 --force "film/$t.mp4" &
+            REC=$!
+            sleep 2
+            xcodebuild test-without-building -project Lineation.xcodeproj -scheme Lineation \
+              -destination "id=$UDID" -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO \
+              -only-testing:LineationUITests/FilmUITests/$t > "film/$t.log" 2>&1 || echo "FILM_FAILED $t"
+            sleep 1
+            kill -INT $REC; wait $REC || true
+            grep -E "Test Case .*(passed|failed)" "film/$t.log" | head -2
+            grep -ah "^MARK|" "film/$t.log" >> film/cuts.txt || true
+            grep -ah "^CHECK|" "film/$t.log" || true
+            ls -la "film/$t.mp4"
+          done
+          echo "=== CUTS (seconds from launch; recordings start about 2 s before launch)"; cat film/cuts.txt
+
+      - name: Small copies of the screenshots
+        if: always()
+        run: |
+          [ -d film/screenshots ] || exit 0
+          for f in film/screenshots/*.png; do
+            n=$(basename "$f" .png)
+            sips -s format jpeg -s formatOptions 45 -Z 760 "$f" --out "film/$n-small.jpg" >/dev/null
+            echo "SHOT $n $(base64 -i "film/$n-small.jpg" | tr -d '\n')"
+          done
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: film-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            film/*.mp4
+            film/cuts.txt
+            film/screenshots
+          retention-days: 30
 
   # The UI/UX audit walk (playbook standards/ux-audit.md). Run by hand with audit on. Uploads and deploys nothing.
   ux-audit:

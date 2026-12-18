@@ -23,6 +23,7 @@ Anything below uploads a build or changes something live. Check this list before
 | Running `pages.yml` (by hand only) | Deploys `site/` to lineation.tangomike.app | Ship |
 | `build.yml` on pull requests and `main` | Privacy guard, build and unit tests on a simulator. Uploads nothing | None |
 | Running `build.yml` by hand with `audit` on | The UI/UX audit walk on three simulators (`AuditUITests`). Uploads nothing | None |
+| Running `build.yml` by hand with `film` on | Records raw footage and screenshots for the website videos (`FilmUITests`), kept as a run artifact. Uploads nothing | None |
 
 Everything not listed here uploads and deploys nothing. If you find a trigger that isn't listed, stop and add it.
 
