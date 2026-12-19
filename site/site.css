@@ -26,7 +26,10 @@ h2 { font: 500 24px/1.3 var(--serif); margin: 36px 0 8px; }
 .poem .gap { height: 0.8em; }
 ol.points { padding-left: 1.4em; }
 ol.points li { margin: 10px 0; }
-.badge { display: inline-block; padding: 12px 22px; border-radius: 999px; background: var(--fill); color: #fff; text-decoration: none; font-weight: 600; }
+.badge { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 12px 22px; border-radius: 10px; background: var(--fill); color: #fff; text-decoration: none; font-weight: 600; }
+.badge:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.download { margin: 0 0 12px; }
+.download-note { margin: 0 0 28px; }
 footer { border-top: 1px solid var(--rule); margin-top: 56px; padding: 20px 0 40px; font-size: 15px; color: var(--secondary); }
 footer a { margin-right: 16px; }
 .clips { display: flex; flex-direction: column; gap: 40px; margin: 20px auto 8px; max-width: 340px; }
