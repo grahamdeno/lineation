@@ -35,6 +35,12 @@ final class FirstUseUITests: XCTestCase {
         e.tap()
         return true
     }
+    /// Waits for the keyboard and clears iOS's own one-time slide-to-type page, which covers it on a new simulator.
+    private func keyboardReady() {
+        _ = app.keyboards.firstMatch.waitForExistence(timeout: 8); sleep(2)
+        let go = app.buttons["Continue"].firstMatch
+        if go.exists { go.tap(); sleep(2) }
+    }
     private func back() { app.navigationBars.buttons.element(boundBy: 0).tap(); sleep(1) }
     private func at(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate { app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)) }
     private func bodyText() -> String { (el("poemBody").value as? String) ?? "" }
@@ -75,7 +81,7 @@ final class FirstUseUITests: XCTestCase {
     func testB_Press() {
         cfg = "B"
         fresh()
-        tap("startWriting"); _ = app.keyboards.firstMatch.waitForExistence(timeout: 6); sleep(1)
+        tap("startWriting"); keyboardReady()
         app.typeText("The kettle starts before I do\nand the window fogs from the inside out,\nholding the shape of the morning.")
         tap("openPress", mark: "open-press"); sleep(2); step("01-press-opens")
         note("press buttons: " + visible())
@@ -143,7 +149,7 @@ final class FirstUseUITests: XCTestCase {
     func testD_MarginAndVersions() {
         cfg = "D"
         fresh()
-        tap("startWriting"); _ = app.keyboards.firstMatch.waitForExistence(timeout: 6); sleep(1)
+        tap("startWriting"); keyboardReady()
         app.typeText("The kettle starts before I do\nand the window fogs from the inside out,\nholding the shape of the morning.")
         tap("keyboardSetAside"); sleep(1); step("01-set-aside-keyboard-up")
         tap("keyboardDone"); sleep(1); step("02-set-aside-resting")
@@ -159,7 +165,7 @@ final class FirstUseUITests: XCTestCase {
     func testE_ListAndNotebooks() {
         cfg = "E"
         fresh()
-        tap("startWriting"); _ = app.keyboards.firstMatch.waitForExistence(timeout: 6); sleep(1)
+        tap("startWriting"); keyboardReady()
         app.typeText("The kettle starts before I do\nand the window fogs")
         back(); sleep(1); step("01-list-untitled-poem")
         // Tapping the card of someone else's line, as a person who takes it for a poem would.
@@ -183,7 +189,7 @@ final class FirstUseUITests: XCTestCase {
     func testF_LongPoem() {
         cfg = "F"
         fresh()
-        tap("startWriting"); _ = app.keyboards.firstMatch.waitForExistence(timeout: 6); sleep(1)
+        tap("startWriting"); keyboardReady()
         let t = Date()
         for i in 1...7 { app.typeText("Line \(i * 4 - 3) of a poem about the harbor\nwhere boats lean on their reflections\nand gulls rehearse the same three notes\nthe whole way out to evening\n\n") }
         note("typing 7 stanzas took \(Int(Date().timeIntervalSince(t))) s")
@@ -225,8 +231,8 @@ final class FirstUseUITests: XCTestCase {
     func testH_Rhymes() {
         cfg = "H"
         fresh()
-        tap("startWriting"); _ = app.keyboards.firstMatch.waitForExistence(timeout: 6); sleep(1)
-        app.typeText("The kettle starts before the light")
+        tap("startWriting"); keyboardReady()
+        app.typeText("The kettle starts before the light"); sleep(1); keyboardReady()
         tap("keyboardWords"); sleep(6); step("01-rhymes-cursor-only")
         check(!app.keyboards.firstMatch.isHittable, "the keyboard gives way to the rhymes")
         note("on screen: " + visible())
@@ -241,7 +247,7 @@ final class FirstUseUITests: XCTestCase {
         cfg = "I"
         for (name, x, y) in [("below the poem", 0.5, 0.6), ("end of the last line", 0.7, 0.29), ("a middle word", 0.4, 0.25)] {
             fresh()
-            tap("startWriting"); _ = app.keyboards.firstMatch.waitForExistence(timeout: 6); sleep(1)
+            tap("startWriting"); keyboardReady()
             app.typeText("The kettle starts before I do\nand the window fogs from the inside,\nholding the shape of morning.")
             tap("keyboardDone"); sleep(1)
             at(x, y).tap(); sleep(2); step(name.replacingOccurrences(of: " ", with: "-"))
@@ -249,6 +255,21 @@ final class FirstUseUITests: XCTestCase {
             let t = bodyText()
             check(t.contains("kettle starts") && t.contains("window") && t.contains("shape"), "tap \(name), then type: no line is lost")
             note("tap \(name): " + t.replacingOccurrences(of: "\n", with: " | "))
+        }
+    }
+
+    /// The first tap in a newly opened Reading, in different places, and whether it only comes late.
+    func testJ_FirstTapInReading() {
+        cfg = "J"
+        for (name, x, y) in [("on a word", 0.35, 0.41), ("on blank space", 0.5, 0.72)] {
+            fresh()
+            tap("seeExample"); sleep(2); tap("openReading"); sleep(6)
+            check(!el("closeReading").isHittable, "Close has hidden (\(name))")
+            at(x, y).tap(); sleep(1)
+            var seen = -1
+            for i in 0..<8 { if el("closeReading").isHittable { seen = i; break }; usleep(250_000) }
+            check(seen >= 0, "the first tap \(name) brings Close back")
+            if seen < 0 { sleep(3); at(x, y).tap(); sleep(1); check(el("closeReading").isHittable, "the second tap \(name) brings Close back") }
         }
     }
 }

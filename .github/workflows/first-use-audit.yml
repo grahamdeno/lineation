@@ -37,7 +37,7 @@ jobs:
         env:
           TEST_RUNNER_SHOTS_DIR: ${{ github.workspace }}/out/shots
         run: |
-          for t in testG_ReadingExits testH_Rhymes testI_TapBackIn; do   # first pass (A to F): run 51499619218
+          for t in testH_Rhymes testI_TapBackIn testJ_FirstTapInReading; do   # A to F: run 51499619218; G: run 51517409172
             xcrun simctl uninstall "$UDID" com.grahamdeno.lineation || true
             xcrun simctl io "$UDID" recordVideo --codec=h264 --force "out/$t.mp4" 2> out/rec.txt &
             REC=$!
