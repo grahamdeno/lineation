@@ -131,7 +131,7 @@ final class FilmUITests: XCTestCase {
         filmName = film
         app = XCUIApplication()
         app.launchArguments = ["-LNInMemory", "YES", "-LNHideTips", "YES", "-LNSkipPressSetup", "YES",
-                               "-LNKeepChrome", "YES", "-LNAppearance", "light"]
+                               "-LNAppearance", "light"]
             + (welcome ? ["-LNShowWelcome", "YES"] : [])
         app.launch()
         started = Date()

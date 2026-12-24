@@ -29,7 +29,7 @@ final class CoreFlowUITests: XCTestCase {
     private func launch(_ appearance: String, extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-LNInMemory", "YES", "-LNAppearance", appearance, "-LNShowWelcome", "YES",
-                               "-LNSkipPressSetup", "YES", "-LNKeepChrome", "YES"] + extra
+                               "-LNSkipPressSetup", "YES"] + extra
         app.launch()
         return app
     }
@@ -307,6 +307,62 @@ final class CoreFlowUITests: XCTestCase {
         element(app, "readingMode").tap()
         element(app, "closeReading").tap()
         XCTAssertTrue(element(app, "poemTitle").waitForExistence(timeout: 5))
+    }
+
+    /// Reading always shows its way out, however long the reader stays and whatever they tap.
+    func testReadingKeepsItsWayOut() {
+        let app = launch("light")
+        XCTAssertTrue(element(app, "seeExample").waitForExistence(timeout: 10))
+        element(app, "seeExample").tap()
+        XCTAssertTrue(element(app, "openReading").waitForExistence(timeout: 10))
+        element(app, "openReading").tap()
+        let close = element(app, "closeReading")
+        XCTAssertTrue(close.waitForExistence(timeout: 10))
+        sleep(6)
+        XCTAssertTrue(close.isHittable, "Close should stay on screen while reading")
+        shot(app, "light-42b-reading-after-6s")
+        element(app, "readingMode").tap()
+        sleep(6)
+        XCTAssertTrue(close.isHittable, "Close should stay on screen line by line")
+        // The way of reading is remembered between launches: leave it as it was for the other tests.
+        element(app, "readingMode").tap()
+        close.tap()
+        XCTAssertTrue(element(app, "openPress").waitForExistence(timeout: 5), "Close should return to the poem")
+    }
+
+    /// Rhymes, from the keyboard bar with only a cursor in the line: the words can be seen and tapped, another word
+    /// in the poem can be looked up while the sheet is open, and the keyboard comes back after.
+    func testRhymesAreNotBehindTheKeyboard() {
+        let app = launch("light")
+        XCTAssertTrue(element(app, "startWriting").waitForExistence(timeout: 10))
+        element(app, "startWriting").tap()
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 10))
+        // iOS's own one-time slide-to-type page can cover the keyboard on a new simulator.
+        if app.buttons["Continue"].waitForExistence(timeout: 2) { app.buttons["Continue"].tap() }
+        app.typeText("The kettle sings\nbefore the light")
+        if app.buttons["Continue"].waitForExistence(timeout: 2) { app.buttons["Continue"].tap() }
+        element(app, "keyboardWords").tap()
+        let first = app.buttons.matching(NSPredicate(format: "label ENDSWITH 'ight' AND label != 'light'")).firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout: 15), "light should list its rhymes")
+        sleep(1)
+        shot(app, "light-24b-rhymes-from-cursor")
+        XCTAssertFalse(element(app, "keyboardWords").exists, "The keyboard bar should step aside for the rhymes")
+        XCTAssertFalse(keyboard.exists && keyboard.isHittable, "The keyboard should step aside for the rhymes")
+        XCTAssertTrue(first.isHittable, "The rhymes should be on screen, not behind the keyboard")
+        // Another word in the poem: the sheet follows, and the keyboard stays away.
+        XCTAssertTrue(app.navigationBars["light"].exists, "The sheet should open on the word at the cursor")
+        // "kettle", in the first line: the poem's words start just under the title and its count.
+        print("NOTE|poemBody \(element(app, "poemBody").frame) of \(app.frame)")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.22, dy: 0.222)).tap()
+        sleep(1)
+        shot(app, "light-24c-rhymes-after-tapping-kettle")
+        XCTAssertTrue(app.navigationBars["light"].waitForNonExistence(timeout: 6), "The sheet should follow a tap on another word")
+        sleep(1)
+        XCTAssertFalse(element(app, "keyboardWords").exists, "The keyboard should stay away while the sheet is open")
+        app.buttons["Close"].firstMatch.tap()
+        XCTAssertTrue(element(app, "keyboardWords").waitForExistence(timeout: 5), "The keyboard should come back after the rhymes")
+        shot(app, "light-24d-after-rhymes")
     }
 
     /// Notebook covers: a description and a color, shown at the top of the notebook.

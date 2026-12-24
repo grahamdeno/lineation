@@ -32,7 +32,7 @@ final class AuditUITests: XCTestCase {
     /// search, settings, background and foreground, and a cold relaunch.
     func testUserJourney() {
         cfg = "journey"
-        let persist = ["-LNAppearance", "light", "-LNHideTips", "YES", "-LNSkipPressSetup", "YES", "-LNKeepChrome", "YES"]
+        let persist = ["-LNAppearance", "light", "-LNHideTips", "YES", "-LNSkipPressSetup", "YES"]
         func open(_ extra: [String] = []) {
             app.terminate()
             app = XCUIApplication()
@@ -747,8 +747,7 @@ final class AuditUITests: XCTestCase {
     private func launch(_ args: [String]) {
         app.terminate()
         app = XCUIApplication()
-        // Reading keeps its controls up during the walk (they hide after 2 s for a reader).
-        app.launchArguments = ["-LNInMemory", "YES", "-LNHideTips", "YES", "-LNSkipPressSetup", "YES", "-LNKeepChrome", "YES"] + args
+        app.launchArguments = ["-LNInMemory", "YES", "-LNHideTips", "YES", "-LNSkipPressSetup", "YES"] + args
         app.launch()
     }
 

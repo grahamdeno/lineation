@@ -105,6 +105,7 @@ struct PoemTextView: UIViewRepresentable {
         }
         apply(to: v)
         context.coordinator.updateMarginItem(count: marginCount, open: marginOpen)
+        context.coordinator.keyboardAside(followWords)
         if let flash, flash.id != context.coordinator.lastFlash {
             context.coordinator.lastFlash = flash.id
             DispatchQueue.main.async { v.flashLine(flash.range) }
@@ -179,6 +180,23 @@ struct PoemTextView: UIViewRepresentable {
             layoutBar(marginCount: 0, open: false)
             bar.sizeToFit()
             return bar
+        }
+
+        private var keyboardIsAside = false
+
+        /// While the Rhymes sheet is open the keyboard steps aside, so the words aren't hidden behind it. The poem
+        /// keeps its cursor, so a tap on another word still moves the sheet to that word; closing the sheet brings
+        /// the keyboard back.
+        func keyboardAside(_ aside: Bool) {
+            guard let tv = textView, aside != keyboardIsAside else { return }
+            keyboardIsAside = aside
+            // After this view update: the keyboard's own notifications change the editor's state.
+            DispatchQueue.main.async { [weak self, weak tv] in
+                guard let self, let tv, self.keyboardIsAside == aside else { return }
+                tv.inputView = aside ? UIView() : nil
+                tv.inputAccessoryView = aside ? nil : self.bar
+                tv.reloadInputViews()
+            }
         }
 
         func updateMarginItem(count: Int, open: Bool) {

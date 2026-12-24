@@ -11,9 +11,6 @@ struct ReadingView: View {
     @AppStorage("readLineByLine") private var lineByLine = false
     /// Which line (among the lines with words) is showing in line-by-line mode.
     @State private var current = 0
-    /// The bar fades after a moment so only the poem is left; a tap brings it back.
-    @State private var chromeVisible = true
-    @State private var chromeTick = 0
     @StateObject private var voice = PoemVoice()
     /// "Not now" on the voice card means never again.
     @AppStorage("voiceGuideDismissed") private var guideDismissed = false
@@ -32,14 +29,8 @@ struct ReadingView: View {
                 bottomBar
             }
             .background(Color.lnGround.ignoresSafeArea())
-            .toolbar(chromeVisible ? .visible : .hidden, for: .navigationBar)
-            .animation(Motion.standard, value: chromeVisible)
-            .task(id: chromeTick) {
-                // VoiceOver users keep the bar, so Close and the reading choice are always reachable.
-                guard !UIAccessibility.isVoiceOverRunning, !UserDefaults.standard.bool(forKey: "LNKeepChrome") else { return }
-                try? await Task.sleep(for: .seconds(2))
-                if !voice.speaking { chromeVisible = false }
-            }
+            // Close and the reading choice always stay on screen: when they faded, the first tap after didn’t bring
+            // them back, and a new reader had no way out they could see.
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close") { voice.stop(); dismiss() }.accessibilityIdentifier("closeReading")
@@ -55,7 +46,7 @@ struct ReadingView: View {
             }
             .navigationBarTitleDisplayMode(.inline)
             .onAppear { current = 0; checkForNewVoice() }
-            .onChange(of: lineByLine) { current = 0; showChrome() }
+            .onChange(of: lineByLine) { current = 0 }
             .onDisappear { voice.stop() }
             // Listening stops when the app is covered, locked or left.
             .onChange(of: scenePhase) {
@@ -81,8 +72,6 @@ struct ReadingView: View {
                     typeSize: typeSize)
             .accessibilityIdentifier("readingText")
             .accessibilityAction(named: "Read with line breaks") { readAloudWithBreaks() }
-            .contentShape(Rectangle())
-            .onTapGesture { if !chromeVisible { showChrome() } }
     }
 
     /// One line at a time, large and centered, with the next line faint below it.
@@ -115,7 +104,6 @@ struct ReadingView: View {
             .frame(width: g.size.width, height: g.size.height)
             .contentShape(Rectangle())
             .onTapGesture(coordinateSpace: .local) { point in
-                if !chromeVisible { showChrome(); return }
                 // The left third steps back; anywhere else steps on.
                 if point.x < g.size.width / 3 { previous() } else { next() }
             }
@@ -215,7 +203,6 @@ struct ReadingView: View {
                 // Listen: the poem read aloud by this iPhone's own voice, pausing at line and stanza breaks.
                 Button {
                     if voice.speaking { voice.stop() } else { voice.speak(lines) }
-                    showChrome()
                 } label: {
                     Label(voice.speaking ? "Stop" : "Listen", systemImage: voice.speaking ? "stop.fill" : "play.fill")
                         .labelStyle(.titleAndIcon)
@@ -240,11 +227,6 @@ struct ReadingView: View {
 }
 
 extension ReadingView {
-    private func showChrome() {
-        chromeVisible = true
-        chromeTick += 1
-    }
-
     private func previous() {
         guard current > 0 else { return }
         withAnimation(fade) { current -= 1 }
