@@ -325,6 +325,8 @@ final class CoreFlowUITests: XCTestCase {
         element(app, "readingMode").tap()
         sleep(6)
         XCTAssertTrue(close.isHittable, "Close should stay on screen line by line")
+        // The way of reading is remembered between launches: leave it as it was for the other tests.
+        element(app, "readingMode").tap()
         close.tap()
         XCTAssertTrue(element(app, "openPress").waitForExistence(timeout: 5), "Close should return to the poem")
     }
@@ -349,8 +351,10 @@ final class CoreFlowUITests: XCTestCase {
         XCTAssertFalse(element(app, "keyboardWords").exists, "The keyboard bar should step aside for the rhymes")
         XCTAssertTrue(first.isHittable, "The rhymes should be on screen, not behind the keyboard")
         // Another word in the poem: the sheet follows, and the keyboard stays away.
-        element(app, "poemBody").coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 150, dy: 22)).tap()
-        sleep(2)
+        XCTAssertTrue(app.navigationBars["light"].exists, "The sheet should open on the word at the cursor")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.22, dy: 0.222)).tap()
+        XCTAssertTrue(app.navigationBars["light"].waitForNonExistence(timeout: 6), "The sheet should follow a tap on another word")
+        sleep(1)
         shot(app, "light-24c-rhymes-follow-the-cursor")
         XCTAssertFalse(element(app, "keyboardWords").exists, "The keyboard should stay away while the sheet is open")
         app.buttons["Close"].firstMatch.tap()
