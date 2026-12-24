@@ -309,7 +309,6 @@ final class CoreFlowUITests: XCTestCase {
         XCTAssertTrue(element(app, "poemTitle").waitForExistence(timeout: 5))
     }
 
-    /// Notebook covers: a description and a color, shown at the top of the notebook.
     /// Reading always shows its way out, however long the reader stays and whatever they tap.
     func testReadingKeepsItsWayOut() {
         let app = launch("light")
@@ -349,19 +348,24 @@ final class CoreFlowUITests: XCTestCase {
         sleep(1)
         shot(app, "light-24b-rhymes-from-cursor")
         XCTAssertFalse(element(app, "keyboardWords").exists, "The keyboard bar should step aside for the rhymes")
+        XCTAssertFalse(keyboard.exists && keyboard.isHittable, "The keyboard should step aside for the rhymes")
         XCTAssertTrue(first.isHittable, "The rhymes should be on screen, not behind the keyboard")
         // Another word in the poem: the sheet follows, and the keyboard stays away.
         XCTAssertTrue(app.navigationBars["light"].exists, "The sheet should open on the word at the cursor")
+        // "kettle", in the first line: the poem's words start just under the title and its count.
+        print("NOTE|poemBody \(element(app, "poemBody").frame) of \(app.frame)")
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.22, dy: 0.222)).tap()
+        sleep(1)
+        shot(app, "light-24c-rhymes-after-tapping-kettle")
         XCTAssertTrue(app.navigationBars["light"].waitForNonExistence(timeout: 6), "The sheet should follow a tap on another word")
         sleep(1)
-        shot(app, "light-24c-rhymes-follow-the-cursor")
         XCTAssertFalse(element(app, "keyboardWords").exists, "The keyboard should stay away while the sheet is open")
         app.buttons["Close"].firstMatch.tap()
         XCTAssertTrue(element(app, "keyboardWords").waitForExistence(timeout: 5), "The keyboard should come back after the rhymes")
         shot(app, "light-24d-after-rhymes")
     }
 
+    /// Notebook covers: a description and a color, shown at the top of the notebook.
     func testNotebookCover() {
         let app = launch("light", extra: ["-LNHideTips", "YES"])
         XCTAssertTrue(element(app, "seeExample").waitForExistence(timeout: 10))

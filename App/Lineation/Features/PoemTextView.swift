@@ -190,9 +190,13 @@ struct PoemTextView: UIViewRepresentable {
         func keyboardAside(_ aside: Bool) {
             guard let tv = textView, aside != keyboardIsAside else { return }
             keyboardIsAside = aside
-            tv.inputView = aside ? UIView() : nil
-            tv.inputAccessoryView = aside ? nil : bar
-            tv.reloadInputViews()
+            // After this view update: the keyboard's own notifications change the editor's state.
+            DispatchQueue.main.async { [weak self, weak tv] in
+                guard let self, let tv, self.keyboardIsAside == aside else { return }
+                tv.inputView = aside ? UIView() : nil
+                tv.inputAccessoryView = aside ? nil : self.bar
+                tv.reloadInputViews()
+            }
         }
 
         func updateMarginItem(count: Int, open: Bool) {
