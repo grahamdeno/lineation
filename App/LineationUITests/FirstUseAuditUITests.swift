@@ -68,6 +68,7 @@ final class FirstUseAuditUITests: XCTestCase {
             record("Finished poem body did not keep the lines that were typed")
         }
         leavePoem()
+        closeNotebooksIfOpen()
         shot("notebook_after_first_poem")
         if !poemCard("Night Kitchen").waitForExistence(timeout: 6) {
             record("Finished poem was not on the notebook list")
@@ -85,6 +86,7 @@ final class FirstUseAuditUITests: XCTestCase {
         ])
         shot("poem_written")
         leavePoem()
+        closeNotebooksIfOpen()
         shot("left_the_poem")
         if !poemCard("Harbor Lamp").waitForExistence(timeout: 6) {
             record("Poem was not on the list after leaving it")
@@ -133,6 +135,7 @@ final class FirstUseAuditUITests: XCTestCase {
         ])
         dismissKeyboard()
         shot("ready_to_press")
+        reopenIfNeeded("Blue Cup")
 
         guard tapIfPresent("openPress", timeout: 6) else {
             record("Press was not available on a finished poem")
@@ -186,6 +189,7 @@ final class FirstUseAuditUITests: XCTestCase {
         ])
         dismissKeyboard()
         shot("ready_to_press")
+        reopenIfNeeded("Locked Paper")
 
         guard tapIfPresent("openPress", timeout: 6), el("closePress").waitForExistence(timeout: 10) else {
             record("Could not open the Press to look for a paid paper")
@@ -284,6 +288,7 @@ final class FirstUseAuditUITests: XCTestCase {
         ])
         dismissKeyboard()
         shot("ready_to_read")
+        reopenIfNeeded("Open Window")
 
         guard tapIfPresent("openReading", timeout: 6) else {
             record("Read was not available")
@@ -399,6 +404,7 @@ final class FirstUseAuditUITests: XCTestCase {
         shot("first_draft")
         leavePoem()
         shot("left_first_draft")
+        closeNotebooksIfOpen()
 
         let card = poemCard("First Draft")
         guard card.waitForExistence(timeout: 6) else {
@@ -418,6 +424,7 @@ final class FirstUseAuditUITests: XCTestCase {
         shot("second_draft")
         leavePoem()
         shot("left_second_draft")
+        closeNotebooksIfOpen()
 
         guard poemCard("First Draft").waitForExistence(timeout: 6) else {
             record("Poem missing after the second draft")
@@ -485,6 +492,7 @@ final class FirstUseAuditUITests: XCTestCase {
         dismissKeyboard()
         leavePoem()
         shot("poem_on_all_poems")
+        closeNotebooksIfOpen()
 
         guard tapIfPresent("notebooksMenu", timeout: 6) else {
             record("Notebooks was not reachable")
@@ -559,6 +567,7 @@ final class FirstUseAuditUITests: XCTestCase {
         }
 
         leavePoem()
+        closeNotebooksIfOpen()
         shot("after_moving_poem")
         if tapIfPresent("notebooksMenu", timeout: 5) {
             shot("shelf_to_open_evenings")
@@ -638,6 +647,7 @@ final class FirstUseAuditUITests: XCTestCase {
         }
 
         leavePoem()
+        closeNotebooksIfOpen()
         shot("long_poem_on_list")
         if !poemCard("Forty Two Lines").waitForExistence(timeout: 6) {
             record("Long poem was not on the notebook list")
@@ -719,23 +729,64 @@ final class FirstUseAuditUITests: XCTestCase {
         field.typeText(title)
     }
 
+    /// The title field has no Done key. A swipe down leaves the poem, so never swipe to hide the keyboard.
     private func dismissKeyboard() {
+        if tapIfPresent("keyboardDone", timeout: 2) {
+            sleep(1)
+            return
+        }
+        guard app.keyboards.firstMatch.exists else { return }
+        // Return in the title moves to the poem, where Done is on the keyboard bar.
+        if el("poemTitle").exists {
+            el("poemTitle").tap()
+            app.typeText("\n")
+            sleep(1)
+        }
         if tapIfPresent("keyboardDone", timeout: 3) {
             sleep(1)
-        } else if app.keyboards.firstMatch.exists {
-            app.swipeDown()
+            return
+        }
+        if el("poemBody").exists {
+            el("poemBody").tap()
             sleep(1)
+            _ = tapIfPresent("keyboardDone", timeout: 3)
+            sleep(1)
+        }
+    }
+
+    private func reopenIfNeeded(_ title: String) {
+        if el("poemTitle").exists { return }
+        closeNotebooksIfOpen()
+        let card = poemCard(title)
+        if card.waitForExistence(timeout: 5) {
+            shot("reopening_poem_for_next_step")
+            card.tap()
+            _ = el("poemTitle").waitForExistence(timeout: 8)
+            shot("poem_reopened")
+        }
+    }
+
+    private func closeNotebooksIfOpen() {
+        if app.navigationBars["Notebooks"].exists || app.buttons["Close"].exists && el("shelfNewNotebook").exists {
+            if app.buttons["Close"].exists {
+                app.buttons["Close"].tap()
+                sleep(1)
+            }
         }
     }
 
     private func leavePoem() {
         dismissKeyboard()
+        shot("before_leaving_poem")
+        // Already on the list: do not tap Notebooks, which is the first bar button there.
+        if el("newPoem").exists && !el("poemTitle").exists {
+            return
+        }
         let back = app.navigationBars.buttons.element(boundBy: 0)
-        if back.waitForExistence(timeout: 4) {
-            shot("before_leaving_poem")
+        if back.waitForExistence(timeout: 4), el("poemTitle").exists {
             back.tap()
             sleep(1)
-        } else {
+        } else if el("poemTitle").exists {
             record("No back button to leave the poem")
             shot("no_back_button")
         }
