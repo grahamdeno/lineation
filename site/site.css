@@ -32,6 +32,7 @@ ol.points li { margin: 10px 0; }
 .download-note { margin: 0 0 28px; }
 footer { border-top: 1px solid var(--rule); margin-top: 56px; padding: 20px 0 40px; font-size: 15px; color: var(--secondary); }
 footer a { margin-right: 16px; }
+footer .credit a { margin-right: 0; }
 .clips { display: flex; flex-direction: column; gap: 40px; margin: 20px auto 8px; max-width: 340px; }
 .clips figure { margin: 0; }
 .clips video { width: 100%; aspect-ratio: 9 / 16; border-radius: 14px; border: 1px solid var(--rule); background: var(--surface); display: block; }
