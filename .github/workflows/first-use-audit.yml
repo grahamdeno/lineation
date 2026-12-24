@@ -17,8 +17,11 @@ jobs:
       - name: Set up
         run: |
           sudo xcode-select -s /Applications/Xcode_26.6.app
-          brew install xcodegen ffmpeg > /dev/null 2>&1
-          xcodegen generate
+          # Homebrew builds from source on Intel Macs, which takes too long.
+          curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
+          swiftc -O scripts/film_strip.swift -o "$RUNNER_TEMP/film_strip"
       - name: Boot
         run: |
           UDID=$(xcrun simctl list devices available | grep -F "    iPhone 17 Pro (" | grep -Eo '[0-9A-F]{8}-([0-9A-F]{4}-){3}[0-9A-F]{12}' | head -1)
@@ -48,7 +51,7 @@ jobs:
             # A strip of frames, ten a second, from just before each marked moment.
             grep -ah "^MARK|" "out/$t.log" | while IFS='|' read -r _ name at; do
               S=$(python3 -c "print(max(0, $at - $START))")
-              ffmpeg -nostdin -loglevel error -y -ss "$S" -t 3 -i "out/$t.mp4" -vf "fps=8,scale=200:-1,tile=8x3" -frames:v 1 "out/strips/strip-$name.png" || true
+              "$RUNNER_TEMP/film_strip" "out/$t.mp4" "$S" "out/strips/strip-$name.png" < /dev/null || true
             done
           done
       - name: Pictures
