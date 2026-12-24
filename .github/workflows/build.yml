@@ -69,6 +69,7 @@ jobs:
             -skip-testing:LineationUITests/AuditUITests \
             -skip-testing:LineationUITests/StoreUITests \
             -skip-testing:LineationUITests/FilmUITests \
+            -skip-testing:LineationUITests/FirstUseUITests \
             -skip-testing:LineationTests/UnlockStoreTests \
             -resultBundlePath ci-artifacts/Lineation.xcresult \
             -derivedDataPath build/dd \

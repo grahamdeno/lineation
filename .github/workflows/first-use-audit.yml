@@ -1,0 +1,68 @@
+name: first-use-audit
+# The show-stopper audit walk (FirstUseUITests), on the audit branch only. Uploads and deploys nothing.
+on:
+  push:
+    branches: [audit/first-use-show-stoppers]
+permissions:
+  contents: read
+concurrency:
+  group: first-use-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  walk:
+    runs-on: macos-26
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up
+        run: |
+          sudo xcode-select -s /Applications/Xcode_26.6.app
+          brew install xcodegen ffmpeg > /dev/null 2>&1
+          xcodegen generate
+      - name: Boot
+        run: |
+          UDID=$(xcrun simctl list devices available | grep -F "    iPhone 17 Pro (" | grep -Eo '[0-9A-F]{8}-([0-9A-F]{4}-){3}[0-9A-F]{12}' | head -1)
+          xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b > /dev/null
+          xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+      - name: Build
+        run: |
+          mkdir -p out/shots out/strips
+          xcodebuild build-for-testing -project Lineation.xcodeproj -scheme Lineation -destination "id=$UDID" \
+            -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO > out/build.log 2>&1 || { grep -E "error:" out/build.log | sort -u | head -20; exit 1; }
+      - name: Walk
+        env:
+          TEST_RUNNER_SHOTS_DIR: ${{ github.workspace }}/out/shots
+        run: |
+          for t in testA_FirstPoem testB_Press testC_Reading testD_MarginAndVersions testE_ListAndNotebooks testF_LongPoem; do
+            xcrun simctl uninstall "$UDID" com.grahamdeno.lineation || true
+            xcrun simctl io "$UDID" recordVideo --codec=h264 --force "out/$t.mp4" 2> out/rec.txt &
+            REC=$!
+            for i in $(seq 1 100); do grep -q "Recording started" out/rec.txt && break; sleep 0.1; done
+            START=$(python3 -c 'import time; print(time.time())')
+            xcodebuild test-without-building -project Lineation.xcodeproj -scheme Lineation -destination "id=$UDID" \
+              -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO -only-testing:LineationUITests/FirstUseUITests/$t > "out/$t.log" 2>&1 || true
+            kill -INT $REC; wait $REC || true
+            grep -E "Test Case .*(passed|failed)|error:" "out/$t.log" | sort -u | head -6
+            grep -ah "^CHECK|\|^NOTE|\|^MARK|" "out/$t.log" || true
+            # A strip of frames, ten a second, from just before each marked moment.
+            grep -ah "^MARK|" "out/$t.log" | while IFS='|' read -r _ name at; do
+              S=$(python3 -c "print(max(0, $at - $START))")
+              ffmpeg -nostdin -loglevel error -y -ss "$S" -t 3 -i "out/$t.mp4" -vf "fps=8,scale=200:-1,tile=8x3" -frames:v 1 "out/strips/strip-$name.png" || true
+            done
+          done
+      - name: Pictures
+        if: always()
+        run: |
+          for f in out/shots/*.png out/strips/*.png; do
+            [ -f "$f" ] || continue
+            n=$(basename "$f" .png); Z=900; case "$n" in strip-*) Z=1600;; esac
+            sips -s format jpeg -s formatOptions 60 -Z $Z "$f" --out "out/$n.jpg" > /dev/null
+            echo "SHOT $n $(base64 -i "out/$n.jpg" | tr -d '\n')"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: first-use-${{ github.run_id }}
+          path: out
+          retention-days: 30
