@@ -194,4 +194,61 @@ final class FirstUseUITests: XCTestCase {
         tap("openPress"); sleep(2); step("04-press-long")
         if app.buttons["Format: Story"].exists { app.buttons["Format: Story"].tap(); sleep(1); step("05-press-long-story") }
     }
+
+    // MARK: Second pass: the exact edges of what the first pass found
+
+    /// Reading, one tap at a time: where does a tap bring Close back, and what else does?
+    func testG_ReadingExits() {
+        cfg = "G"
+        fresh()
+        tap("seeExample"); sleep(2); tap("openReading"); sleep(6)
+        for (name, x, y) in [("on a word", 0.35, 0.41), ("on a word again", 0.35, 0.41), ("beside a line", 0.92, 0.41),
+                             ("blank below the poem", 0.5, 0.72), ("blank above the poem", 0.5, 0.2),
+                             ("just above Listen", 0.5, 0.86), ("beside Listen", 0.15, 0.92)] {
+            if el("closeReading").isHittable { sleep(6) }
+            check(!el("closeReading").isHittable, "Close is hidden before the tap \(name)")
+            at(x, y).tap()
+            var back = false
+            for _ in 0..<4 { usleep(400_000); if el("closeReading").isHittable { back = true; break } }
+            check(back, "a tap \(name) brings Close back")
+            step("tap-" + name.replacingOccurrences(of: " ", with: "-"))
+        }
+        if el("closeReading").isHittable { sleep(6) }
+        tap("listen"); sleep(1); check(el("closeReading").isHittable, "Listen brings Close back"); step("listen")
+        if el("readingMode").isHittable {
+            el("readingMode").tap(); sleep(6); step("line-by-line-hidden")
+            at(0.8, 0.4).tap(); sleep(1); check(el("closeReading").isHittable, "line by line: a tap brings Close back")
+        }
+    }
+
+    /// Rhymes from the keyboard bar with only a cursor, and what it takes to see the words.
+    func testH_Rhymes() {
+        cfg = "H"
+        fresh()
+        tap("startWriting"); _ = app.keyboards.firstMatch.waitForExistence(timeout: 6); sleep(1)
+        app.typeText("The kettle starts before the light")
+        tap("keyboardWords"); sleep(6); step("01-rhymes-cursor-only")
+        check(!app.keyboards.firstMatch.isHittable, "the keyboard gives way to the rhymes")
+        note("on screen: " + visible())
+        if app.buttons["night"].exists { check(app.buttons["night"].isHittable, "a rhyme can be tapped") }
+        let grab = at(0.5, 0.5); grab.press(forDuration: 0.1, thenDragTo: at(0.5, 0.05)); sleep(2); step("02-pulled-up")
+        if el("keyboardDone").exists, el("keyboardDone").isHittable { el("keyboardDone").tap(); sleep(2) }
+        step("03-after-done"); note("after Done: " + visible())
+    }
+
+    /// Going back into a resting poem: a tap in it places a cursor and never puts the first line at risk.
+    func testI_TapBackIn() {
+        cfg = "I"
+        for (name, x, y) in [("below the poem", 0.5, 0.6), ("end of the last line", 0.7, 0.29), ("a middle word", 0.4, 0.25)] {
+            fresh()
+            tap("startWriting"); _ = app.keyboards.firstMatch.waitForExistence(timeout: 6); sleep(1)
+            app.typeText("The kettle starts before I do\nand the window fogs from the inside,\nholding the shape of morning.")
+            tap("keyboardDone"); sleep(1)
+            at(x, y).tap(); sleep(2); step(name.replacingOccurrences(of: " ", with: "-"))
+            app.typeText("X"); sleep(1)
+            let t = bodyText()
+            check(t.contains("kettle starts") && t.contains("window") && t.contains("shape"), "tap \(name), then type: no line is lost")
+            note("tap \(name): " + t.replacingOccurrences(of: "\n", with: " | "))
+        }
+    }
 }
