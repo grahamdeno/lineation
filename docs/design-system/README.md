@@ -130,7 +130,7 @@ for movement and a 0.2-second ease-out for quick changes; Reduce Motion cross-fa
 - **Sound patterns:** words sharing a first sound are underlined in accent; words sharing a stressed vowel are shaded
   with highlight, with a one-line key.
 - **Breath mark:** the caesura character (U+2016), shown in the secondary color in the editor and on pages.
-- **Reading:** the poem alone; the bar fades after two seconds and returns on a tap (it stays with VoiceOver).
+- **Reading:** the poem alone, with Close and the reading choice always on screen.
   Line by line has Next and Previous; the left third of the page steps back.
 
 ## Icon and brand
